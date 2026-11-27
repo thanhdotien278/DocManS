@@ -37,11 +37,11 @@ function sampleProject(overrides = {}) {
     proposal: overrides.proposal ?? { proposalTypeCode: "academy-level" },
     members: [
       {
-        name: "TS. Cán bộ mẫu 08",
+        name: "TS. Phạm Văn Dũng",
         participationRole: "TOPIC_PI",
         status: "ACTIVE",
         effectiveUntil: null,
-        user: { displayName: "TS. Cán bộ mẫu 08" }
+        user: { displayName: "TS. Phạm Văn Dũng" }
       }
     ],
     fundingRecords: overrides.fundingRecords ?? [
