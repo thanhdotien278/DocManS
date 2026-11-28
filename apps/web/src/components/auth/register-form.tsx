@@ -5,6 +5,7 @@ import { AtSign, Building2, GraduationCap, Landmark, Mail, MailCheck, Microscope
 import { useEffect, useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { getRegistrationStatus, listRegistrationUnits, registerAccount, type AccountType, type RegistrationStatus, type RegistrationUnit } from "@/lib/registration-api";
+import { INSTITUTION_NAME } from "@/lib/institution";
 
 type RegisterType = AccountType | "STUDENT";
 type Kind = "RESEARCHER" | "STUDENT";
@@ -16,7 +17,7 @@ const KINDS: { value: Kind; label: string; hint: string; Icon: typeof Building2 
   { value: "STUDENT", label: "Sinh viên", hint: "Tham gia nghiên cứu khoa học sinh viên; dùng được ngay sau khi xác minh email", Icon: GraduationCap }
 ];
 const AFFILIATIONS: { value: AccountType; label: string; hint: string; Icon: typeof Building2 }[] = [
-  { value: "INTERNAL", label: "Trong học viện", hint: "Cán bộ, giảng viên, học viên của Học viện Quân y", Icon: Building2 },
+  { value: "INTERNAL", label: "Trong học viện", hint: `Cán bộ, giảng viên, học viên của ${INSTITUTION_NAME}`, Icon: Building2 },
   { value: "EXTERNAL", label: "Ngoài học viện", hint: "Nhà nghiên cứu thuộc đơn vị, cơ sở khác", Icon: Landmark }
 ];
 

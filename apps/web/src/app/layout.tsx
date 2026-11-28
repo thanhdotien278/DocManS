@@ -5,10 +5,11 @@ import "./reports-documents.css";
 import { SessionProvider } from "@/components/auth/session-provider";
 import { AppShell } from "@/components/layout/app-shell";
 import { ConfirmProvider } from "@/components/ui/confirm-dialog";
+import { INSTITUTION_NAME } from "@/lib/institution";
 
 export const metadata: Metadata = {
-  title: "Hệ thống quản lý NCKH, CN và đổi mới sáng tạo | Học viện Quân y",
-  description: "Hệ thống quản lý nghiên cứu khoa học của Học viện Quân y",
+  title: `Hệ thống quản lý NCKH, CN và đổi mới sáng tạo | ${INSTITUTION_NAME}`,
+  description: `Hệ thống quản lý nghiên cứu khoa học của ${INSTITUTION_NAME}`,
   icons: {
     icon: "/logo.png",
     shortcut: "/logo.png",

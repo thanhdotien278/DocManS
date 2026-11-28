@@ -6,6 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { INSTITUTION_NAME } from "@/lib/institution";
 import { useSession } from "@/components/auth/session-provider";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { NavLink } from "@/components/layout/nav-link";
@@ -46,7 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <BrandMark />
             <div>
               <strong>HỆ THỐNG QUẢN LÝ NGHIÊN CỨU KHOA HỌC, CÔNG NGHỆ VÀ ĐỔI MỚI SÁNG TẠO</strong>
-              <span>Học viện Quân y</span>
+              <span>{INSTITUTION_NAME}</span>
             </div>
           </Link>
           <div className="topbar-actions">
@@ -112,7 +113,7 @@ function HeaderAvatar({ initials }: { initials: string }) {
 export function BrandMark() {
   return (
     <div className="brand-mark">
-      <Image src="/logo.png" alt="Học viện Quân y" width={42} height={43} priority />
+      <Image src="/logo.png" alt={INSTITUTION_NAME} width={42} height={43} priority />
     </div>
   );
 }

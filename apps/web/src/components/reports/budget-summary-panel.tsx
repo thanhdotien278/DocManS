@@ -12,6 +12,7 @@ import {
 } from "@/lib/dashboard-api";
 import { getProposalLevelLabel } from "@/lib/proposal-classification";
 import { downloadXlsxReport } from "@/lib/xlsx-export";
+import { INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME_UPPER } from "@/lib/institution";
 
 /**
  * Báo cáo kinh phí tổng hợp (cho PGĐ theo dõi và Phó phòng không phụ trách từng hồ sơ):
@@ -37,7 +38,7 @@ export function BudgetSummaryPanel() {
       fileName: `Bao_cao_kinh_phi_tong_hop_${new Date().toISOString().slice(0, 10)}.xlsx`,
       sheetName: "Tổng hợp kinh phí",
       titleLines: [
-        "HỌC VIỆN QUÂN Y - PHÒNG KHOA HỌC QUÂN SỰ",
+        `${INSTITUTION_NAME_UPPER} - ${RESEARCH_OFFICE_NAME_UPPER}`,
         "BÁO CÁO TỔNG HỢP KINH PHÍ ĐỀ TÀI KH&CN (SỐ LIỆU TỔNG HỢP)",
         `Ngày xuất: ${new Date().toLocaleDateString("vi-VN")}`
       ],

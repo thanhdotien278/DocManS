@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { sanitizeSpreadsheetText } from "../dashboard/dashboard-export.service.js";
+import { institutionName } from "../infrastructure/institution.js";
 import { periodLabel, type KhqsPeriod, type ManualTables, type ReportRow } from "./khqs-report.js";
 
 /**
@@ -13,7 +14,6 @@ type SheetRow = { kind: "group" | "data"; values: Cell[] };
 
 const THIN = { style: "thin" as const, color: { argb: "FF000000" } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
-const UNIT = "HỌC VIỆN QUÂN Y";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
@@ -56,7 +56,7 @@ function addSheet(workbook: ExcelJS.Workbook, input: { name: string; code: strin
     cell.alignment = { horizontal: options.align ?? "center", vertical: "middle", wrapText: true };
   };
   const half = Math.max(2, Math.floor(width / 2));
-  line(1, `ĐƠN VỊ: ${UNIT}`, { bold: true, align: "left", from: 1, to: half });
+  line(1, `ĐƠN VỊ: ${institutionName().toLocaleUpperCase("vi")}`, { bold: true, align: "left", from: 1, to: half });
   line(1, `BIỂU ${input.code}`, { bold: true, align: "right", from: half + 1, to: width });
   line(2, input.title, { bold: true, size: 13 });
 
@@ -140,7 +140,7 @@ export async function buildKhqsWorkbook(input: { year: number; period: KhqsPerio
   const { year, period, tables, manual } = input;
   const label = periodLabel(year, period).toUpperCase();
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "DocManS - Học viện Quân y";
+  workbook.creator = `DocManS - ${institutionName()}`;
   workbook.created = new Date();
 
   addSheet(workbook, {
