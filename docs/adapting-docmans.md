@@ -136,6 +136,7 @@ Set these in `.env` before building. Empty values keep the original defaults, so
 ## 6. What is still hard-coded
 
 - **Legal bases in decisions**: `DECISION_BASES` in `apps/web/src/lib/decision-document.ts` cites the original academy's regulations (for example `5379/QC-HVQY`). Replace them with your own; they are not derived from the institution name because that would produce a legal basis that does not exist.
+- **Requesting office in decisions**: `DECISION_BASES.request` ("Theo đề nghị của Trưởng phòng Khoa học Quân sự.") names the original office and its head. It is not derived from `INSTITUTION_OFFICE_NAME`; edit it with the other bases.
 - **Template references**: subtitles such as "Mẫu QĐ 4626/QĐ-HVQY" name the original forms the documents follow.
 - **Generic wording**: labels such as "Cấp Học viện", "Toàn Học viện", and "Ngoài Học viện" assume the institution is an academy (học viện).
 - **Data conventions**: student units are recognised by the `HVQY-HE-` code prefix (`apps/api/src/registration/registration.service.ts`), and proposal codes starting with `HVQY` are classified as military (`apps/web/src/lib/proposal-classification.ts`).
