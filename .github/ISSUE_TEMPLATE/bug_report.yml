@@ -1,0 +1,51 @@
+name: Bug report
+description: Report something in DocManS that does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. **Never paste real research content, personal data, credentials, or deployment details** (hostnames, IPs, secrets). Reproduce with seeded local data whenever possible. Security problems go through [SECURITY.md](https://github.com/thanhdotien278/DocManS/blob/main/SECURITY.md), not public issues.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps starting from a fresh local setup or a seeded account.
+      placeholder: |
+        1. Sign in as `pi1`
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include error messages, API responses, or screenshots with seeded data only.
+    validations:
+      required: true
+  - type: input
+    id: role
+    attributes:
+      label: Role used
+      description: The seeded account or system role (see docs/development/auth-seed-users.md), e.g. `admin`, `pi1`, `rmhead`.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag (e.g. `v1.1.0`) or commit SHA.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: How you run DocManS (local `npm run dev:*`, Docker Compose, production compose), browser, and OS.
