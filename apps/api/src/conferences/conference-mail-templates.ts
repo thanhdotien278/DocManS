@@ -1,5 +1,6 @@
 import { escapeHtml } from "../notifications/notification-events.js";
 import type { MailingKind } from "./conferences.dto.js";
+import { institutionName } from "../infrastructure/institution.js";
 
 /**
  * Mẫu thư hội nghị (hàm thuần, có test). Thư mời chỉ ghi thời gian tổ chức và địa điểm; chương trình chi tiết gửi
@@ -107,6 +108,6 @@ export function renderConferenceMailHtml(input: ConferenceMailInput) {
       ${body}
       ${button}
       <hr style="border: none; border-top: 1px solid #eee; margin-top: 20px;" />
-      <p style="font-size: 12px; color: #7f8c8d;">Hệ thống Quản lý Nghiên cứu Khoa học (DocManS)<br/>Học viện Quân y</p>
+      <p style="font-size: 12px; color: #7f8c8d;">Hệ thống Quản lý Nghiên cứu Khoa học (DocManS)<br/>${escapeHtml(institutionName())}</p>
     </div>`;
 }

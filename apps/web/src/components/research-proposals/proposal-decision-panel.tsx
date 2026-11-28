@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { decideProposal, isNotEntitled, loadProposalDecisionPackage, type ProposalDecisionPackage } from "@/lib/proposal-evaluations-api";
 import { getProposalAttachmentDownloadUrl } from "@/lib/research-proposals-api";
 import { formatVndNumber, parseVndNumber } from "@/lib/vietnamese-currency";
+import { INSTITUTION_SHORT_NAME } from "@/lib/institution";
 
 function formatDate(value: string) {
   return value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "Chưa có";
@@ -266,7 +267,7 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
           <span>Số quyết định (không bắt buộc; để trống để hệ thống tự động cấp)</span>
           <input
             maxLength={60}
-            placeholder="Ví dụ: 102/QĐ-HVQY"
+            placeholder={`Ví dụ: 102/QĐ-${INSTITUTION_SHORT_NAME}`}
             value={decisionNumber}
             onChange={(event) => setDecisionNumber(event.target.value)}
             disabled={!canDecide || !decisionPackage.canDecide}

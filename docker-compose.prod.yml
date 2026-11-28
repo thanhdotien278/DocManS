@@ -103,6 +103,10 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      # Nhận diện đơn vị (trống = giá trị mặc định trong code); web nhận cùng giá trị qua build args bên dưới.
+      INSTITUTION_NAME: ${INSTITUTION_NAME:-}
+      INSTITUTION_SHORT_NAME: ${INSTITUTION_SHORT_NAME:-}
+      INSTITUTION_OFFICE_NAME: ${INSTITUTION_OFFICE_NAME:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -126,6 +130,9 @@ services:
       args:
         NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-RTMS}
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?NEXT_PUBLIC_API_BASE_URL is required}
+        NEXT_PUBLIC_INSTITUTION_NAME: ${INSTITUTION_NAME:-}
+        NEXT_PUBLIC_INSTITUTION_SHORT_NAME: ${INSTITUTION_SHORT_NAME:-}
+        NEXT_PUBLIC_INSTITUTION_OFFICE_NAME: ${INSTITUTION_OFFICE_NAME:-}
     logging: *default-logging
     restart: unless-stopped
     environment:

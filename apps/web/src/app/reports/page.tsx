@@ -10,6 +10,7 @@ import { ProgressReportPanel } from "@/components/reports/progress-report-panel"
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { INSTITUTION_NAME } from "@/lib/institution";
 
 type ReportTab = "budget" | "progress" | "khqs" | "conferences";
 
@@ -31,7 +32,7 @@ const TAB_TITLES: Record<ReportTab, { crumb: string; title: string; description:
   budget: {
     crumb: "Tình hình kinh phí đề tài",
     title: "Báo cáo tình hình kinh phí đề tài",
-    description: "Tổng hợp, phân tích và xuất Excel tình hình phân bổ, phê duyệt và thực hiện kinh phí các đề tài nghiên cứu khoa học tại Học viện Quân y."
+    description: `Tổng hợp, phân tích và xuất Excel tình hình phân bổ, phê duyệt và thực hiện kinh phí các đề tài nghiên cứu khoa học tại ${INSTITUTION_NAME}.`
   },
   progress: {
     crumb: "Tình hình thực hiện & tiến độ",

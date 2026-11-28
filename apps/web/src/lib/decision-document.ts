@@ -5,6 +5,8 @@
  * trình duyệt lẫn Word. Chưa có số, ngày, người ký thì để trống cho văn thư, người ký điền.
  */
 
+import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, INSTITUTION_SHORT_NAME, mentionsInstitution } from "@/lib/institution";
+
 export const BLANK = "…………………………";
 
 export function esc(value: unknown) {
@@ -18,7 +20,7 @@ export const DECISION_BASES = {
   selection: "Căn cứ Thông tư 05/2024/TT-BQP Quy định tuyển chọn, giao trực tiếp đơn vị, cá nhân thực hiện nhiệm vụ khoa học và công nghệ cấp Bộ Quốc phòng;",
   regulation: "Căn cứ Quy chế Quản lý hoạt động khoa học và công nghệ số 5379/QC-HVQY ngày 23/12/2023 của Học viện Quân y;",
   proposal: (title: string) => `Căn cứ Thuyết minh đề tài: “${title}”;`,
-  contract: `Căn cứ Hợp đồng số ${BLANK} ngày ${BLANK} giữa Học viện Quân y với nhóm nghiên cứu;`,
+  contract: `Căn cứ Hợp đồng số ${BLANK} ngày ${BLANK} giữa ${INSTITUTION_NAME} với nhóm nghiên cứu;`,
   request: "Theo đề nghị của Trưởng phòng Khoa học Quân sự."
 };
 
@@ -78,14 +80,14 @@ export function signerLine(displayName?: string | null) {
 export function academyUnit(unit?: string | null) {
   const value = unit?.trim();
   if (!value) return BLANK;
-  return /học viện quân y/i.test(value) ? value : `${value}, Học viện Quân y`;
+  return mentionsInstitution(value) ? value : `${value}, ${INSTITUTION_NAME}`;
 }
 
 /** "Số: 4626 /QĐ-HVQY": số văn thư cấp đã có ký hiệu thì giữ nguyên, chỉ có số thì thêm ký hiệu, chưa có thì để trống. */
 export function decisionNumberLine(number?: string | null) {
   const value = number?.trim();
-  if (!value) return "Số:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/QĐ-HVQY";
-  return `Số: ${esc(/\//.test(value) ? value : `${value} /QĐ-HVQY`)}`;
+  if (!value) return `Số:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/QĐ-${esc(INSTITUTION_SHORT_NAME)}`;
+  return `Số: ${esc(/\//.test(value) ? value : `${value} /QĐ-${INSTITUTION_SHORT_NAME}`)}`;
 }
 
 /** "Hà Nội, ngày 09 tháng 9 năm 2026"; chưa ký thì để trống ngày, tháng. */
@@ -130,7 +132,7 @@ export type DecisionDocument = {
 const P = (html: string, style = "") => `<p style="margin: 0 0 6pt 0; text-indent: 1cm; text-align: justify;${style}">${html}</p>`;
 
 function appendixHtml(appendix: DecisionAppendix, doc: DecisionDocument) {
-  const number = doc.number?.trim() ? esc(/\//.test(doc.number) ? doc.number : `${doc.number}/QĐ-HVQY`) : `${BLANK}/QĐ-HVQY`;
+  const number = doc.number?.trim() ? esc(/\//.test(doc.number) ? doc.number : `${doc.number}/QĐ-${INSTITUTION_SHORT_NAME}`) : `${BLANK}/QĐ-${esc(INSTITUTION_SHORT_NAME)}`;
   const date = doc.date ? shortDate(typeof doc.date === "string" ? doc.date : doc.date.toISOString()) : BLANK;
   const head = appendix.headers.map((header) => `<th${header.width ? ` style="width: ${header.width}%;"` : ""}>${esc(header.label)}</th>`).join("");
   const body = appendix.rows.length
@@ -141,7 +143,7 @@ function appendixHtml(appendix: DecisionAppendix, doc: DecisionDocument) {
       <div style="text-align: center;">
         <p style="margin: 0; font-weight: bold;">${esc(appendix.label)}</p>
         <p style="margin: 0; font-weight: bold;">${esc(appendix.title)}</p>
-        <p style="margin: 0 0 12pt 0; font-style: italic;">(Kèm theo Quyết định số ${number} ngày ${date} của Giám đốc Học viện Quân y)</p>
+        <p style="margin: 0 0 12pt 0; font-style: italic;">(Kèm theo Quyết định số ${number} ngày ${date} của Giám đốc ${esc(INSTITUTION_NAME)})</p>
       </div>
       <table class="border-table" style="width: 100%;"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
     </div>`;
@@ -158,7 +160,7 @@ export function buildDecisionHtml(doc: DecisionDocument) {
       <tr>
         <td style="width: 40%; text-align: center;">
           <p style="margin: 0; font-size: 13pt;">BỘ QUỐC PHÒNG</p>
-          <p style="margin: 0; font-size: 13pt; font-weight: bold; text-decoration: underline;">HỌC VIỆN QUÂN Y</p>
+          <p style="margin: 0; font-size: 13pt; font-weight: bold; text-decoration: underline;">${esc(INSTITUTION_NAME_UPPER)}</p>
           <p style="margin: 6pt 0 0 0; font-size: 13pt;">${decisionNumberLine(doc.number)}</p>
         </td>
         <td style="width: 60%; text-align: center;">
@@ -171,7 +173,7 @@ export function buildDecisionHtml(doc: DecisionDocument) {
     <div style="text-align: center;">
       <p style="margin: 12pt 0 0 0; font-size: 14pt; font-weight: bold;">QUYẾT ĐỊNH</p>
       <p style="margin: 0 0 10pt 0; font-size: 14pt; font-weight: bold;">${doc.subjectHtml}</p>
-      <p style="margin: 0 0 10pt 0; font-size: 14pt; font-weight: bold;">GIÁM ĐỐC HỌC VIỆN QUÂN Y</p>
+      <p style="margin: 0 0 10pt 0; font-size: 14pt; font-weight: bold;">GIÁM ĐỐC ${esc(INSTITUTION_NAME_UPPER)}</p>
     </div>
     ${doc.bases.map((basis) => P(esc(basis), " font-style: italic;")).join("")}
     <div style="text-align: center;"><p style="margin: 10pt 0; font-size: 14pt; font-weight: bold;">QUYẾT ĐỊNH:</p></div>
@@ -198,7 +200,7 @@ export function memberAppendix(label: string, title: string, members: Array<{ na
     label,
     title,
     headers: [{ label: "TT", width: 6 }, { label: "Họ và tên", width: 30 }, { label: "Học hàm, học vị", width: 16 }, { label: "Đơn vị công tác", width: 28 }, { label: roleHeader, width: 20 }],
-    rows: members.map((member, index) => [String(index + 1), `<b>${esc(member.name)}</b>`, esc(member.academicTitle || ""), esc(member.unit || "Học viện Quân y"), esc(member.role)]),
+    rows: members.map((member, index) => [String(index + 1), `<b>${esc(member.name)}</b>`, esc(member.academicTitle || ""), esc(member.unit || INSTITUTION_NAME), esc(member.role)]),
     emptyText: "Chưa có danh sách thành viên."
   };
 }

@@ -1,4 +1,5 @@
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER } from "@/lib/institution";
 import {
   acceptanceCouncilDecisionDocument,
   approvalDecisionDocument,
@@ -83,7 +84,7 @@ export async function exportHtmlToWord({ filename, title, contentHtml, orientati
     pageSize: { width: 11906, height: 16838 },
     margins: { top: 1134, right: 1134, bottom: 1134, left: 1418, header: 708, footer: 708 },
     title,
-    creator: "DocManS - Học viện Quân y",
+    creator: `DocManS - ${INSTITUTION_NAME}`,
     font: "Times New Roman",
     fontSize: 26,
     complexScriptFontSize: 26,
@@ -193,7 +194,7 @@ export function exportCouncilMinutesWord(proposal: {
         <td style="text-align: center;">${idx + 1}</td>
         <td><b>${esc(m.displayName || BLANK)}</b></td>
         <td>${esc(m.academicTitle || "—")}</td>
-        <td>${esc(m.unit || m.organization || "Học viện Quân y")}</td>
+        <td>${esc(m.unit || m.organization || INSTITUTION_NAME)}</td>
         <td style="text-align: center; font-weight: bold;">${esc(m.roleLabel || m.assignmentRoleLabel || m.role || m.assignmentRole || "")}</td>
         <td style="text-align: center;">Có mặt</td>
       </tr>
@@ -215,7 +216,7 @@ export function exportCouncilMinutesWord(proposal: {
     <table class="header-table" style="width: 100%; margin-bottom: 12pt;">
       <tr>
         <td style="width: 45%; text-align: center;">
-          <p style="margin: 0; font-size: 12pt;">HỌC VIỆN QUÂN Y</p>
+          <p style="margin: 0; font-size: 12pt;">${esc(INSTITUTION_NAME_UPPER)}</p>
           <p style="margin: 0; font-size: 12pt; font-weight: bold;">HỘI ĐỒNG TƯ VẤN ĐÁNH GIÁ</p>
         </td>
         <td style="width: 55%; text-align: center;">
@@ -341,7 +342,7 @@ export function exportAcceptanceMinutesWord(
     <tr>
       <td style="text-align: center;">${idx + 1}</td>
       <td><b>${esc(m.fullName)}</b></td>
-      <td>${esc([m.academicTitle, m.unit || "Học viện Quân y"].filter(Boolean).join(" - "))}</td>
+      <td>${esc([m.academicTitle, m.unit || INSTITUTION_NAME].filter(Boolean).join(" - "))}</td>
       <td style="text-align: center;">${esc(m.role)}</td>
     </tr>
   `
@@ -356,7 +357,7 @@ export function exportAcceptanceMinutesWord(
       <tr>
         <td style="width: 45%; text-align: center;">
           <p style="margin: 0; font-size: 11pt;">BỘ QUỐC PHÒNG</p>
-          <p style="margin: 0; font-size: 12pt; font-weight: bold;">HỌC VIỆN QUÂN Y</p>
+          <p style="margin: 0; font-size: 12pt; font-weight: bold;">${esc(INSTITUTION_NAME_UPPER)}</p>
         </td>
         <td style="width: 55%; text-align: center;">
           <p style="margin: 0; font-size: 11pt; font-weight: bold;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
@@ -377,7 +378,7 @@ export function exportAcceptanceMinutesWord(
       <p style="padding-left: 18pt;">- Tên đề tài/nhiệm vụ: <b>${esc(proposal.title)}</b></p>
       <p style="padding-left: 18pt;">- Mã số đề tài: <b>${esc(code)}</b></p>
       <p style="padding-left: 18pt;">- Chủ nhiệm đề tài: <b>${esc(proposal.ownerDisplayName || BLANK)}</b></p>
-      <p style="padding-left: 18pt;">- Cơ quan chủ trì: <b>${esc(proposal.hostOrganizationUnit || "Học viện Quân y")}</b></p>
+      <p style="padding-left: 18pt;">- Cơ quan chủ trì: <b>${esc(proposal.hostOrganizationUnit || INSTITUTION_NAME)}</b></p>
       <p style="padding-left: 18pt;">- Quyết định thành lập Hội đồng số: <b>${esc(acceptance.decisionNumber || acceptance.establishmentDecisionNumber || BLANK)}</b></p>
       <p style="padding-left: 18pt;">- Thời gian họp: <b>${esc(acceptance.meetingDate || BLANK)}</b>. Địa điểm: <b>${esc(acceptance.meetingLocation || BLANK)}</b></p>
 

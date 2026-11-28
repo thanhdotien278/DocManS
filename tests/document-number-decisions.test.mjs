@@ -84,6 +84,19 @@ describe("Automatic document numbering", () => {
     );
   });
 
+  it("uses INSTITUTION_SHORT_NAME as the document number suffix", async () => {
+    const previous = process.env.INSTITUTION_SHORT_NAME;
+    process.env.INSTITUTION_SHORT_NAME = "DHX";
+    try {
+      const tx = { $queryRaw: async () => [{ value: 7 }] };
+      assert.equal(await resolveDecisionNumber(tx, { year: 2027 }), "007/QĐ-DHX/2027");
+      assert.equal(await allocateLiquidationNumber(tx, 2027), "7/BBTL-DHX/2027");
+    } finally {
+      if (previous === undefined) delete process.env.INSTITUTION_SHORT_NAME;
+      else process.env.INSTITUTION_SHORT_NAME = previous;
+    }
+  });
+
   it("atomically increments PostgreSQL document_number_counters under concurrent calls", async () => {
     const prevUrl = process.env.DATABASE_URL;
     const database = await createMigratedDatabase("doc_counters");
@@ -104,18 +117,21 @@ describe("Automatic document numbering", () => {
 
 describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/TT-BQP)", () => {
   it("renders valid, XSS-safe official HTML with KT. GIÁM ĐỐC for PGĐ-KH, TT 14/2022/TT-BQP, and blank unsigned placeholders", async () => {
-    const [docSrc, tplSrc, clsSrc, vndSrc] = await Promise.all([
+    const [instSrc, docSrc, tplSrc, clsSrc, vndSrc] = await Promise.all([
+      readFile("apps/web/src/lib/institution.ts", "utf8"),
       readFile("apps/web/src/lib/decision-document.ts", "utf8"),
       readFile("apps/web/src/lib/decision-templates.ts", "utf8"),
       readFile("apps/web/src/lib/proposal-classification.ts", "utf8"),
       readFile("apps/web/src/lib/vietnamese-currency.ts", "utf8")
     ]);
 
-    const docMod = compileTsModule(docSrc, "decision-document.ts", {});
+    const instMod = compileTsModule(instSrc, "institution.ts", {});
+    const docMod = compileTsModule(docSrc, "decision-document.ts", { "@/lib/institution": instMod });
     const clsMod = compileTsModule(clsSrc, "proposal-classification.ts", {});
     const vndMod = compileTsModule(vndSrc, "vietnamese-currency.ts", {});
     const tplMod = compileTsModule(tplSrc, "decision-templates.ts", {
       "@/lib/decision-document": docMod,
+      "@/lib/institution": instMod,
       "@/lib/proposal-classification": clsMod,
       "@/lib/vietnamese-currency": vndMod
     });

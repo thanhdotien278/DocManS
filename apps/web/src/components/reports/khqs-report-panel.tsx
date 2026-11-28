@@ -24,6 +24,7 @@ import {
 } from "@/lib/khqs-report-api";
 import { buildKhqsAppendixHtml, buildKhqsReportHtml } from "@/lib/khqs-report-word";
 import { exportHtmlToWord } from "@/lib/word-export";
+import { INSTITUTION_NAME, INSTITUTION_SHORT_NAME } from "@/lib/institution";
 
 /**
  * Báo cáo kết quả công tác KHQS 6 tháng đầu năm / cả năm theo mẫu Phòng KHQS (Cục KHQS):
@@ -31,14 +32,14 @@ import { exportHtmlToWord } from "@/lib/word-export";
  */
 
 const DOCUMENT_FIELDS: Array<{ key: NarrativeField; label: string; placeholder?: string; multiline?: boolean }> = [
-  { key: "documentNumber", label: "Số văn bản", placeholder: "/BC-HVQY" },
+  { key: "documentNumber", label: "Số văn bản", placeholder: `/BC-${INSTITUTION_SHORT_NAME}` },
   { key: "documentPlace", label: "Địa danh", placeholder: "Hà Nội" },
   { key: "documentDate", label: "Ngày tháng năm", placeholder: "ngày … tháng … năm …" },
   { key: "recipient", label: "Kính gửi", placeholder: "Cục Khoa học quân sự." },
   {
     key: "basis",
     label: "Căn cứ / lời mở đầu",
-    placeholder: "Thực hiện Công văn số …/KHQS-KH ngày … của Cục Khoa học quân sự, Học viện Quân y báo cáo …",
+    placeholder: `Thực hiện Công văn số … ngày … của …, ${INSTITUTION_NAME} báo cáo …`,
     multiline: true
   },
   { key: "signerTitle", label: "Chức danh người ký (mỗi dòng một dòng)", placeholder: "GIÁM ĐỐC", multiline: true },
