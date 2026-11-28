@@ -53,6 +53,15 @@ All three must pass. Service tests run without a database using fake Prisma obje
 4. In the description, explain what changed, why, and how you verified it. Include screenshots for UI changes, using seeded data only.
 5. Add an entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
 
+## Releasing
+
+Maintainers cut a release from `main`:
+
+1. Bump `version` in the root `package.json` with `npm version X.Y.Z --no-git-tag-version` (this also updates `package-lock.json`). Workspace packages are internal and stay unversioned.
+2. In [CHANGELOG.md](CHANGELOG.md), move the `Unreleased` entries under a new `## [X.Y.Z] — YYYY-MM-DD` heading and leave `Unreleased` empty.
+3. Commit (`chore(release): vX.Y.Z`), then tag it: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+4. Publish a GitHub release from the tag, using the changelog section as the release notes.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
