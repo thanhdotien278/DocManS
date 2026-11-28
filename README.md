@@ -65,7 +65,27 @@ Seeded local accounts for each role are listed in [docs/development/auth-seed-us
 
 ## Screenshots
 
-Screenshots and workflow examples are welcome. Add images here that show the dashboard, proposal workspace, review queue, and administrative views without exposing sensitive research or personal data.
+Captured from a local installation with seeded data only.
+
+**Dashboard**: research statistics with filters, KPI cards, and project health trends.
+
+![Dashboard with research statistics and KPI cards](docs/images/dashboard.png)
+
+**Proposal list**: proposals by intake period, responsible officer, schedule, funding, and status.
+
+![Proposal list](docs/images/proposals.png)
+
+**Proposal detail**: proposal status, submitted versions, and submission history.
+
+![Proposal detail](docs/images/proposal-detail.png)
+
+**Project detail**: an approved project with milestones, deadline, and members.
+
+![Approved project detail](docs/images/project-detail.png)
+
+**Administration**: organization units used to scope data access.
+
+![Organization unit administration](docs/images/admin-units.png)
 
 ## Getting Started
 
