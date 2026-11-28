@@ -26,6 +26,7 @@ import {
 } from "@/lib/proposal-classification";
 import { loadResearchProposals, type ResearchProposal } from "@/lib/research-proposals-api";
 import { downloadXlsxReport } from "@/lib/xlsx-export";
+import { INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME_UPPER } from "@/lib/institution";
 
 type LoadState = "loading" | "ready" | "error";
 type ProgressAssessment = "on_track" | "ending_soon" | "overdue" | "not_started" | "finished" | "unknown";
@@ -366,7 +367,7 @@ export function ProgressReportPanel() {
       fileName: `Bao_cao_tien_do_de_tai_${new Date().toISOString().slice(0, 10)}.xlsx`,
       sheetName: "Tiến độ đề tài",
       titleLines: [
-        "HỌC VIỆN QUÂN Y - PHÒNG KHOA HỌC QUÂN SỰ",
+        `${INSTITUTION_NAME_UPPER} - ${RESEARCH_OFFICE_NAME_UPPER}`,
         "BÁO CÁO TỔNG HỢP TÌNH HÌNH THỰC HIỆN VÀ TIẾN ĐỘ ĐỀ TÀI",
         `Ngày xuất báo cáo: ${new Date().toLocaleDateString("vi-VN")}`,
         `Người lập: ${account?.name || "Cán bộ quản lý"}`
@@ -424,8 +425,8 @@ export function ProgressReportPanel() {
       <div className="print-only-header" style={{ display: "none" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "24px" }}>
           <div style={{ textAlign: "center", fontSize: "13px" }}>
-            <p style={{ margin: "0 0 2px 0", fontWeight: 600 }}>HỌC VIỆN QUÂN Y</p>
-            <p style={{ margin: 0, fontWeight: 700, textDecoration: "underline" }}>PHÒNG KHOA HỌC QUÂN SỰ</p>
+            <p style={{ margin: "0 0 2px 0", fontWeight: 600 }}>{INSTITUTION_NAME_UPPER}</p>
+            <p style={{ margin: 0, fontWeight: 700, textDecoration: "underline" }}>{RESEARCH_OFFICE_NAME_UPPER}</p>
           </div>
           <div style={{ textAlign: "center", fontSize: "13px" }}>
             <p style={{ margin: "0 0 2px 0", fontWeight: 700 }}>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>

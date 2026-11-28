@@ -11,14 +11,16 @@ const loadFixture = async (path, dependencies = {}) => {
   const exports = {};
   const source = await readFile(path, "utf8");
   vm.runInNewContext(ts.transpileModule(source, { fileName: path, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
-    exports, require: (name) => {
+    exports, process, require: (name) => {
       if (name in dependencies) return dependencies[name];
+      if (name === "@/lib/institution") return institution;
       if (name === "lucide-react") return new Proxy({}, { get: () => () => null }); // Icons do not affect navigation destinations.
       throw new Error(`Unexpected import: ${name}`);
     }
   });
   return exports;
 };
+const institution = await loadFixture("apps/web/src/lib/institution.ts");
 
 describe("Story 2.1 researcher profile UI source", () => {
   it("gives external researchers all researcher tabs and a personal dashboard", async () => {

@@ -5,6 +5,7 @@ import { useSession } from "@/components/auth/session-provider";
 import { BrandMark } from "@/components/layout/app-shell";
 import { NavLink } from "@/components/layout/nav-link";
 import { getNavigationItems } from "@/lib/navigation";
+import { INSTITUTION_NAME } from "@/lib/institution";
 
 export function Sidebar() {
   const { account } = useSession();
@@ -21,7 +22,7 @@ export function Sidebar() {
         <BrandMark />
         <div>
           <p className="brand-title">Hệ thống quản lý NCKH, CN và đổi mới sáng tạo</p>
-          <p className="brand-subtitle">Học viện Quân y</p>
+          <p className="brand-subtitle">{INSTITUTION_NAME}</p>
         </div>
       </Link>
       <nav className="side-nav">

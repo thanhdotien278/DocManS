@@ -1,4 +1,6 @@
-export const ACTIVATION_SENDER_NAME = "Phòng Khoa học quân sự - Học viện Quân y";
+import { institutionName, researchOfficeName } from "../infrastructure/institution.js";
+
+export const ACTIVATION_SENDER_NAME = `${researchOfficeName()} - ${institutionName()}`;
 export const ACTIVATION_SUBJECT = `${ACTIVATION_SENDER_NAME}: Kích hoạt tài khoản`;
 export const ACTIVATION_DEFAULT_PURPOSE = "Tài khoản của bạn trên Hệ thống quản lý nghiên cứu khoa học (DocManS) đã được tạo. Vui lòng thiết lập mật khẩu để kích hoạt tài khoản.";
 

@@ -104,10 +104,10 @@ Numbers are allocated atomically per scope and per calendar year (Vietnam time) 
 | Document | Format | Example |
 | --- | --- | --- |
 | Proposal code | `<year>-<host unit code>-<NNN>` | `2026-KHTH-001` |
-| Decision (quyết định), when not typed in manually | `<NNN>/QĐ-HVQY/<year>` | `012/QĐ-HVQY/2026` |
-| Liquidation minutes | `<N>/BBTL-HVQY/<year>` | `3/BBTL-HVQY/2026` |
+| Decision (quyết định), when not typed in manually | `<NNN>/QĐ-<short name>/<year>` | `012/QĐ-HVQY/2026` |
+| Liquidation minutes | `<N>/BBTL-<short name>/<year>` | `3/BBTL-HVQY/2026` |
 
-Decision numbers can always be entered by hand; a manually entered number is checked for duplicates and the counter skips it. The `HVQY` suffix is currently fixed (section 5).
+Decision numbers can always be entered by hand; a manually entered number is checked for duplicates and the counter skips it. The short name comes from `INSTITUTION_SHORT_NAME` (section 5).
 
 Exported formats:
 
@@ -118,19 +118,31 @@ Exported formats:
 
 The legal bases and template wording reflect Vietnamese regulations and the original institution's forms. Review them with your own records office before issuing documents.
 
-## 5. What is still hard-coded
+## 5. Institution name and branding
 
-The original institution's name and abbreviation appear directly in the code. Making them configurable is tracked in [issue #64](https://github.com/thanhdotien278/DocManS/issues/64). Until it lands, a fork must edit these places:
+Set these in `.env` before building. Empty values keep the original defaults, so existing deployments do not change.
 
-- **Page title and header**: `apps/web/src/app/layout.tsx`, `components/auth/public-header.tsx`, `components/layout/app-shell.tsx`, and `logo.png`.
-- **Document numbers**: the `QĐ-HVQY` and `BBTL-HVQY` suffixes in `apps/api/src/proposals-shared/document-number.ts`, and `/BC-HVQY` in `apps/web/src/lib/khqs-report-word.ts`.
-- **Word and Excel exports**: issuing body, signatures, default host organization, and file `creator` metadata in `apps/web/src/lib/decision-document.ts`, `decision-templates.ts`, `word-export.ts`, `khqs-report-word.ts`, and `apps/api/src/khqs-reports/khqs-report-excel.ts`.
-- **Email**: sender name in `apps/api/src/notifications/activation-email.ts` and conference invitation text in `apps/api/src/conferences/`.
-- **Student registration**: student units are recognised by the `HVQY-HE-` code prefix in `apps/api/src/registration/registration.service.ts`.
+| Variable | Default | Used in |
+| --- | --- | --- |
+| `INSTITUTION_NAME` | `Học viện Quân y` | Page title and header, email sender and footer, report headers, Word and Excel exports (upper-cased where the form requires it) |
+| `INSTITUTION_SHORT_NAME` | `HVQY` | Document number suffixes: `QĐ-<short>`, `BBTL-<short>`, `BC-<short>` |
+| `INSTITUTION_OFFICE_NAME` | `Phòng Khoa học quân sự` | Email sender name and report headers |
+
+- The API reads `INSTITUTION_*` at runtime (`apps/api/src/infrastructure/institution.ts`).
+- The web app reads `NEXT_PUBLIC_INSTITUTION_*` (`apps/web/src/lib/institution.ts`). Next.js embeds these at build time, so rebuild the web app after changing them. `docker-compose.prod.yml` passes the `INSTITUTION_*` values from `.env` as build arguments, so you set them once. For `npm run dev:web`, put the `NEXT_PUBLIC_INSTITUTION_*` values in `apps/web/.env.local`.
+- **Logo**: replace `apps/web/public/logo.png` before building. The path is fixed because the auth proxy only lets that file through to signed-out users.
+- Changing the short name affects new numbers only. Numbers already issued are stored as text and stay as they were.
+
+## 6. What is still hard-coded
+
+- **Legal bases in decisions**: `DECISION_BASES` in `apps/web/src/lib/decision-document.ts` cites the original academy's regulations (for example `5379/QC-HVQY`). Replace them with your own; they are not derived from the institution name because that would produce a legal basis that does not exist.
+- **Template references**: subtitles such as "Mẫu QĐ 4626/QĐ-HVQY" name the original forms the documents follow.
+- **Generic wording**: labels such as "Cấp Học viện", "Toàn Học viện", and "Ngoài Học viện" assume the institution is an academy (học viện).
+- **Data conventions**: student units are recognised by the `HVQY-HE-` code prefix (`apps/api/src/registration/registration.service.ts`), and proposal codes starting with `HVQY` are classified as military (`apps/web/src/lib/proposal-classification.ts`).
 - **Seed data**: `apps/api/prisma/hvqy-organization-units.json` and catalog values in `apps/api/prisma/seed.mjs`.
 - **Interface language**: all copy is Vietnamese. An English interface is tracked in [issue #66](https://github.com/thanhdotien278/DocManS/issues/66).
 
-To find any remaining occurrences:
+To find the remaining occurrences:
 
 ```bash
 rg -n "Học viện Quân y|HVQY" apps/api/src apps/web/src
