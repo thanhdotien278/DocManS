@@ -1,5 +1,5 @@
 /**
- * Chính sách bảo mật nội dung (CSP) của giao diện, dựng trong src/middleware.ts cho mỗi yêu cầu trang.
+ * Chính sách bảo mật nội dung (CSP) của giao diện, dựng trong src/proxy.ts cho mỗi yêu cầu trang.
  *
  * - Script chỉ chạy khi mang nonce của chính yêu cầu đó ('strict-dynamic' cho phép script được nạp từ script
  *   có nonce). Next.js tự gắn nonce vào script và style của framework khi trang được dựng động.
