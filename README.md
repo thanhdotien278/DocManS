@@ -117,6 +117,7 @@ Start with [`.env.example`](.env.example). The local configuration includes thes
 | `MINIO_BUCKET_NAME` | Bucket used for uploaded files |
 | `FILE_MAX_UPLOAD_BYTES` | Maximum upload size |
 | `FILE_ALLOWED_EXTENSIONS` | Allowed file extensions |
+| `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME`, `INSTITUTION_OFFICE_NAME` | Institution name, abbreviation used in document numbers, and research office name. Empty keeps the original defaults. The web app reads the same values as `NEXT_PUBLIC_INSTITUTION_*` at build time (see [Adapting DocManS](docs/adapting-docmans.md#5-institution-name-and-branding)) |
 
 The example values are for local development only. Use institution-managed secrets and secure infrastructure settings in shared or production environments.
 

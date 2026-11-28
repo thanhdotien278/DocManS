@@ -11,6 +11,7 @@ import {
   topicClause,
   type DecisionDocument
 } from "@/lib/decision-document";
+import { INSTITUTION_NAME, mentionsInstitution } from "@/lib/institution";
 import { getProposalLevelLabel } from "@/lib/proposal-classification";
 import { numberToVietnameseWords } from "@/lib/vietnamese-currency";
 
@@ -98,11 +99,11 @@ function councilAffiliation(member: CouncilMemberLike) {
   const unit = (member.unit || member.organization || "").trim();
   const position = member.position?.trim() ?? "";
   if (member.profileType === "EXTERNAL") return [position, unit].filter(Boolean).join(", ");
-  if (/học viện quân y/i.test(position)) return position;
+  if (mentionsInstitution(position)) return position;
   const mentionsUnit = !!unit && position.toLocaleLowerCase("vi").includes(unit.toLocaleLowerCase("vi"));
-  return [position, mentionsUnit ? "" : unit, "Học viện Quân y"]
+  return [position, mentionsUnit ? "" : unit, INSTITUTION_NAME]
     .filter(Boolean)
-    .filter((part, index, parts) => !(part === "Học viện Quân y" && parts.slice(0, index).some((item) => /học viện quân y/i.test(item))))
+    .filter((part, index, parts) => !(part === INSTITUTION_NAME && parts.slice(0, index).some(mentionsInstitution)))
     .join(", ");
 }
 
@@ -152,7 +153,7 @@ export function councilDecisionDocument(proposal: CouncilDecisionInput): Decisio
         `<b>Tên đề tài:</b> ${esc(proposal.title)}.`,
         `<b>Chủ nhiệm đề tài:</b> ${esc(officialNameFromDisplay(proposal.ownerDisplayName) || BLANK)}.`,
         `<b>Đơn vị:</b> ${esc(academyUnit(proposal.hostOrganizationUnitName))}.`,
-        "Học viện Quân y mời và giao nhiệm vụ cho các đồng chí sau tham gia Hội đồng:",
+        `${esc(INSTITUTION_NAME)} mời và giao nhiệm vụ cho các đồng chí sau tham gia Hội đồng:`,
         ...memberLines
       ].join("\n\n"),
       [

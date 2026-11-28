@@ -9,6 +9,7 @@ import {
   type KhqsReportRow,
   type ManualRow
 } from "@/lib/khqs-report-api";
+import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, INSTITUTION_SHORT_NAME } from "@/lib/institution";
 
 /**
  * Văn bản Word của báo cáo công tác KHQS theo mẫu Phòng KHQS: văn bản báo cáo (khổ dọc) và các biểu phụ lục
@@ -36,7 +37,7 @@ export function buildKhqsReportHtml(report: KhqsReport, draft: KhqsReportDraft) 
   const n = draft.narrative;
   const label = report.periodLabel;
   const next = report.nextPeriodLabel;
-  const number = n.documentNumber || "/BC-HVQY";
+  const number = n.documentNumber || `/BC-${INSTITUTION_SHORT_NAME}`;
   const dateLine = n.documentDate || `ngày&nbsp;&nbsp;&nbsp;&nbsp; tháng&nbsp;&nbsp;&nbsp;&nbsp; năm ${report.year}`;
   const signerTitle = (n.signerTitle || "GIÁM ĐỐC").split(/\n+/).map((line) => `<p style="margin: 0; font-weight: bold;">${esc(line)}</p>`).join("");
   const distribution = (n.distribution || "Như trên;\nLưu: VT, QLKHQS.").split(/\n+/).filter(Boolean).map((line) => `<p style="margin: 0; font-size: 11pt;">- ${esc(line.replace(/^-\s*/, ""))}</p>`).join("");
@@ -46,7 +47,7 @@ export function buildKhqsReportHtml(report: KhqsReport, draft: KhqsReportDraft) 
       <tr>
         <td style="width: 42%; text-align: center;">
           <p style="margin: 0; font-size: 12pt;">BỘ QUỐC PHÒNG</p>
-          <p style="margin: 0; font-size: 12pt; font-weight: bold;">HỌC VIỆN QUÂN Y</p>
+          <p style="margin: 0; font-size: 12pt; font-weight: bold;">${esc(INSTITUTION_NAME_UPPER)}</p>
           <p style="margin: 4pt 0 0 0; font-size: 12pt;">Số: ${esc(number)}</p>
         </td>
         <td style="width: 58%; text-align: center;">
@@ -62,7 +63,7 @@ export function buildKhqsReportHtml(report: KhqsReport, draft: KhqsReportDraft) 
       <p style="margin: 0 0 12pt 0; font-weight: bold;">nhiệm vụ trọng tâm ${esc(next)}</p>
       <p style="margin: 0 0 12pt 0;">Kính gửi: ${esc(n.recipient || "Cục Khoa học quân sự.")}</p>
     </div>
-    ${paragraphs(n.basis || `Học viện Quân y báo cáo kết quả công tác khoa học quân sự (KHQS) ${label} và nhiệm vụ trọng tâm ${next}, bao gồm các nội dung sau:`)}
+    ${paragraphs(n.basis || `${INSTITUTION_NAME} báo cáo kết quả công tác khoa học quân sự (KHQS) ${label} và nhiệm vụ trọng tâm ${next}, bao gồm các nội dung sau:`)}
     ${heading("* Đặc điểm tình hình")}
     ${paragraphs(n.situation)}
     ${heading(`I. KẾT QUẢ CÔNG TÁC KHQS ${label.toUpperCase()}`)}
@@ -141,7 +142,7 @@ function sheet(code: string, title: string, columns: Header[], body: string, fir
   return `
     <div${first ? "" : ' style="page-break-before: always;"'}>
       <table class="header-table" style="width: 100%;"><tr>
-        <td style="width: 60%; text-align: left;"><p style="margin: 0; font-weight: bold;">ĐƠN VỊ: HỌC VIỆN QUÂN Y</p></td>
+        <td style="width: 60%; text-align: left;"><p style="margin: 0; font-weight: bold;">ĐƠN VỊ: ${esc(INSTITUTION_NAME_UPPER)}</p></td>
         <td style="width: 40%; text-align: right;"><p style="margin: 0; font-weight: bold;">BIỂU ${esc(code)}</p></td>
       </tr></table>
       <div style="text-align: center;"><p style="margin: 6pt 0 8pt 0; font-weight: bold;">${esc(title)}</p></div>

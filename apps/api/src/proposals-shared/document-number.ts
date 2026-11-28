@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
+import { institutionShortName } from "../infrastructure/institution.js";
 
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
 const MAX_DECISION_NUMBER_LENGTH = 80;
@@ -75,7 +76,7 @@ export async function isDecisionNumberTaken(tx: SequenceTx, number: string): Pro
 }
 
 /**
- * Kiểm tra số quyết định nhập tay hoặc tự cấp theo bộ đếm năm (`NNN/QĐ-HVQY/YYYY`) trong cùng transaction.
+ * Kiểm tra số quyết định nhập tay hoặc tự cấp theo bộ đếm năm (`NNN/QĐ-<INSTITUTION_SHORT_NAME>/YYYY`) trong cùng transaction.
  * Bỏ qua các số đã có người nhập tay trước đó.
  */
 export async function resolveDecisionNumber(
@@ -96,7 +97,7 @@ export async function resolveDecisionNumber(
   const scope = options.scope ?? "qd-hvqy";
   for (let attempt = 0; attempt < MAX_SEQUENCE_ATTEMPTS; attempt += 1) {
     const sequence = await nextDocumentSequence(tx, scope, options.year);
-    const candidate = `${String(sequence).padStart(3, "0")}/QĐ-HVQY/${options.year}`;
+    const candidate = `${String(sequence).padStart(3, "0")}/QĐ-${institutionShortName()}/${options.year}`;
     if (!(await isDecisionNumberTaken(tx, candidate))) return candidate;
   }
   throw new ConflictException({
@@ -105,11 +106,11 @@ export async function resolveDecisionNumber(
   });
 }
 
-/** Cấp số biên bản thanh lý nguyên tử theo năm: `N/BBTL-HVQY/YYYY`. */
+/** Cấp số biên bản thanh lý nguyên tử theo năm: `N/BBTL-<INSTITUTION_SHORT_NAME>/YYYY`. */
 export async function allocateLiquidationNumber(tx: SequenceTx, year: number): Promise<string> {
   for (let attempt = 0; attempt < MAX_SEQUENCE_ATTEMPTS; attempt += 1) {
     const sequence = await nextDocumentSequence(tx, "liquidation-minutes", year);
-    const candidate = `${sequence}/BBTL-HVQY/${year}`;
+    const candidate = `${sequence}/BBTL-${institutionShortName()}/${year}`;
     const taken = typeof tx.projectLiquidation?.findFirst === "function"
       ? await tx.projectLiquidation.findFirst({ where: { liquidationNumber: candidate }, select: { id: true } })
       : null;

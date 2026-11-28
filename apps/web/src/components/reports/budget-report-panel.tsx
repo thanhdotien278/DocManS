@@ -16,6 +16,7 @@ import {
 } from "@/lib/proposal-classification";
 import { loadResearchProposals, type ResearchProposal } from "@/lib/research-proposals-api";
 import { formatVndNumber, numberToVietnameseWords } from "@/lib/vietnamese-currency";
+import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME_UPPER } from "@/lib/institution";
 import { downloadXlsxReport } from "@/lib/xlsx-export";
 
 type LoadState = "loading" | "ready" | "error";
@@ -189,7 +190,7 @@ function BudgetReportDetailPanel() {
       fileName: `Bao_cao_kinh_phi_de_tai_${new Date().toISOString().slice(0, 10)}.xlsx`,
       sheetName: "Kinh phí đề tài",
       titleLines: [
-        "HỌC VIỆN QUÂN Y - PHÒNG KHOA HỌC QUÂN SỰ",
+        `${INSTITUTION_NAME_UPPER} - ${RESEARCH_OFFICE_NAME_UPPER}`,
         "BÁO CÁO TỔNG HỢP TÌNH HÌNH KINH PHÍ ĐỀ TÀI NGHIÊN CỨU KHOA HỌC",
         `Ngày xuất báo cáo: ${new Date().toLocaleDateString("vi-VN")}`,
         `Người lập: ${account?.name || "Cán bộ quản lý"}`
@@ -241,7 +242,7 @@ function BudgetReportDetailPanel() {
             Báo cáo Tình hình Kinh phí Đề tài KH&amp;CN
           </h2>
           <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-            Tổng hợp từ cơ sở dữ liệu hồ sơ đề tài Học viện Quân y theo bộ lọc hiện tại
+            Tổng hợp từ cơ sở dữ liệu hồ sơ đề tài {INSTITUTION_NAME} theo bộ lọc hiện tại
           </span>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -263,8 +264,8 @@ function BudgetReportDetailPanel() {
       <div className="print-only-header" style={{ display: "none" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "24px" }}>
           <div style={{ textAlign: "center", fontSize: "13px" }}>
-            <p style={{ margin: "0 0 2px 0", fontWeight: 600 }}>HỌC VIỆN QUÂN Y</p>
-            <p style={{ margin: 0, fontWeight: 700, textDecoration: "underline" }}>PHÒNG KHOA HỌC QUÂN SỰ</p>
+            <p style={{ margin: "0 0 2px 0", fontWeight: 600 }}>{INSTITUTION_NAME_UPPER}</p>
+            <p style={{ margin: 0, fontWeight: 700, textDecoration: "underline" }}>{RESEARCH_OFFICE_NAME_UPPER}</p>
           </div>
           <div style={{ textAlign: "center", fontSize: "13px" }}>
             <p style={{ margin: "0 0 2px 0", fontWeight: 700 }}>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>

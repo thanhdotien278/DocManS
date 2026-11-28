@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Institution name, short name, and research office name are configurable through `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME`, and `INSTITUTION_OFFICE_NAME` (web: `NEXT_PUBLIC_INSTITUTION_*` at build time). They apply to page titles, emails, exported reports and decisions, and document number suffixes. Defaults keep the original values.
+
 ## [1.1.0] — 2026-11-27
 
 First public release on GitHub. Versions 1.0.0 and 1.0.1 were internal deployment builds and were not published in this repository.
