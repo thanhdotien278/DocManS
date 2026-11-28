@@ -51,7 +51,7 @@ function withContentSecurityPolicy(request: NextRequest) {
   return response;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
   const hasSessionCookie = Boolean(
