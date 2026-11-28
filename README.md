@@ -98,10 +98,10 @@ Clone the repository and install dependencies:
 git clone https://github.com/thanhdotien278/DocManS.git
 cd DocManS
 npm ci
-cp .env.example .env
+cp .env.example .env   # production; dev local: tạo .env.local theo khối cuối .env.example (ghi đè .env)
 ```
 
-If you already cloned the repository, use the update instructions below instead. Copy `.env.example` only on first setup; keep your existing `.env` when updating. For the all-Docker route, host Node.js/npm and `npm ci` are optional because the containers install dependencies.
+If you already cloned the repository, use the update instructions below instead. Copy `.env.example` only on first setup; keep your existing `.env` / `.env.local` when updating. For the all-Docker route, host Node.js/npm and `npm ci` are optional because the containers install dependencies.
 
 ### Environment variables
 
@@ -172,7 +172,7 @@ docker compose up -d --wait postgres minio
 npm run db:setup
 ```
 
-Compare `.env.example` with your `.env` for newly added settings, then restart `npm run dev:api` and `npm run dev:web` in separate terminals. If Git reports diverged branches, resolve that before continuing; do not discard local changes to force the pull.
+Compare `.env.example` with your `.env.local` for newly added settings, then restart `npm run dev:api` and `npm run dev:web` in separate terminals. If Git reports diverged branches, resolve that before continuing; do not discard local changes to force the pull.
 
 ### Verification
 

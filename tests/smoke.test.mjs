@@ -149,7 +149,7 @@ describe("workspace smoke checks", () => {
     const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
     const composeSource = readFileSync("docker-compose.yml", "utf8");
 
-    assert.match(packageJson.scripts["prisma:deploy"], /prisma migrate deploy --schema apps\/api\/prisma\/schema\.prisma/);
+    assert.match(packageJson.scripts["prisma:deploy"], /migrate deploy --schema apps\/api\/prisma\/schema\.prisma/);
     assert.match(packageJson.scripts["db:setup"], /prisma:generate/);
     assert.match(packageJson.scripts["db:setup"], /prisma:deploy/);
     assert.match(packageJson.scripts["db:setup"], /prisma:seed/);

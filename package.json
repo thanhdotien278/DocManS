@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "next dev apps/web",
     "dev:web": "next dev apps/web",
-    "dev:api": "npm run prisma:generate && tsc -p apps/api/tsconfig.app.json --outDir dist/apps/api && node dist/apps/api/main.js",
+    "dev:api": "npm run prisma:generate && tsc -p apps/api/tsconfig.app.json --outDir dist/apps/api && node --env-file-if-exists=.env.local dist/apps/api/main.js",
     "build": "npm run build:web && npm run build:api",
     "build:web": "next build apps/web",
     "build:api": "npm run prisma:generate && tsc -p apps/api/tsconfig.app.json --outDir dist/apps/api",
@@ -18,11 +18,11 @@
     "db:setup": "npm run prisma:generate && npm run prisma:deploy && npm run prisma:seed",
     "db:snapshot:export": "node apps/api/prisma/snapshot.mjs export",
     "db:snapshot:reset": "SEED_RESET=true npm run prisma:seed",
-    "prisma:deploy": "prisma migrate deploy --schema apps/api/prisma/schema.prisma",
+    "prisma:deploy": "node --env-file-if-exists=.env.local node_modules/prisma/build/index.js migrate deploy --schema apps/api/prisma/schema.prisma",
     "prisma:generate": "prisma generate --schema apps/api/prisma/schema.prisma",
-    "prisma:migrate": "prisma migrate dev --schema apps/api/prisma/schema.prisma",
-    "prisma:seed": "node apps/api/prisma/seed.mjs",
-    "test": "npm run build:api && node --test tests/*.test.mjs",
+    "prisma:migrate": "node --env-file-if-exists=.env.local node_modules/prisma/build/index.js migrate dev --schema apps/api/prisma/schema.prisma",
+    "prisma:seed": "node --env-file-if-exists=.env.local apps/api/prisma/seed.mjs",
+    "test": "npm run build:api && node --env-file-if-exists=.env.local --test tests/*.test.mjs",
     "typecheck": "tsc -p apps/web/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.app.json --noEmit"
   },
   "dependencies": {

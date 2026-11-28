@@ -1,5 +1,5 @@
-# Production stack behind Cloudflare Tunnel. Domain and URLs come from .env.prod (see .env.prod.example).
-# Usage: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# Production stack behind Cloudflare Tunnel. Domain and URLs come from .env (see .env.example).
+# Usage: docker compose --env-file .env -f docker-compose.prod.yml up -d --build
 
 x-logging: &default-logging
   driver: json-file
