@@ -50,7 +50,7 @@ The authorization model is intentionally record-aware: a broad platform role alo
 
 DocManS ships with ten system roles modelled on a typical research-management structure in an academy or university: system administrator, institution leadership (director, deputy director for science, oversight), the research-management office (head, deputy head, staff), the research board head, internal researchers, and external researchers. An eleventh role, student, is limited to student research. Proposals are routed staff → board head → office head → leadership, and only the director approves topics, funding, and liquidation. The full rules are in the [permission matrix](docs/permission-matrix.md).
 
-Seeded local accounts for each role are listed in [docs/development/auth-seed-users.md](docs/development/auth-seed-users.md).
+Seeded local accounts for each role are listed in [docs/development/auth-seed-users.md](docs/development/auth-seed-users.md). To set DocManS up for your own academy or school, read [Adapting DocManS for another institution](docs/adapting-docmans.md).
 
 ## Technology Stack
 
@@ -271,7 +271,7 @@ DocManS benefits from the experience of research administrators, lecturers, inve
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, project conventions, required checks, and pull request process. Release history is in [CHANGELOG.md](CHANGELOG.md).
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, project conventions, required checks, and pull request process. Release history is in [CHANGELOG.md](CHANGELOG.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Please keep contributions respectful, evidence-based, and mindful of the security and privacy expectations of research organizations.
 
