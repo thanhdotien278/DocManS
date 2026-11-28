@@ -6,9 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-11-29
+
 ### Added
 
-- Institution name, short name, and research office name are configurable through `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME`, and `INSTITUTION_OFFICE_NAME` (web: `NEXT_PUBLIC_INSTITUTION_*` at build time). They apply to page titles, emails, exported reports and decisions, and document number suffixes. Defaults keep the original values.
+- **Scientific conferences:** conference lifecycle, guest invitations, paper submissions with versioned files and authors, program schedule, proceedings, statistics, and a conference report. Researchers get a "My conferences" page.
+- **Two-step login by email OTP:** set `LOGIN_OTP_MODE=required-roles` to require a one-time code for administrator and leadership accounts. Enable it only after SMTP works. The default is `off`.
+- **Operations:** `/api/v1/health` and `/api/v1/health/ready` endpoints, structured JSON logging (`LOG_REQUESTS`), backup, restore, TLS, and MinIO init scripts, and an optional least-privilege MinIO account for the API (`MINIO_APP_ACCESS_KEY`, `MINIO_APP_SECRET_KEY`).
+- **CI:** GitHub Actions run repo hygiene checks, migrations on an empty database, typecheck, the type-looseness guard, tests, the web build, and the production image build.
+- **Configurable branding:** institution name, short name, and research office name come from `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME`, and `INSTITUTION_OFFICE_NAME` (web: `NEXT_PUBLIC_INSTITUTION_*` at build time). They apply to page titles, emails, exported reports and decisions, and document number suffixes. Defaults keep the original values.
+- **Documentation:** code of conduct, issue forms, pull request template, a guide for adapting DocManS to another institution, the release process, and README screenshots.
+
+### Changed
+
+- Upgraded Next.js from 15 to 16. `middleware.ts` is renamed to `proxy.ts`.
+- A single `.env` now holds production configuration. `.env.prod.example` is gone, and `.env.example` is the template. Local development overrides go in `.env.local`.
+- Seed accounts and sample names are anonymized. The production domain is removed from the repository.
+- Dependency updates: nodemailer 10, axios, form-data, follow-redirects, tmp, brace-expansion, js-yaml, minimatch, and Nx.
+
+### Security
+
+- In production, the session cookie is `__Host-` prefixed, and every cookie-authenticated mutation requires an `X-CSRF-Token` signed with `CSRF_SECRET`.
+- A Content Security Policy with a per-request nonce (`CSP_MODE`: `report-only`, `enforce`, or `off`) and a `csp-report` endpoint.
+- File uploads are streamed and validated before storage.
+
+### Upgrade notes
+
+- Run `npm run prisma:deploy`. New migrations add login OTP challenges and the conference tables.
+- Set `CSRF_SECRET` (at least 32 characters, for example `openssl rand -base64 32`). Without it, the API uses a per-process random key, and users must reload the page after every restart.
+- Production users must sign in again once, because the session cookie name changed.
+- Copy any settings from the old `.env.prod` into `.env`, then start with `docker compose --env-file .env -f docker-compose.prod.yml up -d --build`.
 
 ## [1.1.0] — 2026-11-27
 
@@ -32,5 +59,6 @@ First public release on GitHub. Versions 1.0.0 and 1.0.1 were internal deploymen
 - Hardened authentication, file handling, and nginx configuration.
 - File uploads are checked against allowed extensions, size limits, MIME type, and file signature.
 
-[Unreleased]: https://github.com/thanhdotien278/DocManS/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/thanhdotien278/DocManS/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/thanhdotien278/DocManS/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/thanhdotien278/DocManS/releases/tag/v1.1.0
