@@ -6,7 +6,7 @@ import { CSP_REPORT_PATH, cspReportHandler, parseCspReports } from "../dist/apps
 import { csrfProtection } from "../dist/apps/api/auth/csrf.js";
 import { cspHeaderName, cspMode, pageCsp } from "../apps/web/src/lib/csp.ts";
 
-// Báo cáo vi phạm CSP (apps/api/src/security/csp-report.ts) và cách giao diện gắn CSP (apps/web/src/middleware.ts).
+// Báo cáo vi phạm CSP (apps/api/src/security/csp-report.ts) và cách giao diện gắn CSP (apps/web/src/proxy.ts).
 
 let server;
 let base;
@@ -100,5 +100,5 @@ test("CSP_MODE chuyển giữa enforce (mặc định), report-only và off; lay
   assert.equal(cspHeaderName("enforce"), "Content-Security-Policy");
   assert.equal(cspHeaderName("report-only"), "Content-Security-Policy-Report-Only");
   assert.match(readFileSync("apps/web/src/app/layout.tsx", "utf8"), /connection\(\)/);
-  assert.match(readFileSync("apps/web/src/middleware.ts", "utf8"), /withContentSecurityPolicy/);
+  assert.match(readFileSync("apps/web/src/proxy.ts", "utf8"), /withContentSecurityPolicy/);
 });
