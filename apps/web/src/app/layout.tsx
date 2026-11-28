@@ -33,7 +33,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Dựng động ở mọi yêu cầu để Next.js gắn được nonce CSP (src/middleware.ts) vào script của framework.
+  // Dựng động ở mọi yêu cầu để Next.js gắn được nonce CSP (src/proxy.ts) vào script của framework.
   await connection();
   return (
     <html lang="vi" data-theme={await readUiTheme()} suppressHydrationWarning>
