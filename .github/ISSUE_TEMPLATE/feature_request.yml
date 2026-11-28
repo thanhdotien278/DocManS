@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a change to an institutional workflow or a new capability.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Workflow and permission changes affect every deployment, so please agree on the approach here before writing code. **Never paste real research content or personal data.**
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Institutional workflow
+      description: Which research-management process does this concern, and how does it work at your institution today?
+    validations:
+      required: true
+  - type: textarea
+    id: roles
+    attributes:
+      label: Roles involved
+      description: Which system roles act in this workflow (e.g. researcher, research-management office staff, board head, director)? See docs/permission-matrix.md.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected outcome
+      description: What should a user be able to do once this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
