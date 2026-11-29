@@ -322,15 +322,7 @@ docker-compose.yml        Local Docker services
 
 ## Roadmap
 
-The roadmap is maintained in the repository's planning artifacts and GitHub issues. Current areas of work include:
-
-- Strengthening proposal intake, review, decision, and project lifecycle workflows.
-- Expanding user-facing administration and institutional configuration.
-- Improving reporting, search, and operational dashboards.
-- Increasing test coverage, documentation, accessibility, and deployment guidance.
-- Supporting adoption by more research organizations through community feedback.
-
-If your institution has a workflow or integration need, please open an issue before starting a large change so the community can discuss the best shared approach.
+See [ROADMAP.md](ROADMAP.md) for current, next, and later work, with links to the issues that track it. If your institution has a workflow or integration need, please open an issue before starting a large change so the community can discuss the best shared approach.
 
 ## Community and Contributions Welcome
 
@@ -345,6 +337,10 @@ Please keep contributions respectful, evidence-based, and mindful of the securit
 ## Security
 
 Do not report security vulnerabilities in a public issue. See [SECURITY.md](SECURITY.md) for supported versions and how to report privately through GitHub.
+
+## Citation
+
+If you use DocManS in research or a publication, GitHub's **Cite this repository** button uses [CITATION.cff](CITATION.cff).
 
 ## License
 

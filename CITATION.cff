@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use DocManS in your work, please cite it using the metadata below."
+type: software
+title: "DocManS: open-source research management platform for educational institutions"
+abstract: >-
+  DocManS is a self-hosted platform for managing scientific research at
+  academies, universities, colleges, and schools: proposals, reviews and
+  councils, approvals, project lifecycle, funding, student research, and audit.
+authors:
+  - name: "DocManS contributors"
+repository-code: "https://github.com/thanhdotien278/DocManS"
+license: MIT
+version: "1.3.1"
+date-released: "2026-11-29"
+keywords:
+  - research management
+  - research administration
+  - higher education
+  - self-hosted
+  - workflow

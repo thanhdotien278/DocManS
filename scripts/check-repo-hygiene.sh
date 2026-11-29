@@ -43,10 +43,8 @@ while IFS= read -r -d '' file; do
       [[ "$file" == apps/api/prisma/migrations/* ]] || fail "File SQL ngoài thư mục migration: $file" ;;
   esac
 
-  # 4. Tài liệu văn phòng/PDF mới (bỏ qua tài liệu tham chiếu đã theo dõi sẵn).
+  # 4. Tài liệu văn phòng/PDF.
   case "$lower" in
-    docs/ma_tran-phan-qquyen-docmans.pdf)
-      ;;
     *.pdf|*.doc|*.docx|*.xls|*.xlsx|*.ppt|*.pptx)
       fail "Tài liệu văn phòng/PDF không nên nằm trong repo mã nguồn: $file" ;;
   esac
