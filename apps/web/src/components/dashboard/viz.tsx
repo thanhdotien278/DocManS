@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useI18n } from "@/lib/i18n";
 import { HEALTH_LABELS, type ProjectHealthCode, type TrendPoint } from "@/lib/dashboard-api";
 
 export type Series = {
@@ -65,17 +66,18 @@ function niceScale(max: number, ticks = 4, integer = false) {
   return { max: Math.ceil(max / rounded) * rounded, step: rounded };
 }
 
-function compactAxisNumber(value: number): string {
+function compactAxisNumber(value: number, t: (vi: string) => string, lang: string): string {
+  const locale = lang === "en" ? "en-US" : "vi-VN";
   if (Math.abs(value) >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ`;
+    return `${(value / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 1 })} ${t("tỷ")}`;
   }
   if (Math.abs(value) >= 1_000_000) {
-    return `${(value / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} tr`;
+    return `${(value / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 0 })} ${t("tr")}`;
   }
   if (Math.abs(value) >= 1_000) {
-    return `${(value / 1_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} N`;
+    return `${(value / 1_000).toLocaleString(locale, { maximumFractionDigits: 1 })} ${t("N")}`;
   }
-  return value.toLocaleString("vi-VN");
+  return value.toLocaleString(locale);
 }
 
 function shortWeekLabel(isoDate: string): string {
@@ -125,6 +127,7 @@ export function ChartCard({
   className?: string;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const [view, setView] = useState<"chart" | "table">("chart");
   const showTable = view === "table" && Boolean(table);
 
@@ -132,19 +135,19 @@ export function ChartCard({
     <section className={`chart-card${wide ? " wide" : ""}${className ? ` ${className}` : ""}`}>
       <header className="chart-card-head">
         <div>
-          <h3 className="chart-card-title">{title}</h3>
-          {subtitle ? <p className="chart-card-subtitle">{subtitle}</p> : null}
+          <h3 className="chart-card-title">{t(title)}</h3>
+          {subtitle ? <p className="chart-card-subtitle">{t(subtitle)}</p> : null}
         </div>
         {table || action ? (
           <div className="chart-card-head-actions">
             {action}
             {table ? (
-              <div className="view-toggle" role="group" aria-label={`Cách xem: ${title}`}>
+              <div className="view-toggle" role="group" aria-label={`${t("Cách xem")}: ${t(title)}`}>
                 <button type="button" aria-pressed={view === "chart"} onClick={() => setView("chart")}>
-                  Biểu đồ
+                  {t("Biểu đồ")}
                 </button>
                 <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>
-                  Bảng
+                  {t("Bảng")}
                 </button>
               </div>
             ) : null}
@@ -153,7 +156,7 @@ export function ChartCard({
       </header>
       <div className={`chart-card-body${refreshing ? " is-refreshing" : ""}`} aria-busy={refreshing || undefined}>
         {showTable ? (
-          <div className="table-wrap chart-table-wrap" tabIndex={0} role="region" aria-label={`Bảng số liệu: ${title}`}>
+          <div className="table-wrap chart-table-wrap" tabIndex={0} role="region" aria-label={`${t("Bảng số liệu")}: ${t(title)}`}>
             {table}
           </div>
         ) : (
@@ -173,8 +176,9 @@ export function BucketTable({
   rows: TableRow[];
   emptyText?: string;
 }) {
+  const { t } = useI18n();
   if (!rows.length) {
-    return <p className="viz-empty">{emptyText}</p>;
+    return <p className="viz-empty">{t(emptyText)}</p>;
   }
 
   return (
@@ -183,7 +187,7 @@ export function BucketTable({
         <tr>
           {columns.map((col) => (
             <th key={col.key} scope="col" className={col.numeric ? "num" : undefined}>
-              {col.label}
+              {t(col.label)}
             </th>
           ))}
         </tr>
@@ -206,7 +210,7 @@ export function BucketTable({
 export function HBarChart({
   rows,
   series,
-  format = (value: number) => value.toLocaleString("vi-VN"),
+  format: formatProp,
   emptyText = "Chưa có dữ liệu trong phạm vi lọc.",
   onSelect
 }: {
@@ -216,8 +220,10 @@ export function HBarChart({
   emptyText?: string;
   onSelect?: (key: string, label: string) => void;
 }) {
+  const { t, lang } = useI18n();
+  const format = formatProp ?? ((value: number) => value.toLocaleString(lang === "en" ? "en-US" : "vi-VN"));
   if (!rows.length) {
-    return <p className="viz-empty">{emptyText}</p>;
+    return <p className="viz-empty">{t(emptyText)}</p>;
   }
 
   const max = Math.max(0, ...rows.flatMap((row) => series.map((item) => row.values[item.key] ?? 0)));
@@ -225,11 +231,11 @@ export function HBarChart({
   return (
     <>
       {series.length > 1 ? (
-        <ul className="viz-legend viz-legend-static" aria-label="Chú giải">
+        <ul className="viz-legend viz-legend-static" aria-label={t("Chú giải")}>
           {series.map((item) => (
             <li key={item.key}>
               <span className="viz-swatch" style={{ background: item.color }} aria-hidden="true" />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </li>
           ))}
         </ul>
@@ -263,7 +269,7 @@ export function HBarChart({
             </>
           );
           const ariaLabel = `${row.label}: ${series
-            .map((item) => `${item.label} ${format(row.values[item.key] ?? 0)}`)
+            .map((item) => `${t(item.label)} ${format(row.values[item.key] ?? 0)}`)
             .join(", ")}`;
           return (
             <li key={row.key}>
@@ -272,7 +278,7 @@ export function HBarChart({
                   type="button"
                   className="hbar-row"
                   onClick={() => onSelect(row.key, row.label)}
-                  aria-label={`${ariaLabel}. Xem danh sách chi tiết`}
+                  aria-label={`${ariaLabel}. ${t("Xem danh sách chi tiết")}`}
                 >
                   {content}
                 </button>
@@ -303,12 +309,13 @@ export function WeeklyHealthChart({
   points: TrendPoint[];
   onSelectHealth?: (health: ProjectHealthCode) => void;
 }) {
+  const { t, tf, lang } = useI18n();
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const [keyboard, setKeyboard] = useState(false);
 
   if (!points.length) {
-    return <p className="viz-empty">Chưa có dữ liệu sức khoẻ theo tuần trong khoảng thời gian đã chọn.</p>;
+    return <p className="viz-empty">{t("Chưa có dữ liệu sức khoẻ theo tuần trong khoảng thời gian đã chọn.")}</p>;
   }
 
   const height = 230;
@@ -328,28 +335,28 @@ export function WeeklyHealthChart({
     ? {
         x: margin.left + band * active! + band / 2,
         y: margin.top,
-        title: `${shortWeekLabel(activePoint.date)}${activePoint.live ? " (Hôm nay)" : ""} · Tổng ${activePoint.total} đề tài`,
+        title: `${shortWeekLabel(activePoint.date)}${activePoint.live ? ` (${t("Hôm nay")})` : ""} · ${tf("Tổng {count} đề tài", { count: activePoint.total })}`,
         rows: [...HEALTH_SERIES].reverse().map((series) => ({
           color: series.color,
           value: String(activePoint[series.key]),
-          label: HEALTH_LABELS[series.key]
+          label: t(HEALTH_LABELS[series.key])
         }))
       }
     : null;
 
   return (
     <div className="viz-weekly">
-      <ul className="viz-legend" aria-label="Chú giải sức khoẻ đề tài">
+      <ul className="viz-legend" aria-label={t("Chú giải sức khoẻ đề tài")}>
         {HEALTH_SERIES.map((series) => (
           <li key={series.key}>
             <button
               type="button"
               className="viz-legend-btn"
               onClick={() => onSelectHealth?.(series.key)}
-              title={`Xem danh sách đề tài ${HEALTH_LABELS[series.key]}`}
+              title={tf("Xem danh sách đề tài {health}", { health: t(HEALTH_LABELS[series.key]) })}
             >
               <span className={`viz-swatch is-${series.tone}`} aria-hidden="true" />
-              <span>{HEALTH_LABELS[series.key]}</span>
+              <span>{t(HEALTH_LABELS[series.key])}</span>
               <strong>{latest[series.key]}</strong>
             </button>
           </li>
@@ -361,7 +368,7 @@ export function WeeklyHealthChart({
           <div
             tabIndex={0}
             role="group"
-            aria-label="Biểu đồ cột chồng sức khoẻ đề tài theo tuần. Dùng phím mũi tên trái/phải để xem từng tuần; bấm nút Bảng để xem toàn bộ số liệu."
+            aria-label={t("Biểu đồ cột chồng sức khoẻ đề tài theo tuần. Dùng phím mũi tên trái/phải để xem từng tuần; bấm nút Bảng để xem toàn bộ số liệu.")}
             onFocus={() => {
               setKeyboard(true);
               setActive((curr) => curr ?? points.length - 1);
@@ -394,7 +401,7 @@ export function WeeklyHealthChart({
                       strokeWidth={1}
                     />
                     <text x={-8} y={y(tick)} dy="0.32em" textAnchor="end">
-                      {compactAxisNumber(tick)}
+                      {compactAxisNumber(tick, t, lang)}
                     </text>
                   </g>
                 ))}
@@ -473,12 +480,13 @@ export function SCurveChart({
   points: TrendPoint[];
   onDrillProjects?: () => void;
 }) {
+  const { t, tf } = useI18n();
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const [keyboard, setKeyboard] = useState(false);
 
   if (!points.length) {
-    return <p className="viz-empty">Chưa có chuỗi dữ liệu tiến độ cho đường cong S.</p>;
+    return <p className="viz-empty">{t("Chưa có chuỗi dữ liệu tiến độ cho đường cong S.")}</p>;
   }
 
   const height = 220;
@@ -509,11 +517,11 @@ export function SCurveChart({
     ? {
         x: margin.left + xAt(hover!),
         y: margin.top,
-        title: `${shortWeekLabel(hoveredPoint.date)}${hoveredPoint.live ? " (Hôm nay)" : ""}`,
+        title: `${shortWeekLabel(hoveredPoint.date)}${hoveredPoint.live ? ` (${t("Hôm nay")})` : ""}`,
         rows: [
-          { color: "var(--warning)", value: `${hoveredPoint.plannedPercent.toFixed(1)}%`, label: "Kế hoạch" },
-          { color: "var(--primary)", value: `${hoveredPoint.actualPercent.toFixed(1)}%`, label: "Thực tế" },
-          { color: "var(--info)", value: hoveredPoint.spi.toFixed(2), label: "Chỉ số SPI" }
+          { color: "var(--warning)", value: `${hoveredPoint.plannedPercent.toFixed(1)}%`, label: t("Kế hoạch") },
+          { color: "var(--primary)", value: `${hoveredPoint.actualPercent.toFixed(1)}%`, label: t("Thực tế") },
+          { color: "var(--info)", value: hoveredPoint.spi.toFixed(2), label: t("Chỉ số SPI") }
         ]
       }
     : null;
@@ -530,19 +538,19 @@ export function SCurveChart({
       <div className="viz-scurve-summary">
         <div className="viz-metric-chip">
           <span className="viz-line-sample is-planned" aria-hidden="true" />
-          <span>Kế hoạch TB:</span>
+          <span>{t("Kế hoạch TB:")}</span>
           <strong>{latest.plannedPercent.toFixed(1)}%</strong>
         </div>
         <div className="viz-metric-chip">
           <span className="viz-line-sample is-actual" aria-hidden="true" />
-          <span>Thực tế TB:</span>
+          <span>{t("Thực tế TB:")}</span>
           <strong>{latest.actualPercent.toFixed(1)}%</strong>
         </div>
         <button
           type="button"
           className={`viz-spi-badge is-${spiTone}`}
           onClick={onDrillProjects}
-          title="Nhấn để xem chi tiết tiến độ từng đề tài"
+          title={t("Nhấn để xem chi tiết tiến độ từng đề tài")}
         >
           SPI {latest.spi.toFixed(2)}
         </button>
@@ -553,7 +561,7 @@ export function SCurveChart({
           <div
             tabIndex={0}
             role="group"
-            aria-label={`Đường cong S: kế hoạch ${latest.plannedPercent.toFixed(1)}%, thực tế ${latest.actualPercent.toFixed(1)}%, chỉ số SPI ${latest.spi.toFixed(2)}. Dùng phím mũi tên trái/phải để xem từng điểm; bấm nút Bảng để xem toàn bộ số liệu.`}
+            aria-label={tf("Đường cong S: kế hoạch {planned}%, thực tế {actual}%, chỉ số SPI {spi}. Dùng phím mũi tên trái/phải để xem từng điểm; bấm nút Bảng để xem toàn bộ số liệu.", { planned: latest.plannedPercent.toFixed(1), actual: latest.actualPercent.toFixed(1), spi: latest.spi.toFixed(2) })}
             onFocus={() => {
               setKeyboard(true);
               setHover((curr) => curr ?? points.length - 1);

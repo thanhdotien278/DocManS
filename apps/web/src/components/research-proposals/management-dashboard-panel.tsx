@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Eye, FolderKanban, RefreshCw } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
+import { useI18n } from "@/lib/i18n";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RankedBars, dateTime, fullDate, number } from "@/components/ui/ops-dash";
@@ -35,6 +36,7 @@ type Loaded = { variant: Variant; role: string | null; approvals: ApprovalQueue 
  * "staff" (CV): hồ sơ được giao. "lead" (TP, TB): thêm tờ trình chờ duyệt và phân bổ theo CV phụ trách (FR45a).
  */
 export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Variant }) {
+  const { t } = useI18n();
   const { account } = useSession();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
@@ -59,7 +61,7 @@ export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Vari
       variant === "lead" ? optional("tờ trình", loadApprovalQueue(), null) : Promise.resolve(null)
     ]);
     if (failed.length >= 4) {
-      setError("Không tải được số liệu. Vui lòng kiểm tra kết nối hoặc thử lại.");
+      setError(t("Không tải được số liệu. Vui lòng kiểm tra kết nối hoặc thử lại."));
     } else {
       const now = new Date();
       setData({
@@ -86,23 +88,23 @@ export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Vari
 
   return (
     <>
-      <Breadcrumb items={[{ label: "Dashboard" }]} />
+      <Breadcrumb items={[{ label: t("Dashboard") }]} />
       <PageHeader
-        eyebrow={account?.systemRoleLabel ?? "Điều hành nghiệp vụ"}
-        title={variant === "lead" ? "Dashboard điều hành Phòng KHQS" : "Dashboard chuyên viên quản lý khoa học"}
+        eyebrow={account?.systemRoleLabel ?? t("Điều hành nghiệp vụ")}
+        title={variant === "lead" ? t("Dashboard điều hành Phòng KHQS") : t("Dashboard chuyên viên quản lý khoa học")}
         description={
           variant === "lead"
-            ? "Tờ trình chờ bạn xử lý, phân bổ hồ sơ theo CV phụ trách, tiến độ đánh giá và hạn sắp tới trong phạm vi quản lý."
-            : "Hồ sơ, đợt tiếp nhận và đề tài bạn được giao phụ trách: việc cần làm, tiến độ đánh giá và hạn sắp tới."
+            ? t("Tờ trình chờ bạn xử lý, phân bổ hồ sơ theo CV phụ trách, tiến độ đánh giá và hạn sắp tới trong phạm vi quản lý.")
+            : t("Hồ sơ, đợt tiếp nhận và đề tài bạn được giao phụ trách: việc cần làm, tiến độ đánh giá và hạn sắp tới.")
         }
         actions={
           <>
             <button className="button" type="button" onClick={() => void refresh()} disabled={isLoading}>
               <RefreshCw size={16} aria-hidden="true" className={isLoading ? "spin" : undefined} />
-              {isLoading ? "Đang tải" : "Làm mới"}
+              {isLoading ? t("Đang tải") : t("Làm mới")}
             </button>
             <Link className="button primary" href="/proposals">
-              Mở danh sách hồ sơ
+              {t("Mở danh sách hồ sơ")}
             </Link>
           </>
         }
@@ -112,23 +114,24 @@ export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Vari
         <div className="ops-dash-error" role="alert">
           <p>{error}</p>
           <button className="button" type="button" onClick={() => void refresh()}>
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       ) : null}
-      {!data && isLoading ? <p className="record-meta" role="status">Đang tải số liệu…</p> : null}
+      {!data && isLoading ? <p className="record-meta" role="status">{t("Đang tải số liệu…")}</p> : null}
       {data ? <ManagementDashboardBody data={data} /> : null}
     </>
   );
 }
 
 function ManagementDashboardBody({ data }: { data: Loaded }) {
+  const { t, tf } = useI18n();
   const { summary } = data;
   const lead = data.variant === "lead";
   const approvals = data.approvals?.submissions ?? [];
   const nearestOpen = summary.openIntakes[0];
   const actionCount = approvals.length + data.tasks.length + summary.projectTasks.length + (data.registrations ? 1 : 0);
-  const scopeLabel = lead ? "trong phạm vi quản lý của bạn" : "bạn được giao";
+  const scopeLabel = lead ? t("trong phạm vi quản lý của bạn") : t("bạn được giao");
   const myStage = data.role === "RESEARCH_BOARD_HEAD" ? "BOARD_REVIEW" : data.role === "RESEARCH_MANAGEMENT_HEAD" ? "HEAD_REVIEW" : null;
   const blockedAtMyStage = myStage ? Math.max(0, (data.approvals?.pendingByStage[myStage] ?? 0) - approvals.filter((item) => item.stage === myStage).length) : 0;
   const watchRows = summary.reviewProgress.filter((row) => row.pending > 0 || row.overdue > 0 || row.readyForSynthesis);
@@ -136,58 +139,58 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
   return (
     <div className="ops-dash">
       <p className="record-meta ops-dash-stamp">
-        Số liệu lúc {dateTime.format(new Date(data.generatedAt)).slice(6)} ngày {fullDate.format(new Date(data.generatedAt))}, chỉ gồm hồ sơ và đề tài {scopeLabel}.
-        {data.failed.length ? <strong className="is-alert"> Không tải được: {data.failed.join(", ")}.</strong> : null}
+        {tf("Số liệu lúc {time} ngày {date}, chỉ gồm hồ sơ và đề tài {scope}.", { time: dateTime.format(new Date(data.generatedAt)).slice(6), date: fullDate.format(new Date(data.generatedAt)), scope: scopeLabel })}
+        {data.failed.length ? <strong className="is-alert"> {tf("Không tải được: {items}.", { items: data.failed.map((item) => t(item)).join(", ") })}</strong> : null}
       </p>
 
-      <section className="section-card ops-dash-ledger" aria-label="Hồ sơ đề xuất theo giai đoạn">
+      <section className="section-card ops-dash-ledger" aria-label={t("Hồ sơ đề xuất theo giai đoạn")}>
         <div className="ops-dash-ledger-main">
           <div className="ops-dash-figure">
             <span className="ops-dash-figure-value">{number.format(summary.total)}</span>
-            <span className="ops-dash-figure-label">{lead ? "hồ sơ đề xuất trong phạm vi quản lý" : "hồ sơ đề xuất bạn phụ trách"}</span>
+            <span className="ops-dash-figure-label">{lead ? t("hồ sơ đề xuất trong phạm vi quản lý") : t("hồ sơ đề xuất bạn phụ trách")}</span>
           </div>
-          <div className="ops-dash-status-bar" role="img" aria-label={summary.phases.map((phase) => `${phase.label}: ${phase.count}`).join(", ")}>
-            {summary.phases.map((phase) => (phase.count ? <span key={phase.key} className={`tone-${phaseTone[phase.key]}`} style={{ flexGrow: phase.count }} title={`${phase.label}: ${phase.count}`} /> : null))}
+          <div className="ops-dash-status-bar" role="img" aria-label={summary.phases.map((phase) => `${t(phase.label)}: ${phase.count}`).join(", ")}>
+            {summary.phases.map((phase) => (phase.count ? <span key={phase.key} className={`tone-${phaseTone[phase.key]}`} style={{ flexGrow: phase.count }} title={`${t(phase.label)}: ${phase.count}`} /> : null))}
           </div>
           <ul className="ops-dash-legend">
             {summary.phases.map((phase) => (
               <li key={phase.key} className={phase.count ? undefined : "is-zero"}>
                 <span className={`ops-dash-swatch tone-${phaseTone[phase.key]}`} aria-hidden="true" />
-                {phase.label} <strong>{phase.count}</strong>
+                {t(phase.label)} <strong>{phase.count}</strong>
               </li>
             ))}
           </ul>
         </div>
         <dl className="ops-dash-facts">
           <div>
-            <dt>Việc chờ bạn xử lý</dt>
+            <dt>{t("Việc chờ bạn xử lý")}</dt>
             <dd>{actionCount}</dd>
-            <p>{!actionCount ? "Không có việc tồn" : approvals.length ? `gồm ${approvals.length} tờ trình` : "hồ sơ, đề tài và tài khoản"}</p>
+            <p>{!actionCount ? t("Không có việc tồn") : approvals.length ? tf("gồm {count} tờ trình", { count: approvals.length }) : t("hồ sơ, đề tài và tài khoản")}</p>
           </div>
           {lead ? (
             <div>
-              <dt>Hồ sơ chưa có CV phụ trách</dt>
+              <dt>{t("Hồ sơ chưa có CV phụ trách")}</dt>
               <dd>{summary.unassigned}</dd>
-              <p className={summary.unassigned ? "is-alert" : undefined}>{summary.unassigned ? "đang xử lý, cần giao CV" : "Mọi hồ sơ đang xử lý đã có CV"}</p>
+              <p className={summary.unassigned ? "is-alert" : undefined}>{summary.unassigned ? t("đang xử lý, cần giao CV") : t("Mọi hồ sơ đang xử lý đã có CV")}</p>
             </div>
           ) : null}
           <div>
-            <dt>Phiếu đánh giá chưa nộp</dt>
+            <dt>{t("Phiếu đánh giá chưa nộp")}</dt>
             <dd>{summary.pendingReviews}</dd>
-            <p className={summary.overdueReviews ? "is-alert" : undefined}>{summary.overdueReviews ? `${summary.overdueReviews} phiếu quá hạn` : "Không có phiếu quá hạn"}</p>
+            <p className={summary.overdueReviews ? "is-alert" : undefined}>{summary.overdueReviews ? tf("{count} phiếu quá hạn", { count: summary.overdueReviews }) : t("Không có phiếu quá hạn")}</p>
           </div>
           <div>
-            <dt>Đợt tiếp nhận đang mở</dt>
+            <dt>{t("Đợt tiếp nhận đang mở")}</dt>
             <dd>{summary.openIntakes.length}</dd>
             <p className={nearestOpen && nearestOpen.daysLeft <= 7 ? "is-alert" : undefined}>
-              {nearestOpen ? (nearestOpen.daysLeft > 0 ? `Gần nhất đóng sau ${nearestOpen.daysLeft} ngày` : "Đến hạn đóng hôm nay") : "Không có đợt đang mở"}
+              {nearestOpen ? (nearestOpen.daysLeft > 0 ? tf("Gần nhất đóng sau {days} ngày", { days: nearestOpen.daysLeft }) : t("Đến hạn đóng hôm nay")) : t("Không có đợt đang mở")}
             </p>
           </div>
         </dl>
       </section>
 
       <div className="grid two-column">
-        <SectionCard title="Việc cần xử lý" subtitle="Việc đang chờ bạn thao tác, sau đó là các hồ sơ cần theo dõi">
+        <SectionCard title={t("Việc cần xử lý")} subtitle={t("Việc đang chờ bạn thao tác, sau đó là các hồ sơ cần theo dõi")}>
           {actionCount ? (
             <ol className="ops-dash-queue">
               {approvals.map((submission) => (
@@ -197,15 +200,15 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                       {submission.title}
                     </Link>
                     <span className="record-meta">
-                      {submission.kindLabel} · lập bởi {submission.submittedByName || "không rõ"}
+                      {tf("{kind} · lập bởi {name}", { kind: submission.kindLabel, name: submission.submittedByName || t("không rõ") })}
                     </span>
                   </div>
                   <div className="ops-dash-queue-state">
                     <span className="ops-dash-pill tone-pending">{submission.stageLabel}</span>
-                    <span className="ops-dash-wait">Trình từ {fullDate.format(new Date(submission.updatedAt))}</span>
+                    <span className="ops-dash-wait">{tf("Trình từ {date}", { date: fullDate.format(new Date(submission.updatedAt)) })}</span>
                   </div>
                   <div className="ops-dash-queue-next">
-                    <Link href={`/${submission.subjectType === "project" ? "projects" : "proposals"}/${submission.subjectId}`}>Xem tờ trình</Link>
+                    <Link href={`/${submission.subjectType === "project" ? "projects" : "proposals"}/${submission.subjectId}`}>{t("Xem tờ trình")}</Link>
                   </div>
                 </li>
               ))}
@@ -220,10 +223,10 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                     </span>
                   </div>
                   <div className="ops-dash-queue-state">
-                    <span className="ops-dash-pill tone-pending">{task.waiting}</span>
+                    <span className="ops-dash-pill tone-pending">{t(task.waiting)}</span>
                   </div>
                   <div className="ops-dash-queue-next">
-                    <Link href={`/proposals/${task.proposal.id}`}>{task.action}</Link>
+                    <Link href={`/proposals/${task.proposal.id}`}>{t(task.action)}</Link>
                   </div>
                 </li>
               ))}
@@ -231,15 +234,15 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                 <li>
                   <div className="ops-dash-queue-who">
                     <Link className="record-title" href="/registration-requests">
-                      {data.registrations} yêu cầu đăng ký tài khoản
+                      {tf("{count} yêu cầu đăng ký tài khoản", { count: data.registrations })}
                     </Link>
-                    <span className="record-meta">Tài khoản nhà nghiên cứu</span>
+                    <span className="record-meta">{t("Tài khoản nhà nghiên cứu")}</span>
                   </div>
                   <div className="ops-dash-queue-state">
-                    <span className="ops-dash-pill tone-pending">Duyệt hoặc từ chối yêu cầu</span>
+                    <span className="ops-dash-pill tone-pending">{t("Duyệt hoặc từ chối yêu cầu")}</span>
                   </div>
                   <div className="ops-dash-queue-next">
-                    <Link href="/registration-requests">Xem yêu cầu</Link>
+                    <Link href="/registration-requests">{t("Xem yêu cầu")}</Link>
                   </div>
                 </li>
               ) : null}
@@ -249,24 +252,24 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                     <Link className="record-title" href={`/projects/${task.projectId}`}>
                       {task.title}
                     </Link>
-                    <span className="record-meta">Đề tài đang thực hiện</span>
+                    <span className="record-meta">{t("Đề tài đang thực hiện")}</span>
                   </div>
                   <div className="ops-dash-queue-state">
-                    <span className="ops-dash-pill tone-pending">{task.waiting}</span>
-                    {task.due ? <span className={task.overdue ? "ops-dash-wait is-late" : "ops-dash-wait"}>{task.overdue ? "Quá hạn " : "Hạn "}{fullDate.format(new Date(task.due))}</span> : null}
+                    <span className="ops-dash-pill tone-pending">{t(task.waiting)}</span>
+                    {task.due ? <span className={task.overdue ? "ops-dash-wait is-late" : "ops-dash-wait"}>{task.overdue ? tf("Quá hạn {date}", { date: fullDate.format(new Date(task.due)) }) : tf("Hạn {date}", { date: fullDate.format(new Date(task.due)) })}</span> : null}
                   </div>
                   <div className="ops-dash-queue-next">
-                    <Link href={`/projects/${task.projectId}`}>Mở đề tài</Link>
+                    <Link href={`/projects/${task.projectId}`}>{t("Mở đề tài")}</Link>
                   </div>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="ops-dash-clear">Không có hồ sơ hay đề tài nào đang chờ bạn thao tác.</p>
+            <p className="ops-dash-clear">{t("Không có hồ sơ hay đề tài nào đang chờ bạn thao tác.")}</p>
           )}
 
           <h3 className="ops-dash-subhead">
-            <Eye size={15} aria-hidden="true" /> Theo dõi đánh giá
+            <Eye size={15} aria-hidden="true" /> {t("Theo dõi đánh giá")}
           </h3>
           {watchRows.length ? (
             <ul className="ops-dash-review">
@@ -279,36 +282,36 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                         {row.title}
                       </Link>
                       <span className={row.overdue ? "ops-dash-wait is-late" : "ops-dash-wait"}>
-                        {row.readyForSynthesis ? "Đủ phiếu, sẵn sàng tổng hợp" : row.overdue ? `${row.overdue} phiếu quá hạn` : `Còn ${row.pending} phiếu chưa nộp`}
+                        {row.readyForSynthesis ? t("Đủ phiếu, sẵn sàng tổng hợp") : row.overdue ? tf("{count} phiếu quá hạn", { count: row.overdue }) : tf("Còn {count} phiếu chưa nộp", { count: row.pending })}
                       </span>
                     </div>
                     <div
                       className="ops-dash-status-bar thin"
                       role="img"
-                      aria-label={`${row.submitted} phiếu đã nộp, ${row.pending} phiếu chưa nộp, trong đó ${row.overdue} quá hạn`}
+                      aria-label={tf("{submitted} phiếu đã nộp, {pending} phiếu chưa nộp, trong đó {overdue} quá hạn", { submitted: row.submitted, pending: row.pending, overdue: row.overdue })}
                     >
                       {row.submitted ? <span className="tone-active" style={{ flexGrow: row.submitted }} /> : null}
                       {row.pending - row.overdue > 0 ? <span className="tone-track" style={{ flexGrow: row.pending - row.overdue }} /> : null}
                       {row.overdue ? <span className="tone-blocked" style={{ flexGrow: row.overdue }} /> : null}
                     </div>
                     <span className="record-meta">
-                      Đã nộp {row.submitted}/{total} phiếu chấm điểm
+                      {tf("Đã nộp {submitted}/{total} phiếu chấm điểm", { submitted: row.submitted, total })}
                     </span>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="record-meta">Không có hồ sơ nào đang chờ phiếu đánh giá.</p>
+            <p className="record-meta">{t("Không có hồ sơ nào đang chờ phiếu đánh giá.")}</p>
           )}
         </SectionCard>
 
         <SectionCard
-          title="Đợt tiếp nhận"
-          subtitle={`Đợt đang mở và chuẩn bị mở; số hồ sơ là hồ sơ ${scopeLabel}`}
+          title={t("Đợt tiếp nhận")}
+          subtitle={tf("Đợt đang mở và chuẩn bị mở; số hồ sơ là hồ sơ {scope}", { scope: scopeLabel })}
           action={
             <Link className="button" href="/proposal-intake-periods">
-              Mở đợt tiếp nhận
+              {t("Mở đợt tiếp nhận")}
             </Link>
           }
         >
@@ -318,50 +321,50 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                 <li key={intake.id}>
                   <div className="ops-dash-review-head">
                     <span className="record-title">{intake.title}</span>
-                    <span className={`ops-dash-pill tone-${intake.status === "open" ? "active-soft" : "dormant"}`}>{intakeStatusLabel[intake.status]}</span>
+                    <span className={`ops-dash-pill tone-${intake.status === "open" ? "active-soft" : "dormant"}`}>{t(intakeStatusLabel[intake.status] ?? "")}</span>
                   </div>
                   {intake.status === "open" ? (
-                    <div className="ops-dash-timeline" role="img" aria-label={`Đã qua ${Math.round(intake.elapsed * 100)}% thời gian tiếp nhận`}>
+                    <div className="ops-dash-timeline" role="img" aria-label={tf("Đã qua {percent}% thời gian tiếp nhận", { percent: Math.round(intake.elapsed * 100) })}>
                       <span style={{ width: `${intake.elapsed * 100}%` }} className={intake.daysLeft <= 7 ? "is-late" : undefined} />
                     </div>
                   ) : null}
                   <span className="record-meta">
                     {fullDate.format(new Date(intake.startsAt))} – {fullDate.format(new Date(intake.endsAt))}
-                    {intake.status === "open" ? ` · ${intake.daysLeft > 0 ? `còn ${intake.daysLeft} ngày` : "đến hạn đóng"}` : ""} · {intake.proposals} hồ sơ
+                    {intake.status === "open" ? ` · ${intake.daysLeft > 0 ? tf("còn {days} ngày", { days: intake.daysLeft }) : t("đến hạn đóng")}` : ""} · {tf("{count} hồ sơ", { count: intake.proposals })}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <EmptyState title="Không có đợt đang mở" message="Các đợt tiếp nhận đang mở hoặc chuẩn bị mở sẽ hiện tại đây." />
+            <EmptyState title={t("Không có đợt đang mở")} message={t("Các đợt tiếp nhận đang mở hoặc chuẩn bị mở sẽ hiện tại đây.")} />
           )}
         </SectionCard>
       </div>
 
       {lead ? (
         <div className="grid two-column">
-          <SectionCard title="Phân bổ theo CV phụ trách" subtitle="Số hồ sơ đang xử lý (chưa có kết quả duyệt) của từng CV; tổng gồm cả hồ sơ đã có kết quả">
+          <SectionCard title={t("Phân bổ theo CV phụ trách")} subtitle={t("Số hồ sơ đang xử lý (chưa có kết quả duyệt) của từng CV; tổng gồm cả hồ sơ đã có kết quả")}>
             <RankedBars
-              title="Hồ sơ đang xử lý"
-              rows={summary.officers.map((officer) => ({ key: officer.key, label: `${officer.name} · tổng ${officer.total}`, value: officer.inProgress }))}
+              title={t("Hồ sơ đang xử lý")}
+              rows={summary.officers.map((officer) => ({ key: officer.key, label: `${t(officer.name)} · ${tf("tổng {count}", { count: officer.total })}`, value: officer.inProgress }))}
             />
           </SectionCard>
-          <SectionCard title="Luồng tờ trình" subtitle="Tờ trình đang chờ ở từng bước, CV → TB → TP → BGĐ">
+          <SectionCard title={t("Luồng tờ trình")} subtitle={t("Tờ trình đang chờ ở từng bước, CV → TB → TP → BGĐ")}>
             <ol className="ops-dash-flow">
               {APPROVAL_STAGES.map((stage) => {
                 const count = data.approvals?.pendingByStage[stage.key] ?? 0;
                 return (
                   <li key={stage.key} className={count ? undefined : "is-zero"}>
                     <strong>{count}</strong>
-                    <span>{stage.label}</span>
+                    <span>{t(stage.label)}</span>
                   </li>
                 );
               })}
             </ol>
-            <p className="record-meta">{data.approvals ? `${approvals.length} tờ trình đang chờ chính bạn xử lý.` : "Không tải được số liệu tờ trình."}</p>
+            <p className="record-meta">{data.approvals ? tf("{count} tờ trình đang chờ chính bạn xử lý.", { count: approvals.length }) : t("Không tải được số liệu tờ trình.")}</p>
             {blockedAtMyStage > 0 ? (
               <p className="record-meta">
-                {blockedAtMyStage} tờ trình ở bước của bạn không thuộc quyền xử lý của bạn (do bạn lập hoặc có xung đột lợi ích với hồ sơ).
+                {tf("{count} tờ trình ở bước của bạn không thuộc quyền xử lý của bạn (do bạn lập hoặc có xung đột lợi ích với hồ sơ).", { count: blockedAtMyStage })}
               </p>
             ) : null}
           </SectionCard>
@@ -369,27 +372,27 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
       ) : null}
 
       <div className="grid two-column">
-        <SectionCard title={lead ? "Cơ cấu hồ sơ trong phạm vi" : "Cơ cấu hồ sơ phụ trách"} subtitle="Theo tính chất đề tài và theo đợt tiếp nhận, không tính hồ sơ nháp">
+        <SectionCard title={lead ? t("Cơ cấu hồ sơ trong phạm vi") : t("Cơ cấu hồ sơ phụ trách")} subtitle={t("Theo tính chất đề tài và theo đợt tiếp nhận, không tính hồ sơ nháp")}>
           <div className="ops-dash-split">
             <RankedBars
-              title="Theo tính chất"
-              rows={summary.natures.map((nature) => ({ key: nature.code || "none", label: nature.code ? data.natureLabels.get(nature.code) ?? nature.code : "Chưa phân loại", value: nature.count }))}
+              title={t("Theo tính chất")}
+              rows={summary.natures.map((nature) => ({ key: nature.code || "none", label: nature.code ? data.natureLabels.get(nature.code) ?? nature.code : t("Chưa phân loại"), value: nature.count }))}
             />
             <RankedBars
-              title="Theo đợt tiếp nhận"
-              rows={summary.byIntake.slice(0, 6).map((intake) => ({ key: intake.id, label: intake.title, value: intake.count }))}
-              footer={summary.byIntake.length > 6 ? `và ${summary.byIntake.length - 6} đợt khác` : undefined}
+              title={t("Theo đợt tiếp nhận")}
+              rows={summary.byIntake.slice(0, 6).map((intake) => ({ key: intake.id, label: t(intake.title), value: intake.count }))}
+              footer={summary.byIntake.length > 6 ? tf("và {count} đợt khác", { count: summary.byIntake.length - 6 }) : undefined}
             />
           </div>
         </SectionCard>
 
         <SectionCard
-          title="Đề tài đang theo dõi"
-          subtitle={summary.projects.total ? `${summary.projects.total} đề tài · ${summary.projects.overdue} có mốc quá hạn · ${summary.projects.approaching} sắp đến hạn` : `Đề tài ${scopeLabel}`}
+          title={t("Đề tài đang theo dõi")}
+          subtitle={summary.projects.total ? tf("{total} đề tài · {overdue} có mốc quá hạn · {approaching} sắp đến hạn", { total: summary.projects.total, overdue: summary.projects.overdue, approaching: summary.projects.approaching }) : tf("Đề tài {scope}", { scope: scopeLabel })}
           action={
             <Link className="button" href="/projects">
               <FolderKanban size={16} aria-hidden="true" />
-              Mở đề tài
+              {t("Mở đề tài")}
             </Link>
           }
         >
@@ -404,13 +407,13 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                     <Link className="record-title" href={`/projects/${project.id}`}>
                       {project.title}
                     </Link>
-                    <span className="record-meta">{project.overdue ? "Có mốc đã quá hạn" : project.approaching ? "Mốc sắp đến hạn" : "Mốc gần nhất"}</span>
+                    <span className="record-meta">{project.overdue ? t("Có mốc đã quá hạn") : project.approaching ? t("Mốc sắp đến hạn") : t("Mốc gần nhất")}</span>
                   </div>
                 </li>
               ))}
             </ol>
           ) : (
-            <EmptyState title="Chưa có đề tài được giao" message="Khi bạn được phân công theo dõi đề tài, hạn mốc gần nhất sẽ hiện tại đây." />
+            <EmptyState title={t("Chưa có đề tài được giao")} message={t("Khi bạn được phân công theo dõi đề tài, hạn mốc gần nhất sẽ hiện tại đây.")} />
           )}
         </SectionCard>
       </div>

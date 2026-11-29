@@ -14,6 +14,7 @@ const loadFixture = async (path, dependencies = {}) => {
     exports, process, require: (name) => {
       if (name in dependencies) return dependencies[name];
       if (name === "@/lib/institution") return institution;
+      if (name === "@/lib/i18n") return i18n;
       if (name === "lucide-react") return new Proxy({}, { get: () => () => null }); // Icons do not affect navigation destinations.
       throw new Error(`Unexpected import: ${name}`);
     }
@@ -21,6 +22,8 @@ const loadFixture = async (path, dependencies = {}) => {
   return exports;
 };
 const institution = await loadFixture("apps/web/src/lib/institution.ts");
+// Giao diện tiếng Việt: t trả nguyên khóa, tf thay {biến}.
+const i18n = { useI18n: () => ({ lang: "vi", t: (vi) => vi, tf: (vi, vars) => vi.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? "")) }) };
 
 describe("Story 2.1 researcher profile UI source", () => {
   it("gives external researchers all researcher tabs and a personal dashboard", async () => {
@@ -75,7 +78,7 @@ describe("Story 2.1 researcher profile UI source", () => {
     // List sections are read-only tables edited through the shared Drawer; Enter in the Drawer never submits the outer form.
     assert.match(rowTable, /export function CvDrawer/);
     assert.match(rowTable, /export function CvDeleteDialog/);
-    assert.match(rowTable, /aria-label={`Xóa dòng \$\{index \+ 1\}: \$\{summary\(row\)\}`}/);
+    assert.match(rowTable, /aria-label=\{tf\("Xóa dòng \{n\}: \{summary\}", \{ n: index \+ 1, summary: summary\(row\) \}\)\}/);
     assert.match(rowTable, /event\.key !== "Enter"[\s\S]*event\.preventDefault\(\);\s*if \(!event\.nativeEvent\.isComposing\) onSave\(\)/);
     assert.doesNotMatch(rowTable, /<form/);
     assert.match(managerPanel, /<CvRowTable<Participation>[\s\S]*editable=\{editable && !busy\} canDelete=\{\(row\) => !row\.id\}/);
@@ -116,7 +119,7 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.doesNotMatch(tabs, /thesisTitle/);
     assert.doesNotMatch(workspace, /Lịch sử thay đổi hồ sơ/);
     // CV history lives in a Drawer opened from the header, only for viewers allowed to read history.
-    assert.match(workspace, /allowed\("researcher-profile\.history\.read"\) \? <button type="button" className="button" onClick=\{\(\) => setHistoryOpen\(true\)\}>Lịch sử thay đổi<\/button>/);
+    assert.match(workspace, /allowed\("researcher-profile\.history\.read"\) \? <button type="button" className="button" onClick=\{\(\) => setHistoryOpen\(true\)\}>\{t\("Lịch sử thay đổi"\)\}<\/button>/);
     assert.match(workspace, /<CvHistoryDrawer profileId=\{profile\.id\}/);
     const { HistoryChanges } = await loadFixture("apps/web/src/components/researcher-profiles/scientific-cv/cv-history.tsx", { react, "react/jsx-runtime": jsxRuntime, "lucide-react": { X: () => null }, "@/components/ui/dialog": { Dialog: () => null }, "@/lib/researcher-profiles-api": { profileRequest: () => undefined } });
     const historyMarkup = renderToStaticMarkup(jsxRuntime.jsx(HistoryChanges, {
@@ -145,7 +148,7 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.equal((research.match(/editable=\{editable\} error=/g) ?? []).length, 4);
     assert.match(research, /<CvPublicationsSection rows=\{draft\.publications\} editable=\{editable\}/);
     assert.match(research, /row.status !== "SUPERSEDED"/);
-    assert.match(research, /<th>Tình trạng<\/th>/);
+    assert.match(research, /<th>\{t\("Tình trạng"\)\}<\/th>/);
     assert.match(research, /Các nhiệm vụ đã khai trong hồ sơ nhà khoa học\. Không nhập lại/);
     assert.match(research, /<td>\{row.participationRole\}<\/td>/);
     const rowTable = await loadFixture("apps/web/src/components/researcher-profiles/scientific-cv/cv-row-table.tsx", { react, "react/jsx-runtime": jsxRuntime, "@/components/ui/dialog": { Dialog: () => null } });

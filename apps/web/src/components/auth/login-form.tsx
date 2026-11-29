@@ -7,10 +7,12 @@ import { useRouter } from "next/navigation";
 import { PasswordInput } from "@/components/auth/password-input";
 import { useSession } from "@/components/auth/session-provider";
 import { loginWithPassword, resendLoginOtp, verifyLoginOtp, type LoginOtpChallenge } from "@/lib/auth-api";
+import { useI18n } from "@/lib/i18n";
 import { isSelfRegistrationEnabled } from "@/lib/registration-api";
 
 export function LoginForm() {
   const router = useRouter();
+  const { t, tf } = useI18n();
   const { refreshCurrentUser } = useSession();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +28,7 @@ export function LoginForm() {
   async function enterSystem() {
     const refreshedAccount = await refreshCurrentUser();
     if (!refreshedAccount) {
-      setError("Không thể xác nhận phiên đăng nhập. Vui lòng thử lại.");
+      setError(t("Không thể xác nhận phiên đăng nhập. Vui lòng thử lại."));
       return;
     }
 
@@ -44,14 +46,14 @@ export function LoginForm() {
     setError("");
     setNotice("");
     if (!/^\d{6}$/.test(code.trim())) {
-      setError("Mã xác thực gồm 6 chữ số.");
+      setError(t("Mã xác thực gồm 6 chữ số."));
       return;
     }
     setIsSubmitting(true);
     const result = await verifyLoginOtp(otp.challengeId, code.trim());
     setIsSubmitting(false);
     if (!result.ok) {
-      setError(result.message);
+      setError(t(result.message));
       if (result.expired) {
         setOtp(null);
         setCode("");
@@ -70,12 +72,12 @@ export function LoginForm() {
     const result = await resendLoginOtp(otp.challengeId);
     setIsSubmitting(false);
     if (!result.ok) {
-      setError(result.message);
+      setError(t(result.message));
       return;
     }
     setOtp(result.otp);
     setCode("");
-    setNotice(`Đã gửi mã mới tới ${result.otp.emailHint}.`);
+    setNotice(tf("Đã gửi mã mới tới {email}.", { email: result.otp.emailHint }));
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -83,7 +85,7 @@ export function LoginForm() {
     setError("");
 
     if (!username.trim() || !password) {
-      setError("Vui lòng nhập đầy đủ tên đăng nhập/email và mật khẩu.");
+      setError(t("Vui lòng nhập đầy đủ tên đăng nhập/email và mật khẩu."));
       return;
     }
 
@@ -92,7 +94,7 @@ export function LoginForm() {
     setIsSubmitting(false);
 
     if (!result.ok) {
-      setError(result.message);
+      setError(t(result.message));
       return;
     }
 
@@ -110,10 +112,10 @@ export function LoginForm() {
     return (
       <form className="login-form" onSubmit={handleVerify}>
         <p className="section-copy">
-          Mã xác thực 6 chữ số đã được gửi tới thư công vụ <strong>{otp.emailHint}</strong>. Mã có hiệu lực trong 10 phút.
+          {t("Mã xác thực 6 chữ số đã được gửi tới thư công vụ")} <strong>{otp.emailHint}</strong>. {t("Mã có hiệu lực trong 10 phút.")}
         </p>
         <div className="field">
-          <label htmlFor="login-otp">Mã xác thực</label>
+          <label htmlFor="login-otp">{t("Mã xác thực")}</label>
           <div className="field-input with-icon">
             <KeyRound size={18} aria-hidden="true" />
             <input
@@ -124,7 +126,7 @@ export function LoginForm() {
               maxLength={6}
               onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
               pattern="\d{6}"
-              placeholder="Nhập 6 chữ số"
+              placeholder={t("Nhập 6 chữ số")}
               value={code}
             />
           </div>
@@ -134,18 +136,18 @@ export function LoginForm() {
         {notice ? <p className="record-meta" role="status">{notice}</p> : null}
 
         <button className="button primary login-submit" disabled={isSubmitting} type="submit">
-          {isSubmitting ? "Đang xác thực..." : "Xác thực và đăng nhập"}
+          {t(isSubmitting ? "Đang xác thực..." : "Xác thực và đăng nhập")}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
         <p className="record-meta">
-          <button className="button" disabled={isSubmitting} type="button" onClick={() => void handleResend()}>Gửi lại mã</button>{" "}
+          <button className="button" disabled={isSubmitting} type="button" onClick={() => void handleResend()}>{t("Gửi lại mã")}</button>{" "}
           <button
             className="button"
             disabled={isSubmitting}
             type="button"
             onClick={() => { setOtp(null); setCode(""); setPassword(""); setError(""); setNotice(""); }}
           >
-            Đăng nhập lại
+            {t("Đăng nhập lại")}
           </button>
         </p>
       </form>
@@ -155,14 +157,14 @@ export function LoginForm() {
   return (
     <form className="login-form" onSubmit={handleSubmit}>
       <div className="field">
-        <label htmlFor="username">Tên đăng nhập hoặc email</label>
+        <label htmlFor="username">{t("Tên đăng nhập hoặc email")}</label>
         <div className="field-input with-icon">
           <UserRound size={18} aria-hidden="true" />
           <input
             autoComplete="username"
             id="username"
             onChange={(event) => setUsername(event.target.value)}
-            placeholder="Nhập tên đăng nhập hoặc email"
+            placeholder={t("Nhập tên đăng nhập hoặc email")}
             type="text"
             value={username}
           />
@@ -170,14 +172,14 @@ export function LoginForm() {
       </div>
 
       <div className="field">
-        <label htmlFor="password">Mật khẩu</label>
+        <label htmlFor="password">{t("Mật khẩu")}</label>
         <div className="field-input with-icon">
           <LockKeyhole size={18} aria-hidden="true" />
           <PasswordInput
             autoComplete="current-password"
             id="password"
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Nhập mật khẩu"
+            placeholder={t("Nhập mật khẩu")}
             value={password}
           />
         </div>
@@ -185,16 +187,16 @@ export function LoginForm() {
 
       {error ? (
         <p className="form-error" role="alert">
-          {error} <Link href="/forgot-password">Quên mật khẩu?</Link>
+          {error} <Link href="/forgot-password">{t("Quên mật khẩu?")}</Link>
         </p>
       ) : null}
 
       <button className="button primary login-submit" disabled={isSubmitting} type="submit">
-        {isSubmitting ? "Đang đăng nhập..." : "Đăng nhập hệ thống"}
+        {t(isSubmitting ? "Đang đăng nhập..." : "Đăng nhập hệ thống")}
         <ArrowRight size={17} aria-hidden="true" />
       </button>
-      <p className="record-meta"><Link href="/forgot-password">Quên mật khẩu?</Link></p>
-      {canRegister ? <p className="record-meta">Chưa có tài khoản? <Link href="/register">Đăng ký tài khoản</Link></p> : null}
+      <p className="record-meta"><Link href="/forgot-password">{t("Quên mật khẩu?")}</Link></p>
+      {canRegister ? <p className="record-meta">{t("Chưa có tài khoản?")} <Link href="/register">{t("Đăng ký tài khoản")}</Link></p> : null}
     </form>
   );
 }

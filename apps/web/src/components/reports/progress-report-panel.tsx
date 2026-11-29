@@ -13,6 +13,7 @@ import {
   Printer,
   RefreshCw
 } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/components/auth/session-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
@@ -56,6 +57,7 @@ function formatDate(value?: string | null) {
 
 export function ProgressReportPanel() {
   const { account } = useSession();
+  const { t, tf, lang } = useI18n();
   const fundingRestricted = FUNDING_RESTRICTED_ROLES.includes(account?.systemRole ?? "");
   const [state, setState] = useState<LoadState>("loading");
   const [proposals, setProposals] = useState<ResearchProposal[]>([]);
@@ -400,24 +402,24 @@ export function ProgressReportPanel() {
       <div className="report-action-bar no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0, color: "var(--text-primary)" }}>
-            Báo cáo Tình hình Thực hiện &amp; Tiến độ Đề tài KH&amp;CN
+            {t("Báo cáo Tình hình Thực hiện & Tiến độ Đề tài KH&CN")}
           </h2>
           <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-            Theo dõi tiến độ theo mốc, cảnh báo trễ hạn và tình trạng hồ sơ đạo đức, nghiệm thu
+            {t("Theo dõi tiến độ theo mốc, cảnh báo trễ hạn và tình trạng hồ sơ đạo đức, nghiệm thu")}
           </span>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button type="button" className="button secondary" onClick={() => void loadData()} title="Làm mới dữ liệu">
+          <button type="button" className="button secondary" onClick={() => void loadData()} title={t("Làm mới dữ liệu")}>
             <RefreshCw size={15} aria-hidden="true" />
-            Làm mới
+            {t("Làm mới")}
           </button>
-          <button type="button" className="button secondary" onClick={() => void exportToExcel()} disabled={filteredProposals.length === 0} title="Xuất tệp Excel (.xlsx)">
+          <button type="button" className="button secondary" onClick={() => void exportToExcel()} disabled={filteredProposals.length === 0} title={t("Xuất tệp Excel (.xlsx)")}>
             <FileSpreadsheet size={15} aria-hidden="true" />
-            Xuất Excel
+            {t("Xuất Excel")}
           </button>
-          <button type="button" className="button primary" onClick={() => window.print()} disabled={filteredProposals.length === 0} title="In báo cáo tiến độ hoặc lưu PDF">
+          <button type="button" className="button primary" onClick={() => window.print()} disabled={filteredProposals.length === 0} title={t("In báo cáo tiến độ hoặc lưu PDF")}>
             <Printer size={15} aria-hidden="true" />
-            In báo cáo / PDF
+            {t("In báo cáo / PDF")}
           </button>
         </div>
       </div>
@@ -446,13 +448,13 @@ export function ProgressReportPanel() {
       <div className="grid four-column no-print" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px", marginBottom: "20px" }}>
         {!fundingRestricted ? (
           <>
-            <KpiCard label="Tổng kinh phí đề tài" value={`${(metrics.totalBudgetSum / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} tr`} meta="Tổng dự toán các đề tài đang lọc" tone="default" />
-            <KpiCard label="Tổng giải ngân thực tế" value={`${(metrics.totalDisbursedSum / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} tr`} meta={`Tỷ lệ đạt ${metrics.averageDisbursedPercent}% tổng dự toán`} tone="info" />
+            <KpiCard label="Tổng kinh phí đề tài" value={`${(metrics.totalBudgetSum / 1e6).toLocaleString(lang === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 0 })} ${t("tr")}`} meta="Tổng dự toán các đề tài đang lọc" tone="default" />
+            <KpiCard label="Tổng giải ngân thực tế" value={`${(metrics.totalDisbursedSum / 1e6).toLocaleString(lang === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 0 })} ${t("tr")}`} meta={tf("Tỷ lệ đạt {percent}% tổng dự toán", { percent: metrics.averageDisbursedPercent })} tone="info" />
           </>
         ) : (
           <>
-            <KpiCard label="Tổng số hồ sơ / đề tài" value={`${metrics.total}`} meta={`Đúng hạn: ${metrics.onTrackCount} · Quá hạn: ${metrics.overdueCount}`} tone="default" />
-            <KpiCard label="Sắp đến hạn / Đã kết thúc" value={`${metrics.endingSoonCount + metrics.finishedCount}`} meta={`${metrics.endingSoonCount} sắp hết hạn · ${metrics.finishedCount} đã kết thúc`} tone="warning" />
+            <KpiCard label="Tổng số hồ sơ / đề tài" value={`${metrics.total}`} meta={tf("Đúng hạn: {onTrack} · Quá hạn: {overdue}", { onTrack: metrics.onTrackCount, overdue: metrics.overdueCount })} tone="default" />
+            <KpiCard label="Sắp đến hạn / Đã kết thúc" value={`${metrics.endingSoonCount + metrics.finishedCount}`} meta={tf("{endingSoon} sắp hết hạn · {finished} đã kết thúc", { endingSoon: metrics.endingSoonCount, finished: metrics.finishedCount })} tone="warning" />
           </>
         )}
         <KpiCard label="Hồ sơ Đạo đức Y sinh" value={`${metrics.ethicsSubmittedCount}`} meta="Đề tài đã nộp hồ sơ đạo đức" tone="info" />
@@ -462,13 +464,13 @@ export function ProgressReportPanel() {
       <div className="grid two-column no-print" style={{ marginBottom: "20px" }}>
         <SectionCard title="Tỷ lệ tình trạng tiến độ thực hiện" subtitle="Tỷ lệ đề tài đúng hạn, sắp đến hạn và chậm tiến độ">
           {metrics.total === 0 ? (
-            <p className="section-copy" style={{ fontStyle: "italic" }}>Chưa có dữ liệu đề tài.</p>
+            <p className="section-copy" style={{ fontStyle: "italic" }}>{t("Chưa có dữ liệu đề tài.")}</p>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginTop: "8px" }}>
               {[
-                { label: `Đúng hạn (${metrics.onTrackCount} đề tài)`, count: metrics.onTrackCount, color: "var(--primary)" },
-                { label: `Sắp đến hạn (< 60 ngày) (${metrics.endingSoonCount} đề tài)`, count: metrics.endingSoonCount, color: "var(--warning)" },
-                { label: `Chậm tiến độ / Quá hạn (${metrics.overdueCount} đề tài)`, count: metrics.overdueCount, color: "var(--danger)" }
+                { label: tf("Đúng hạn ({count} đề tài)", { count: metrics.onTrackCount }), count: metrics.onTrackCount, color: "var(--primary)" },
+                { label: tf("Sắp đến hạn (< 60 ngày) ({count} đề tài)", { count: metrics.endingSoonCount }), count: metrics.endingSoonCount, color: "var(--warning)" },
+                { label: tf("Chậm tiến độ / Quá hạn ({count} đề tài)", { count: metrics.overdueCount }), count: metrics.overdueCount, color: "var(--danger)" }
               ].map((item) => (
                 <div key={item.label}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "4px" }}>
@@ -486,19 +488,19 @@ export function ProgressReportPanel() {
 
         <SectionCard title="Tình hình thực hiện theo Đơn vị chủ trì" subtitle="Thống kê số lượng đề tài đúng hạn và chậm tiến độ của từng đơn vị">
           {unitProgressStats.length === 0 ? (
-            <p className="section-copy" style={{ fontStyle: "italic" }}>Chưa có dữ liệu đơn vị.</p>
+            <p className="section-copy" style={{ fontStyle: "italic" }}>{t("Chưa có dữ liệu đơn vị.")}</p>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "6px" }}>
               {unitProgressStats.slice(0, 5).map((unit) => (
                 <div key={unit.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 10px", background: "var(--surface-muted)", borderRadius: "6px", fontSize: "13px" }}>
                   <div>
                     <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{unit.name}</span>
-                    <span style={{ color: "var(--text-secondary)", marginLeft: "6px" }}>({unit.total} đề tài)</span>
+                    <span style={{ color: "var(--text-secondary)", marginLeft: "6px" }}>({tf("{count} đề tài", { count: unit.total })})</span>
                   </div>
                   <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                    <span style={{ padding: "2px 6px", background: "#f0fdf4", color: "#15803d", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>{unit.onTrack} đúng hạn</span>
-                    {unit.endingSoon > 0 ? <span style={{ padding: "2px 6px", background: "#fffbeb", color: "#b45309", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>{unit.endingSoon} sắp hết hạn</span> : null}
-                    {unit.overdue > 0 ? <span style={{ padding: "2px 6px", background: "#fef2f2", color: "#b91c1c", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>{unit.overdue} quá hạn</span> : null}
+                    <span style={{ padding: "2px 6px", background: "#f0fdf4", color: "#15803d", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>{tf("{count} đúng hạn", { count: unit.onTrack })}</span>
+                    {unit.endingSoon > 0 ? <span style={{ padding: "2px 6px", background: "#fffbeb", color: "#b45309", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>{tf("{count} sắp hết hạn", { count: unit.endingSoon })}</span> : null}
+                    {unit.overdue > 0 ? <span style={{ padding: "2px 6px", background: "#fef2f2", color: "#b91c1c", borderRadius: "4px", fontSize: "11px", fontWeight: 700 }}>{tf("{count} quá hạn", { count: unit.overdue })}</span> : null}
                   </div>
                 </div>
               ))}
@@ -510,101 +512,101 @@ export function ProgressReportPanel() {
       <div className="section-card no-print" style={{ marginBottom: "20px", padding: "16px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px", color: "var(--text-secondary)", fontSize: "13px", fontWeight: 700 }}>
           <Filter size={16} aria-hidden="true" />
-          <span>BỘ LỌC TÌNH HÌNH TIẾN ĐỘ THỰC HIỆN</span>
+          <span>{t("BỘ LỌC TÌNH HÌNH TIẾN ĐỘ THỰC HIỆN")}</span>
         </div>
         <div className="filter-bar" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", marginBottom: 0 }}>
           <div className="filter-field">
-            <label htmlFor="progress-search">Tìm kiếm đề tài / Chủ nhiệm</label>
-            <input id="progress-search" type="text" placeholder="Nhập tên đề tài, mã số hoặc chủ nhiệm..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+            <label htmlFor="progress-search">{t("Tìm kiếm đề tài / Chủ nhiệm")}</label>
+            <input id="progress-search" type="text" placeholder={t("Nhập tên đề tài, mã số hoặc chủ nhiệm...")} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
           </div>
           <div className="filter-field">
-            <label htmlFor="progress-level">Cấp quản lý đề tài</label>
+            <label htmlFor="progress-level">{t("Cấp quản lý đề tài")}</label>
             <select id="progress-level" value={selectedLevel} onChange={(e) => setSelectedLevel(e.target.value)}>
-              <option value="">Tất cả các cấp</option>
-              <option value="national-level">Cấp Quốc gia</option>
-              <option value="ministry-defense">Cấp Bộ Quốc phòng</option>
-              <option value="sector-level">Cấp Ngành / Cục</option>
-              <option value="academy-level">Cấp Học viện</option>
-              <option value="base-level">Cấp Cơ sở</option>
-              <option value="student-research">Sinh viên / Học viên NCKH</option>
+              <option value="">{t("Tất cả các cấp")}</option>
+              <option value="national-level">{t("Cấp Quốc gia")}</option>
+              <option value="ministry-defense">{t("Cấp Bộ Quốc phòng")}</option>
+              <option value="sector-level">{t("Cấp Ngành / Cục")}</option>
+              <option value="academy-level">{t("Cấp Học viện")}</option>
+              <option value="base-level">{t("Cấp Cơ sở")}</option>
+              <option value="student-research">{t("Sinh viên / Học viên NCKH")}</option>
             </select>
           </div>
           <div className="filter-field">
-            <label htmlFor="progress-military">Phân loại Quân sự / Dân sự</label>
+            <label htmlFor="progress-military">{t("Phân loại Quân sự / Dân sự")}</label>
             <select id="progress-military" value={selectedMilitaryScope} onChange={(e) => setSelectedMilitaryScope(e.target.value)}>
-              <option value="">Tất cả tính chất</option>
-              <option value="military">Quân sự - Quốc phòng</option>
-              <option value="civil">Ngoài quân đội (Dân sự)</option>
-              <option value="dual-use">Lưỡng dụng (Quân - Dân y)</option>
+              <option value="">{t("Tất cả tính chất")}</option>
+              <option value="military">{t("Quân sự - Quốc phòng")}</option>
+              <option value="civil">{t("Ngoài quân đội (Dân sự)")}</option>
+              <option value="dual-use">{t("Lưỡng dụng (Quân - Dân y)")}</option>
             </select>
           </div>
           <div className="filter-field">
-            <label htmlFor="progress-assessment">Đánh giá tiến độ</label>
+            <label htmlFor="progress-assessment">{t("Đánh giá tiến độ")}</label>
             <select id="progress-assessment" value={progressFilter} onChange={(e) => setProgressFilter(e.target.value)}>
-              <option value="">Tất cả tình trạng tiến độ</option>
-              <option value="on_track">Đang thực hiện đúng hạn</option>
-              <option value="ending_soon">Sắp đến hạn (&lt; 60 ngày)</option>
-              <option value="overdue">Chậm tiến độ / Quá hạn</option>
-              <option value="not_started">Chưa bắt đầu / Chưa lập đề tài</option>
-              <option value="finished">Đã kết thúc thực hiện</option>
+              <option value="">{t("Tất cả tình trạng tiến độ")}</option>
+              <option value="on_track">{t("Đang thực hiện đúng hạn")}</option>
+              <option value="ending_soon">{t("Sắp đến hạn (< 60 ngày)")}</option>
+              <option value="overdue">{t("Chậm tiến độ / Quá hạn")}</option>
+              <option value="not_started">{t("Chưa bắt đầu / Chưa lập đề tài")}</option>
+              <option value="finished">{t("Đã kết thúc thực hiện")}</option>
             </select>
           </div>
           <div className="filter-field">
-            <label htmlFor="progress-unit">Đơn vị chủ trì</label>
+            <label htmlFor="progress-unit">{t("Đơn vị chủ trì")}</label>
             <select id="progress-unit" value={selectedUnit} onChange={(e) => setSelectedUnit(e.target.value)}>
-              <option value="">Tất cả đơn vị</option>
+              <option value="">{t("Tất cả đơn vị")}</option>
               {unitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
             </select>
           </div>
           <div className="filter-field">
-            <label htmlFor="progress-status">Trạng thái hồ sơ</label>
+            <label htmlFor="progress-status">{t("Trạng thái hồ sơ")}</label>
             <select id="progress-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">Tất cả trạng thái</option>
-              <option value="approved">Đã phê duyệt</option>
-              <option value="ready_for_approval">Chờ phê duyệt</option>
-              <option value="under_review">Đang thẩm định</option>
-              <option value="submitted">Đã nộp</option>
-              <option value="draft">Bản nháp</option>
+              <option value="">{t("Tất cả trạng thái")}</option>
+              <option value="approved">{t("Đã phê duyệt")}</option>
+              <option value="ready_for_approval">{t("Chờ phê duyệt")}</option>
+              <option value="under_review">{t("Đang thẩm định")}</option>
+              <option value="submitted">{t("Đã nộp")}</option>
+              <option value="draft">{t("Bản nháp")}</option>
             </select>
           </div>
           {!fundingRestricted ? (
             <div className="filter-field">
-              <label htmlFor="progress-disbursement">Tiến độ giải ngân</label>
+              <label htmlFor="progress-disbursement">{t("Tiến độ giải ngân")}</label>
               <select id="progress-disbursement" value={disbursementFilter} onChange={(e) => setDisbursementFilter(e.target.value)}>
-                <option value="">Tất cả mức giải ngân</option>
-                <option value="zero">Chưa giải ngân (0%)</option>
-                <option value="partial">Đang giải ngân (1% - 99%)</option>
-                <option value="full">Đã giải ngân đủ (100%)</option>
+                <option value="">{t("Tất cả mức giải ngân")}</option>
+                <option value="zero">{t("Chưa giải ngân (0%)")}</option>
+                <option value="partial">{t("Đang giải ngân (1% - 99%)")}</option>
+                <option value="full">{t("Đã giải ngân đủ (100%)")}</option>
               </select>
             </div>
           ) : null}
           <div className="filter-field">
-            <label htmlFor="progress-irb">Hồ sơ Đạo đức (IRB)</label>
+            <label htmlFor="progress-irb">{t("Hồ sơ Đạo đức (IRB)")}</label>
             <select id="progress-irb" value={irbFilter} onChange={(e) => setIrbFilter(e.target.value)}>
-              <option value="">Tất cả trạng thái Đạo đức</option>
-              <option value="submitted">Đã nộp hồ sơ đạo đức</option>
-              <option value="draft">Đang soạn hồ sơ đạo đức</option>
-              <option value="none">Chưa lập hồ sơ</option>
+              <option value="">{t("Tất cả trạng thái Đạo đức")}</option>
+              <option value="submitted">{t("Đã nộp hồ sơ đạo đức")}</option>
+              <option value="draft">{t("Đang soạn hồ sơ đạo đức")}</option>
+              <option value="none">{t("Chưa lập hồ sơ")}</option>
             </select>
           </div>
           <div className="filter-field">
-            <label htmlFor="progress-acceptance">Nghiệm thu đề tài</label>
+            <label htmlFor="progress-acceptance">{t("Nghiệm thu đề tài")}</label>
             <select id="progress-acceptance" value={acceptanceFilter} onChange={(e) => setAcceptanceFilter(e.target.value)}>
-              <option value="">Tất cả trạng thái nghiệm thu</option>
-              <option value="completed">Đã nghiệm thu (Đạt)</option>
-              <option value="in_progress">Đang / chờ nghiệm thu</option>
-              <option value="failed">Không đạt</option>
-              <option value="pending">Chưa nghiệm thu</option>
+              <option value="">{t("Tất cả trạng thái nghiệm thu")}</option>
+              <option value="completed">{t("Đã nghiệm thu (Đạt)")}</option>
+              <option value="in_progress">{t("Đang / chờ nghiệm thu")}</option>
+              <option value="failed">{t("Không đạt")}</option>
+              <option value="pending">{t("Chưa nghiệm thu")}</option>
             </select>
           </div>
         </div>
       </div>
 
-      <SectionCard title={`Bảng theo dõi tiến độ chi tiết (${filteredProposals.length} đề tài)`} subtitle="Chi tiết thời gian thực hiện, thời hạn còn lại và đánh giá tiến độ từng đề tài">
+      <SectionCard title={tf("Bảng theo dõi tiến độ chi tiết ({count} đề tài)", { count: filteredProposals.length })} subtitle="Chi tiết thời gian thực hiện, thời hạn còn lại và đánh giá tiến độ từng đề tài">
         {state === "loading" ? (
           <div style={{ padding: "32px", textAlign: "center", color: "var(--text-secondary)" }}>
             <RefreshCw size={24} className="animate-spin" style={{ margin: "0 auto 8px" }} />
-            <p>Đang tổng hợp dữ liệu tiến độ thực hiện đề tài...</p>
+            <p>{t("Đang tổng hợp dữ liệu tiến độ thực hiện đề tài...")}</p>
           </div>
         ) : state === "error" ? (
           <EmptyState title="Lỗi tải dữ liệu tiến độ" message="Không thể kết nối đến máy chủ để lấy số liệu thực hiện đề tài. Vui lòng thử lại sau." />
@@ -615,19 +617,19 @@ export function ProgressReportPanel() {
             <table className="data-table" style={{ width: "100%" }}>
               <thead>
                 <tr>
-                  <th style={{ width: "45px", textAlign: "center" }}>STT</th>
-                  <th style={{ width: "115px" }}>Mã đề tài</th>
-                  <th style={{ minWidth: "220px" }}>Tên đề tài nghiên cứu</th>
-                  <th style={{ width: "150px" }}>Cấp &amp; Phân loại</th>
-                  <th style={{ width: "135px" }}>Chủ nhiệm (PI)</th>
-                  <th style={{ width: "140px" }}>Đơn vị chủ trì</th>
-                  <th style={{ width: "95px" }}>Bắt đầu</th>
-                  <th style={{ width: "95px" }}>Kết thúc</th>
-                  {!fundingRestricted ? <th style={{ width: "155px" }}>Kinh phí &amp; Giải ngân</th> : null}
-                  <th style={{ width: "155px" }}>Nghiệm thu &amp; Đạo đức</th>
-                  <th style={{ width: "145px" }}>Thời hạn &amp; Tiến độ</th>
-                  <th style={{ width: "135px", textAlign: "center" }}>Đánh giá</th>
-                  <th className="no-print" style={{ width: "65px", textAlign: "center" }}>Thao tác</th>
+                  <th style={{ width: "45px", textAlign: "center" }}>{t("STT")}</th>
+                  <th style={{ width: "115px" }}>{t("Mã đề tài")}</th>
+                  <th style={{ minWidth: "220px" }}>{t("Tên đề tài nghiên cứu")}</th>
+                  <th style={{ width: "150px" }}>{t("Cấp & Phân loại")}</th>
+                  <th style={{ width: "135px" }}>{t("Chủ nhiệm (PI)")}</th>
+                  <th style={{ width: "140px" }}>{t("Đơn vị chủ trì")}</th>
+                  <th style={{ width: "95px" }}>{t("Bắt đầu")}</th>
+                  <th style={{ width: "95px" }}>{t("Kết thúc")}</th>
+                  {!fundingRestricted ? <th style={{ width: "155px" }}>{t("Kinh phí & Giải ngân")}</th> : null}
+                  <th style={{ width: "155px" }}>{t("Nghiệm thu & Đạo đức")}</th>
+                  <th style={{ width: "145px" }}>{t("Thời hạn & Tiến độ")}</th>
+                  <th style={{ width: "135px", textAlign: "center" }}>{t("Đánh giá")}</th>
+                  <th className="no-print" style={{ width: "65px", textAlign: "center" }}>{t("Thao tác")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -636,16 +638,16 @@ export function ProgressReportPanel() {
                   return (
                     <tr key={p.id}>
                       <td style={{ textAlign: "center", color: "var(--text-secondary)", fontSize: "13px" }}>{index + 1}</td>
-                      <td><Link className="record-title" href={`/proposals/${p.id}`}>{p.code || "Chưa cấp mã"}</Link></td>
+                      <td><Link className="record-title" href={`/proposals/${p.id}`}>{p.code || t("Chưa cấp mã")}</Link></td>
                       <td>
                         <Link className="record-title" href={`/proposals/${p.id}`} style={{ fontWeight: 600 }}>{p.title}</Link>
                         <span style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                          Hồ sơ: <strong>{STATUS_LABELS[p.status] ?? p.status}</strong>
+                          {t("Hồ sơ:")} <strong>{t(STATUS_LABELS[p.status] ?? p.status)}</strong>
                         </span>
                       </td>
                       <td>
-                        <span style={{ display: "block", fontWeight: 600, fontSize: "12px" }}>{getProposalLevelLabel(p.proposalTypeCode)}</span>
-                        <span style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)" }}>{getProposalMilitaryScopeLabel(scope)}</span>
+                        <span style={{ display: "block", fontWeight: 600, fontSize: "12px" }}>{t(getProposalLevelLabel(p.proposalTypeCode))}</span>
+                        <span style={{ display: "block", fontSize: "11px", color: "var(--text-secondary)" }}>{t(getProposalMilitaryScopeLabel(scope))}</span>
                       </td>
                       <td>{p.ownerDisplayName || "—"}</td>
                       <td>{p.hostOrganizationUnitName || p.hostOrganizationUnitId}</td>
@@ -655,35 +657,35 @@ export function ProgressReportPanel() {
                         <td>
                           <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", fontWeight: 700 }}>
-                              <span style={{ color: "#166534" }}>{(p.disbursedTotal / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} tr</span>
+                              <span style={{ color: "#166534" }}>{(p.disbursedTotal / 1e6).toLocaleString(lang === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 0 })} {t("tr")}</span>
                               <span style={{ color: "var(--text-secondary)" }}>{p.disbursedPercent}%</span>
                             </div>
                             <div style={{ height: "6px", background: "var(--surface-muted)", borderRadius: "3px", overflow: "hidden" }}>
                               <div style={{ height: "100%", width: `${p.disbursedPercent}%`, background: p.disbursedPercent >= 100 ? "#2563eb" : p.disbursedPercent > 0 ? "#16a34a" : "#94a3b8" }} />
                             </div>
-                            <span style={{ fontSize: "10px", color: "var(--text-secondary)" }}>Duyệt: {(p.budgetTotal / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} tr</span>
+                            <span style={{ fontSize: "10px", color: "var(--text-secondary)" }}>{t("Duyệt:")} {(p.budgetTotal / 1e6).toLocaleString(lang === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 0 })} {t("tr")}</span>
                           </div>
                         </td>
                       ) : null}
                       <td>
                         <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px" }}>
-                          <span style={{ fontWeight: 600 }}>{acceptanceLabel(p)}</span>
-                          <span style={{ color: "var(--text-secondary)" }}>Đạo đức: {ethicsLabel(p.ethicsStatus)}</span>
+                          <span style={{ fontWeight: 600 }}>{t(acceptanceLabel(p))}</span>
+                          <span style={{ color: "var(--text-secondary)" }}>{t("Đạo đức:")} {t(ethicsLabel(p.ethicsStatus))}</span>
                         </div>
                       </td>
                       <td>
                         {p.assessment === "on_track" ? (
-                          <span style={{ color: "var(--primary)", fontWeight: 600 }}>Còn {p.remainingDays} ngày</span>
+                          <span style={{ color: "var(--primary)", fontWeight: 600 }}>{tf("Còn {days} ngày", { days: p.remainingDays })}</span>
                         ) : p.assessment === "ending_soon" ? (
-                          <span style={{ color: "var(--warning)", fontWeight: 700 }}>Còn {p.remainingDays} ngày</span>
+                          <span style={{ color: "var(--warning)", fontWeight: 700 }}>{tf("Còn {days} ngày", { days: p.remainingDays })}</span>
                         ) : p.assessment === "overdue" ? (
-                          <span style={{ color: "var(--danger)", fontWeight: 700 }}>Quá hạn {Math.abs(p.remainingDays)} ngày</span>
+                          <span style={{ color: "var(--danger)", fontWeight: 700 }}>{tf("Quá hạn {days} ngày", { days: Math.abs(p.remainingDays) })}</span>
                         ) : p.assessment === "not_started" ? (
-                          <span style={{ color: "var(--text-secondary)" }}>{p.hasProject ? `Bắt đầu sau ${Math.abs(p.elapsedDays)} ngày` : "Chưa lập đề tài"}</span>
+                          <span style={{ color: "var(--text-secondary)" }}>{p.hasProject ? tf("Bắt đầu sau {days} ngày", { days: Math.abs(p.elapsedDays) }) : t("Chưa lập đề tài")}</span>
                         ) : p.assessment === "finished" ? (
-                          <span style={{ color: "var(--text-secondary)" }}>{projectStatusLabel(p.projectStatus ?? "")}</span>
+                          <span style={{ color: "var(--text-secondary)" }}>{t(projectStatusLabel(p.projectStatus ?? ""))}</span>
                         ) : (
-                          <span style={{ color: "var(--text-secondary)", fontStyle: "italic" }}>Chưa có ngày kết thúc</span>
+                          <span style={{ color: "var(--text-secondary)", fontStyle: "italic" }}>{t("Chưa có ngày kết thúc")}</span>
                         )}
                         {p.progressPercent !== null ? (
                           <>
@@ -691,8 +693,8 @@ export function ProgressReportPanel() {
                               <div style={{ height: "100%", width: `${Math.min(100, Math.max(0, p.progressPercent))}%`, background: p.assessment === "overdue" ? "var(--danger)" : p.assessment === "ending_soon" ? "var(--warning)" : "var(--primary)" }} />
                             </div>
                             <div style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "2px" }}>
-                              Thực tế {p.progressPercent}%{p.plannedPercent !== null ? ` · KH ${p.plannedPercent}%` : ""}
-                              {p.health ? ` · ${HEALTH_LABELS[p.health]}` : ""}
+                              {t("Thực tế")} {p.progressPercent}%{p.plannedPercent !== null ? ` · ${t("KH")} ${p.plannedPercent}%` : ""}
+                              {p.health ? ` · ${t(HEALTH_LABELS[p.health])}` : ""}
                             </div>
                           </>
                         ) : null}
@@ -700,30 +702,30 @@ export function ProgressReportPanel() {
                       <td style={{ textAlign: "center" }}>
                         {p.assessment === "on_track" ? (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", background: "#f0fdf4", color: "#15803d", borderRadius: "12px", fontSize: "12px", fontWeight: 600, border: "1px solid #bbf7d0" }}>
-                            <CheckCircle2 size={13} /> Đúng hạn
+                            <CheckCircle2 size={13} /> {t("Đúng hạn")}
                           </span>
                         ) : p.assessment === "ending_soon" ? (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", background: "#fffbeb", color: "#b45309", borderRadius: "12px", fontSize: "12px", fontWeight: 700, border: "1px solid #fde68a" }}>
-                            <Clock3 size={13} /> Sắp hết hạn
+                            <Clock3 size={13} /> {t("Sắp hết hạn")}
                           </span>
                         ) : p.assessment === "overdue" ? (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", background: "#fef2f2", color: "#b91c1c", borderRadius: "12px", fontSize: "12px", fontWeight: 700, border: "1px solid #fecaca" }}>
-                            <AlertTriangle size={13} /> Chậm tiến độ
+                            <AlertTriangle size={13} /> {t("Chậm tiến độ")}
                           </span>
                         ) : p.assessment === "finished" ? (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", background: "#eff6ff", color: "#1e40af", borderRadius: "12px", fontSize: "12px", fontWeight: 600, border: "1px solid #bfdbfe" }}>
-                            <CheckCircle2 size={13} /> Kết thúc
+                            <CheckCircle2 size={13} /> {t("Kết thúc")}
                           </span>
                         ) : (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "3px 8px", background: "#f8fafc", color: "#64748b", borderRadius: "12px", fontSize: "12px", fontWeight: 500, border: "1px solid #e2e8f0" }}>
-                            <Clock size={13} /> Chưa khởi động
+                            <Clock size={13} /> {t("Chưa khởi động")}
                           </span>
                         )}
                       </td>
                       <td className="no-print" style={{ textAlign: "center" }}>
-                        <Link className="button secondary" href={`/proposals/${p.id}`} style={{ padding: "4px 8px", fontSize: "12px" }} title="Xem chi tiết hồ sơ đề tài">
+                        <Link className="button secondary" href={`/proposals/${p.id}`} style={{ padding: "4px 8px", fontSize: "12px" }} title={t("Xem chi tiết hồ sơ đề tài")}>
                           <Eye size={14} aria-hidden="true" />
-                          Xem
+                          {t("Xem")}
                         </Link>
                       </td>
                     </tr>

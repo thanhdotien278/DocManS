@@ -6,6 +6,7 @@ import { useSession } from "@/components/auth/session-provider";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 import {
   createScientificDocument,
   deleteScientificDocument,
@@ -75,6 +76,7 @@ function fileBadge(fileName: string) {
 type FormTarget = { document: ScientificDocument | null; category: CategoryKey };
 
 export function ScientificDocumentsPanel() {
+  const { t, tf } = useI18n();
   const { account } = useSession();
   const canManage = MANAGER_ROLES.includes(account?.systemRole ?? "");
   const [documents, setDocuments] = useState<ScientificDocument[]>([]);
@@ -149,7 +151,7 @@ export function ScientificDocumentsPanel() {
   }
 
   async function handleDelete(item: ScientificDocument) {
-    if (!window.confirm(`Xóa văn bản "${item.documentNumber} - ${item.title}"?`)) return;
+    if (!window.confirm(tf("Xóa văn bản \"{name}\"?", { name: `${item.documentNumber} - ${item.title}` }))) return;
     setMessage("");
     setPageError("");
     try {
@@ -165,8 +167,8 @@ export function ScientificDocumentsPanel() {
 
   return (
     <div className="grid">
-      {message ? <p className="state-message success" role="status">{message}</p> : null}
-      {pageError ? <p className="state-message error" role="alert">{pageError}</p> : null}
+      {message ? <p className="state-message success" role="status">{t(message)}</p> : null}
+      {pageError ? <p className="state-message error" role="alert">{t(pageError)}</p> : null}
 
       <SectionCard
         title="Kho văn bản & biểu mẫu"
@@ -174,27 +176,27 @@ export function ScientificDocumentsPanel() {
         action={canManage ? (
           <button className="button primary" type="button" onClick={() => openForm({ document: null, category: focused === "ALL" ? "LAW_REGULATION" : focused })}>
             <Plus size={16} aria-hidden="true" />
-            Tải lên văn bản
+            {t("Tải lên văn bản")}
           </button>
         ) : null}
       >
         <div className="filter-bar compact">
           <label className="filter-field">
-            <span>Tìm kiếm</span>
-            <input type="search" placeholder="Tìm theo số hiệu, tên văn bản..." value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+            <span>{t("Tìm kiếm")}</span>
+            <input type="search" placeholder={t("Tìm theo số hiệu, tên văn bản...")} value={keyword} onChange={(event) => setKeyword(event.target.value)} />
           </label>
         </div>
-        <div className="profile-tabs" aria-label="Phân mục văn bản và biểu mẫu">
+        <div className="profile-tabs" aria-label={t("Phân mục văn bản và biểu mẫu")}>
           <button className={`button ${focused === "ALL" ? "primary" : ""}`} type="button" aria-pressed={focused === "ALL"} onClick={() => setFocused("ALL")}>
-            Tất cả ({CATEGORY_KEYS.reduce((total, key) => total + grouped[key].length, 0)})
+            {t("Tất cả")} ({CATEGORY_KEYS.reduce((total, key) => total + grouped[key].length, 0)})
           </button>
           {CATEGORY_KEYS.map((key) => (
             <button key={key} className={`button ${focused === key ? "primary" : ""}`} type="button" aria-pressed={focused === key} onClick={() => setFocused(key)}>
-              {CATEGORIES[key].shortLabel} ({grouped[key].length})
+              {t(CATEGORIES[key].shortLabel)} ({grouped[key].length})
             </button>
           ))}
         </div>
-        {state === "loading" ? <p className="state-message" role="status">Đang tải văn bản và biểu mẫu...</p> : null}
+        {state === "loading" ? <p className="state-message" role="status">{t("Đang tải văn bản và biểu mẫu...")}</p> : null}
       </SectionCard>
 
       {state === "ready" ? (focused === "ALL" ? CATEGORY_KEYS : [focused]).map((key) => {
@@ -209,24 +211,24 @@ export function ScientificDocumentsPanel() {
             action={canManage ? (
               <button className="button" type="button" onClick={() => openForm({ document: null, category: key })}>
                 <Icon size={16} aria-hidden="true" />
-                Thêm vào mục này
+                {t("Thêm vào mục này")}
               </button>
             ) : null}
           >
             {items.length === 0 ? (
               <EmptyState title="Chưa có văn bản" message={keyword.trim() ? "Không có văn bản nào trong mục này khớp với từ khóa tìm kiếm." : "Chưa có văn bản hoặc biểu mẫu nào trong phân mục này."} />
             ) : (
-              <div className="table-wrap" tabIndex={0} role="region" aria-label={category.label}>
+              <div className="table-wrap" tabIndex={0} role="region" aria-label={t(category.label)}>
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>TT</th>
-                      <th>Số hiệu</th>
-                      <th>Tên văn bản / Biểu mẫu</th>
-                      <th>Ngày ban hành</th>
-                      <th>Ngày hiệu lực</th>
-                      <th>Tệp đính kèm</th>
-                      <th>Thao tác</th>
+                      <th>{t("Số hiệu")}</th>
+                      <th>{t("Tên văn bản / Biểu mẫu")}</th>
+                      <th>{t("Ngày ban hành")}</th>
+                      <th>{t("Ngày hiệu lực")}</th>
+                      <th>{t("Tệp đính kèm")}</th>
+                      <th>{t("Thao tác")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -237,7 +239,7 @@ export function ScientificDocumentsPanel() {
                           <td>{index + 1}</td>
                           <td><span className="doc-number">{item.documentNumber}</span></td>
                           <td>
-                            <a className="doc-link" href={getScientificDocumentDownloadUrl(item.id)} target="_blank" rel="noopener noreferrer" title="Tải văn bản này về">
+                            <a className="doc-link" href={getScientificDocumentDownloadUrl(item.id)} target="_blank" rel="noopener noreferrer" title={t("Tải văn bản này về")}>
                               {item.title}
                               <Download size={12} aria-hidden="true" />
                             </a>
@@ -251,13 +253,13 @@ export function ScientificDocumentsPanel() {
                           </td>
                           <td>
                             <div className="row-actions">
-                              <button className="button" type="button" onClick={() => setViewing(item)}>Chi tiết</button>
+                              <button className="button" type="button" onClick={() => setViewing(item)}>{t("Chi tiết")}</button>
                               {canManage ? (
                                 <>
-                                  <button className="button icon-button" type="button" onClick={() => openForm({ document: item, category: key })} title="Chỉnh sửa" aria-label={`Chỉnh sửa ${item.documentNumber}`}>
+                                  <button className="button icon-button" type="button" onClick={() => openForm({ document: item, category: key })} title={t("Chỉnh sửa")} aria-label={tf("Chỉnh sửa {no}", { no: item.documentNumber })}>
                                     <Pencil size={16} aria-hidden="true" />
                                   </button>
-                                  <button className="button icon-button danger" type="button" onClick={() => void handleDelete(item)} title="Xóa văn bản" aria-label={`Xóa ${item.documentNumber}`}>
+                                  <button className="button icon-button danger" type="button" onClick={() => void handleDelete(item)} title={t("Xóa văn bản")} aria-label={tf("Xóa {no}", { no: item.documentNumber })}>
                                     <Trash2 size={16} aria-hidden="true" />
                                   </button>
                                 </>
@@ -276,50 +278,50 @@ export function ScientificDocumentsPanel() {
       }) : null}
 
       {form ? (
-        <Dialog className="form-dialog" label={editing ? "Chỉnh sửa văn bản / biểu mẫu" : "Tải lên văn bản / biểu mẫu"} onClose={() => { if (!isSubmitting) setForm(null); }}>
+        <Dialog className="form-dialog" label={t(editing ? "Chỉnh sửa văn bản / biểu mẫu" : "Tải lên văn bản / biểu mẫu")} onClose={() => { if (!isSubmitting) setForm(null); }}>
           <SectionCard
-            action={<button className="button" type="button" onClick={() => setForm(null)} disabled={isSubmitting}>Đóng</button>}
+            action={<button className="button" type="button" onClick={() => setForm(null)} disabled={isSubmitting}>{t("Đóng")}</button>}
             title={editing ? "Chỉnh sửa văn bản / biểu mẫu" : "Tải lên văn bản / biểu mẫu"}
             subtitle="Tệp cho phép: .pdf, .doc, .docx, .xls, .xlsx"
           >
             <form className="admin-form" key={editing?.id ?? "create"} onSubmit={(event) => void handleSubmit(event)}>
               <label className="field">
-                <span>Số hiệu văn bản *</span>
+                <span>{t("Số hiệu văn bản *")}</span>
                 <input name="documentNumber" required maxLength={100} placeholder="VD: 05/2023/TT-BKHCN, BM-01/NCKH" defaultValue={editing?.documentNumber ?? ""} />
               </label>
               <label className="field">
-                <span>Mục phân loại *</span>
+                <span>{t("Mục phân loại *")}</span>
                 <select name="category" defaultValue={form.category}>
-                  {CATEGORY_KEYS.map((key) => <option key={key} value={key}>{CATEGORIES[key].label.slice(3)}</option>)}
+                  {CATEGORY_KEYS.map((key) => <option key={key} value={key}>{t(CATEGORIES[key].label).slice(3)}</option>)}
                 </select>
               </label>
               <label className="field">
-                <span>Tên gọi / Trích yếu văn bản *</span>
+                <span>{t("Tên gọi / Trích yếu văn bản *")}</span>
                 <input name="title" required maxLength={500} defaultValue={editing?.title ?? ""} />
               </label>
               <label className="field">
-                <span>Cơ quan ban hành</span>
-                <input name="issuingAuthority" maxLength={255} placeholder="VD: Bộ Khoa học và Công nghệ, Học viện Quân y" defaultValue={editing?.issuingAuthority ?? ""} />
+                <span>{t("Cơ quan ban hành")}</span>
+                <input name="issuingAuthority" maxLength={255} placeholder={t("VD: Bộ Khoa học và Công nghệ, Học viện Quân y")} defaultValue={editing?.issuingAuthority ?? ""} />
               </label>
               <label className="field">
-                <span>Ngày ban hành</span>
+                <span>{t("Ngày ban hành")}</span>
                 <input name="issuedDate" type="date" defaultValue={editing?.issuedDate?.slice(0, 10) ?? ""} />
               </label>
               <label className="field">
-                <span>Ngày hiệu lực</span>
+                <span>{t("Ngày hiệu lực")}</span>
                 <input name="effectiveDate" type="date" defaultValue={editing?.effectiveDate?.slice(0, 10) ?? ""} />
               </label>
               <label className="field">
-                <span>Mô tả / Tóm tắt nội dung</span>
+                <span>{t("Mô tả / Tóm tắt nội dung")}</span>
                 <textarea name="description" rows={3} maxLength={5000} defaultValue={editing?.description ?? ""} />
               </label>
               <label className="field">
-                <span>{editing ? `Thay tệp đính kèm (để trống nếu giữ tệp hiện tại: ${editing.fileName})` : "Tệp đính kèm *"}</span>
+                <span>{editing ? tf("Thay tệp đính kèm (để trống nếu giữ tệp hiện tại: {name})", { name: editing.fileName }) : t("Tệp đính kèm *")}</span>
                 <input name="file" type="file" required={!editing} accept=".pdf,.doc,.docx,.xls,.xlsx" />
               </label>
-              {formError ? <p className="form-error" role="alert">{formError}</p> : null}
+              {formError ? <p className="form-error" role="alert">{t(formError)}</p> : null}
               <button className="button primary" type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Đang lưu" : editing ? "Lưu thay đổi" : "Lưu và tải lên"}
+                {t(isSubmitting ? "Đang lưu" : editing ? "Lưu thay đổi" : "Lưu và tải lên")}
               </button>
             </form>
           </SectionCard>
@@ -327,27 +329,27 @@ export function ScientificDocumentsPanel() {
       ) : null}
 
       {viewing ? (
-        <Dialog className="form-dialog" label="Chi tiết văn bản / biểu mẫu" onClose={() => setViewing(null)}>
-          <SectionCard action={<button className="button" type="button" onClick={() => setViewing(null)}>Đóng</button>} title={viewing.title} subtitle={viewing.documentNumber}>
+        <Dialog className="form-dialog" label={t("Chi tiết văn bản / biểu mẫu")} onClose={() => setViewing(null)}>
+          <SectionCard action={<button className="button" type="button" onClick={() => setViewing(null)}>{t("Đóng")}</button>} title={viewing.title} subtitle={viewing.documentNumber}>
             <div className="meta-grid">
               <div className="meta-item">
-                <span className="meta-label">Mục phân loại</span>
-                <span className="meta-value">{CATEGORIES[categoryKey(viewing.category)].label}</span>
+                <span className="meta-label">{t("Mục phân loại")}</span>
+                <span className="meta-value">{t(CATEGORIES[categoryKey(viewing.category)].label)}</span>
               </div>
               <div className="meta-item">
-                <span className="meta-label">Trạng thái</span>
-                <span className="meta-value">{viewing.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực"}</span>
+                <span className="meta-label">{t("Trạng thái")}</span>
+                <span className="meta-value">{t(viewing.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực")}</span>
               </div>
               <div className="meta-item">
-                <span className="meta-label">Cơ quan ban hành</span>
+                <span className="meta-label">{t("Cơ quan ban hành")}</span>
                 <span className="meta-value">{viewing.issuingAuthority || "—"}</span>
               </div>
               <div className="meta-item">
-                <span className="meta-label">Ngày ban hành</span>
+                <span className="meta-label">{t("Ngày ban hành")}</span>
                 <span className="meta-value">{formatDate(viewing.issuedDate)}</span>
               </div>
               <div className="meta-item">
-                <span className="meta-label">Ngày hiệu lực</span>
+                <span className="meta-label">{t("Ngày hiệu lực")}</span>
                 <span className="meta-value">{formatDate(viewing.effectiveDate)}</span>
               </div>
             </div>
@@ -359,7 +361,7 @@ export function ScientificDocumentsPanel() {
               </div>
               <a className="button primary" href={getScientificDocumentDownloadUrl(viewing.id)} target="_blank" rel="noopener noreferrer">
                 <Download size={16} aria-hidden="true" />
-                Tải về
+                {t("Tải về")}
               </a>
             </div>
           </SectionCard>

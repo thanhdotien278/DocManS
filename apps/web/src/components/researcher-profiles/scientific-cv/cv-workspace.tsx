@@ -10,6 +10,7 @@ import { CvPrintTab } from "./cv-print-tab";
 import { CvHistoryDrawer } from "./cv-history";
 import { withScheme } from "./cv-row-table";
 import { INSTITUTION_NAME } from "@/lib/institution";
+import { useI18n } from "@/lib/i18n";
 
 type CvDraft = CvGeneralDraft & CvHistoryDraft & CvResearchDraft;
 type CvTab = "general" | "history" | "research" | "print";
@@ -164,6 +165,7 @@ type ScientificCvWorkspaceProps = { target: string; onSaved?: (profile: Research
 
 export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspaceProps) {
   const owner = target === "my-profile";
+  const { t, tf } = useI18n();
   const { refreshCurrentUser } = useSession();
   const [profile, setProfile] = useState<ResearcherProfile | null>(null);
   const [draft, setDraft] = useState<CvDraft | null>(null);
@@ -203,7 +205,7 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
       setCatalogs(nextCatalogs);
       setConflict(false);
     } catch (cause) {
-      if (version === loadVersion.current) setError(cause instanceof Error ? cause.message : "Không thể tải lý lịch khoa học.");
+      if (version === loadVersion.current) setError(cause instanceof Error ? cause.message : t("Không thể tải lý lịch khoa học."));
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
@@ -235,21 +237,21 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
   function validate() {
     if (!draft) return false;
     const errors: Record<string, string> = {};
-    if (!draft.fullName.trim()) errors.fullName = "Cần nhập Họ và tên.";
-    if (!draft.gender) errors.gender = "Cần chọn Giới tính.";
-    if (!draft.idNumber.trim()) errors.idNumber = "Cần nhập Mã định danh.";
-    if (!draft.contactEmail.trim()) errors.contactEmail = "Cần nhập Email.";
-    if (!draft.organization.trim()) errors.organization = "Cần nhập Đơn vị quản lý / Đơn vị công tác.";
-    if (draft.researchFieldIds.length === 0) errors.researchFieldIds = "Cần chọn ít nhất một Ngành/Lĩnh vực chính từ danh sách gợi ý.";
-    if (draft.languages.some((row) => !row.language.trim())) errors.languages = "Cần nhập Ngoại ngữ cho mọi dòng.";
-    if (draft.educationHistory.some((row) => !row.degreeLevel.trim() || !row.major.trim() || !row.institution.trim())) errors.educationHistory = "Cần nhập Bậc đào tạo, Ngành đào tạo và Cơ sở đào tạo cho mọi dòng.";
-    else if (draft.educationHistory.some((row) => row.startYear != null && row.graduationYear != null && row.startYear > row.graduationYear)) errors.educationHistory = "Năm bắt đầu không được sau Năm tốt nghiệp.";
-    if (draft.workItems.some((row) => !row.period.trim() || !row.organization.trim())) errors.workItems = "Cần nhập Thời gian và Cơ quan / Đơn vị cho mọi dòng.";
-    if (draft.publications.some((row) => !row.title.trim())) errors.publications = "Cần nhập Tên công bố cho mọi dòng.";
-    if (draft.intellectualProperty.some((row) => !row.title.trim())) errors.intellectualProperty = "Cần nhập Tên văn bằng / Sáng chế cho mọi dòng.";
-    if (draft.awards.some((row) => !row.name.trim())) errors.awards = "Cần nhập Tên giải thưởng / Danh hiệu cho mọi dòng.";
-    else if (draft.awards.some((row) => row.awardYear != null && row.endYear != null && row.endYear < row.awardYear)) errors.awards = "Đến năm không được trước Năm.";
-    if (draft.projects.some((row) => !row.projectTitle.trim() || !row.role.trim())) errors.projects = "Cần nhập Tên nhiệm vụ, Chương trình và Vai trò cho mọi dòng.";
+    if (!draft.fullName.trim()) errors.fullName = t("Cần nhập Họ và tên.");
+    if (!draft.gender) errors.gender = t("Cần chọn Giới tính.");
+    if (!draft.idNumber.trim()) errors.idNumber = t("Cần nhập Mã định danh.");
+    if (!draft.contactEmail.trim()) errors.contactEmail = t("Cần nhập Email.");
+    if (!draft.organization.trim()) errors.organization = t("Cần nhập Đơn vị quản lý / Đơn vị công tác.");
+    if (draft.researchFieldIds.length === 0) errors.researchFieldIds = t("Cần chọn ít nhất một Ngành/Lĩnh vực chính từ danh sách gợi ý.");
+    if (draft.languages.some((row) => !row.language.trim())) errors.languages = t("Cần nhập Ngoại ngữ cho mọi dòng.");
+    if (draft.educationHistory.some((row) => !row.degreeLevel.trim() || !row.major.trim() || !row.institution.trim())) errors.educationHistory = t("Cần nhập Bậc đào tạo, Ngành đào tạo và Cơ sở đào tạo cho mọi dòng.");
+    else if (draft.educationHistory.some((row) => row.startYear != null && row.graduationYear != null && row.startYear > row.graduationYear)) errors.educationHistory = t("Năm bắt đầu không được sau Năm tốt nghiệp.");
+    if (draft.workItems.some((row) => !row.period.trim() || !row.organization.trim())) errors.workItems = t("Cần nhập Thời gian và Cơ quan / Đơn vị cho mọi dòng.");
+    if (draft.publications.some((row) => !row.title.trim())) errors.publications = t("Cần nhập Tên công bố cho mọi dòng.");
+    if (draft.intellectualProperty.some((row) => !row.title.trim())) errors.intellectualProperty = t("Cần nhập Tên văn bằng / Sáng chế cho mọi dòng.");
+    if (draft.awards.some((row) => !row.name.trim())) errors.awards = t("Cần nhập Tên giải thưởng / Danh hiệu cho mọi dòng.");
+    else if (draft.awards.some((row) => row.awardYear != null && row.endYear != null && row.endYear < row.awardYear)) errors.awards = t("Đến năm không được trước Năm.");
+    if (draft.projects.some((row) => !row.projectTitle.trim() || !row.role.trim())) errors.projects = t("Cần nhập Tên nhiệm vụ, Chương trình và Vai trò cho mọi dòng.");
     focusFieldError.current = Object.keys(errors).length > 0;
     setFieldErrors(errors);
     return blockSave(errors);
@@ -261,7 +263,7 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
     setErrorTabs(tabs);
     if (tabs.length === 0) return true;
     focusFieldError.current = tabs.includes(tab);
-    setError(`Chưa lưu lý lịch khoa học. Cần bổ sung hoặc sửa thông tin ở: ${tabs.map((item) => tabLabels[item]).join("; ")}.`);
+    setError(tf("Chưa lưu lý lịch khoa học. Cần bổ sung hoặc sửa thông tin ở: {tabs}.", { tabs: tabs.map((item) => t(tabLabels[item]!)).join("; ") }));
     return false;
   }
 
@@ -300,7 +302,7 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
       if (version !== loadVersion.current) return;
       setProfile(result.profile);
       setDraft(draftFromProfile(result.profile));
-      setMessage("Đã lưu lý lịch khoa học.");
+      setMessage(t("Đã lưu lý lịch khoa học."));
       if (owner) { window.dispatchEvent(new Event("researcher-avatar-updated")); void refreshCurrentUser(); }
       setFieldErrors({});
       onSaved?.(result.profile);
@@ -309,21 +311,21 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
       if (cause instanceof ProfileRequestError) {
         if (cause.status === 409 && cause.code === "CONTEXT_VERSION_MISMATCH") {
           setConflict(true);
-          setError("Dữ liệu hồ sơ đã thay đổi. Vui lòng tải lại hồ sơ trước khi thử lại.");
+          setError(t("Dữ liệu hồ sơ đã thay đổi. Vui lòng tải lại hồ sơ trước khi thử lại."));
         } else {
           const nextErrors: Record<string, string> = {};
           for (const item of cause.errors) nextErrors[apiField(item.field)] = item.message;
           setFieldErrors(nextErrors);
           if (cause.errors.length === 0 || blockSave(nextErrors)) setError(cause.message);
         }
-      } else setError(cause instanceof Error ? cause.message : "Không thể lưu lý lịch khoa học.");
+      } else setError(cause instanceof Error ? cause.message : t("Không thể lưu lý lịch khoa học."));
     } finally {
       setBusy(false);
     }
   }
 
-  if (loading) return <p role="status">Đang tải lý lịch khoa học…</p>;
-  if (!profile || !draft) return <div className="state-message error" role="alert">{error || "Không tìm thấy lý lịch khoa học."}</div>;
+  if (loading) return <p role="status">{t("Đang tải lý lịch khoa học…")}</p>;
+  if (!profile || !draft) return <div className="state-message error" role="alert">{error || t("Không tìm thấy lý lịch khoa học.")}</div>;
 
   const historyCount = draft.educationHistory.length + draft.workItems.length;
   const researchCount = draft.publications.length + draft.intellectualProperty.length + draft.awards.length + draft.projects.length;
@@ -336,9 +338,9 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
 
   return <div className="grid cv-workspace">
     <section className="section-card">
-      <div className="section-header"><div><h2>{owner ? "Lý lịch khoa học của tôi" : profile.fullName}</h2><p className="record-meta">Chuẩn hóa theo Cổng thông tin Khoa học &amp; Công nghệ Quốc gia (STM - Bộ KH&amp;CN) &amp; {INSTITUTION_NAME}</p></div><div className="button-row">{allowed("researcher-profile.history.read") ? <button type="button" className="button" onClick={() => setHistoryOpen(true)}>Lịch sử thay đổi</button> : null}<button type="button" className="button" onClick={() => setTab("print")}>Xem &amp; In Lý lịch khoa học</button></div></div>
-      <div className="cv-tabs" role="tablist" aria-label="Các phần lý lịch khoa học">
-        {tabs.map((item, index) => <button id={`cv-tab-${item.id}`} key={item.id} type="button" role="tab" className={`button ${tab === item.id ? "primary" : ""}`} aria-selected={tab === item.id} aria-controls={tab === item.id ? `cv-panel-${item.id}` : undefined} tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => { if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return; const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length; setTab(tabs[nextIndex].id); document.getElementById(`cv-tab-${tabs[nextIndex].id}`)?.focus(); }}>{item.label}{item.count !== undefined ? <span className="cv-tab-badge" aria-label={`${item.count} dòng`}>{item.count}</span> : null}</button>)}
+      <div className="section-header"><div><h2>{owner ? t("Lý lịch khoa học của tôi") : profile.fullName}</h2><p className="record-meta">{tf("Chuẩn hóa theo Cổng thông tin Khoa học & Công nghệ Quốc gia (STM - Bộ KH&CN) & {institution}", { institution: INSTITUTION_NAME })}</p></div><div className="button-row">{allowed("researcher-profile.history.read") ? <button type="button" className="button" onClick={() => setHistoryOpen(true)}>{t("Lịch sử thay đổi")}</button> : null}<button type="button" className="button" onClick={() => setTab("print")}>{t("Xem & In Lý lịch khoa học")}</button></div></div>
+      <div className="cv-tabs" role="tablist" aria-label={t("Các phần lý lịch khoa học")}>
+        {tabs.map((item, index) => <button id={`cv-tab-${item.id}`} key={item.id} type="button" role="tab" className={`button ${tab === item.id ? "primary" : ""}`} aria-selected={tab === item.id} aria-controls={tab === item.id ? `cv-panel-${item.id}` : undefined} tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => { if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return; const nextIndex = (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length; setTab(tabs[nextIndex].id); document.getElementById(`cv-tab-${tabs[nextIndex].id}`)?.focus(); }}>{t(item.label)}{item.count !== undefined ? <span className="cv-tab-badge" aria-label={tf("{count} dòng", { count: item.count })}>{item.count}</span> : null}</button>)}
       </div>
       <form noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div id={`cv-panel-${tab}`} role="tabpanel" aria-labelledby={`cv-tab-${tab}`}>
@@ -347,10 +349,10 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
           {tab === "research" ? <CvResearchTab draft={draft} participations={profile.participations} editable={editable && !busy} errors={fieldErrors} onChange={changeDraft} /> : null}
           {tab === "print" ? <CvPrintTab profile={profile} dirty={draftKey(draft) !== draftKey(draftFromProfile(profile))} /> : null}
         </div>
-        {error ? <p className="state-message error" role="alert">{error}{errorTabs.filter((item) => item !== tab).map((item) => <button key={item} type="button" className="button" onClick={() => { focusFieldError.current = true; setTab(item); }}>Đi tới {tabLabels[item]}</button>)}</p> : null}
+        {error ? <p className="state-message error" role="alert">{error}{errorTabs.filter((item) => item !== tab).map((item) => <button key={item} type="button" className="button" onClick={() => { focusFieldError.current = true; setTab(item); }}>{tf("Đi tới {tab}", { tab: t(tabLabels[item]!) })}</button>)}</p> : null}
         {message ? <p className="state-message success" role="status">{message}</p> : null}
-        {conflict ? <p className="state-message warning" role="alert"><button type="button" className="button" onClick={() => void loadProfile()}>Tải lại hồ sơ</button></p> : null}
-        <div className="button-row"><button className="button primary" type="submit" disabled={busy || !editable}>{busy ? "Đang lưu…" : "Lưu lý lịch khoa học"}</button>{!editable ? <span className="record-meta">Bạn chỉ có quyền xem lý lịch khoa học.</span> : null}</div>
+        {conflict ? <p className="state-message warning" role="alert"><button type="button" className="button" onClick={() => void loadProfile()}>{t("Tải lại hồ sơ")}</button></p> : null}
+        <div className="button-row"><button className="button primary" type="submit" disabled={busy || !editable}>{busy ? t("Đang lưu…") : t("Lưu lý lịch khoa học")}</button>{!editable ? <span className="record-meta">{t("Bạn chỉ có quyền xem lý lịch khoa học.")}</span> : null}</div>
       </form>
     </section>
     {historyOpen ? <CvHistoryDrawer profileId={profile.id} onClose={() => setHistoryOpen(false)} /> : null}

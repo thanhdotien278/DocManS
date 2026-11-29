@@ -7,6 +7,7 @@ import { createCatalogItem, loadCatalogItems, softDeleteCatalogItem, updateCatal
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/lib/i18n";
 
 const catalogTypes = [
   { value: "research-field", label: "Lĩnh vực nghiên cứu" },
@@ -18,6 +19,7 @@ const catalogTypes = [
 ];
 
 export function AdminCatalogsPanel() {
+  const { t, tf } = useI18n();
   const [showCreate, setShowCreate] = useState(false);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [selectedType, setSelectedType] = useState(catalogTypes[0].value);
@@ -64,7 +66,7 @@ export function AdminCatalogsPanel() {
     };
 
     if (!input.code || !input.name) {
-      setFormError("Vui lòng nhập mã và tên danh mục.");
+      setFormError(t("Vui lòng nhập mã và tên danh mục."));
       return;
     }
 
@@ -74,10 +76,10 @@ export function AdminCatalogsPanel() {
       if (formElement.isConnected) {
         formElement.reset();
       }
-      setMessage("Đã thêm danh mục dùng chung.");
+      setMessage(t("Đã thêm danh mục dùng chung."));
       await refresh(selectedType);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể thêm danh mục.");
+      setFormError(error instanceof Error ? error.message : t("Không thể thêm danh mục."));
     } finally {
       setIsSubmitting(false);
     }
@@ -98,7 +100,7 @@ export function AdminCatalogsPanel() {
     };
 
     if (!input.name) {
-      setFormError("Vui lòng nhập tên danh mục.");
+      setFormError(t("Vui lòng nhập tên danh mục."));
       return;
     }
 
@@ -106,10 +108,10 @@ export function AdminCatalogsPanel() {
     try {
       await updateCatalogItem(editingItem.id, input);
       setEditingItem(null);
-      setMessage("Đã cập nhật danh mục dùng chung.");
+      setMessage(t("Đã cập nhật danh mục dùng chung."));
       await refresh(selectedType);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể cập nhật danh mục.");
+      setFormError(error instanceof Error ? error.message : t("Không thể cập nhật danh mục."));
     } finally {
       setIsSubmitting(false);
     }
@@ -121,10 +123,10 @@ export function AdminCatalogsPanel() {
     setIsSubmitting(true);
     try {
       await updateCatalogItem(item.id, { status });
-      setMessage(status === "active" ? "Đã kích hoạt danh mục." : status === "inactive" ? "Đã ngừng dùng danh mục." : "Đã lưu trữ danh mục.");
+      setMessage(status === "active" ? t("Đã kích hoạt danh mục.") : status === "inactive" ? t("Đã ngừng dùng danh mục.") : t("Đã lưu trữ danh mục."));
       await refresh(selectedType);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể cập nhật trạng thái.");
+      setFormError(error instanceof Error ? error.message : t("Không thể cập nhật trạng thái."));
     } finally {
       setIsSubmitting(false);
     }
@@ -134,7 +136,7 @@ export function AdminCatalogsPanel() {
     if (item.status === "archived") {
       return (
         <button className="button" type="button" onClick={() => void handleStatus(item, "active")} disabled={isSubmitting}>
-          Khôi phục
+          {t("Khôi phục")}
         </button>
       );
     }
@@ -147,18 +149,18 @@ export function AdminCatalogsPanel() {
           onClick={() => void handleStatus(item, item.status === "active" ? "inactive" : "active")}
           disabled={isSubmitting}
         >
-          {item.status === "active" ? "Ngừng dùng" : "Kích hoạt"}
+          {item.status === "active" ? t("Ngừng dùng") : t("Kích hoạt")}
         </button>
         <button className="button" type="button" onClick={() => void handleStatus(item, "archived")} disabled={isSubmitting}>
           <Archive size={16} aria-hidden="true" />
-          Lưu trữ
+          {t("Lưu trữ")}
         </button>
       </>
     );
   }
 
   async function handleDelete(item: CatalogItem) {
-    const confirmed = window.confirm(`Xóa mềm danh mục "${item.name}"?`);
+    const confirmed = window.confirm(tf("Xóa mềm danh mục \"{name}\"?", { name: item.name }));
     if (!confirmed) {
       return;
     }
@@ -171,10 +173,10 @@ export function AdminCatalogsPanel() {
       if (editingItem?.id === item.id) {
         setEditingItem(null);
       }
-      setMessage("Đã xóa mềm danh mục dùng chung.");
+      setMessage(t("Đã xóa mềm danh mục dùng chung."));
       await refresh(selectedType);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể xóa mềm danh mục.");
+      setFormError(error instanceof Error ? error.message : t("Không thể xóa mềm danh mục."));
     } finally {
       setIsSubmitting(false);
     }
@@ -182,35 +184,35 @@ export function AdminCatalogsPanel() {
 
   return (
     <div className="grid">
-      <SectionCard action={<button className="button primary" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingItem(null); setShowCreate(true); }}>Thêm danh mục</button>} title="Danh mục dùng chung" subtitle="Quản lý các giá trị nền dùng chung cho nghiệp vụ">
+      <SectionCard action={<button className="button primary" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingItem(null); setShowCreate(true); }}>{t("Thêm danh mục")}</button>} title={t("Danh mục dùng chung")} subtitle={t("Quản lý các giá trị nền dùng chung cho nghiệp vụ")}>
         <div className="filter-bar compact">
           <label className="filter-field">
-            <span>Loại danh mục</span>
+            <span>{t("Loại danh mục")}</span>
             <select value={selectedType} onChange={(event) => setSelectedType(event.target.value)}>
               {catalogTypes.map((type) => (
                 <option key={type.value} value={type.value}>
-                  {type.label}
+                  {t(type.label)}
                 </option>
               ))}
             </select>
           </label>
         </div>
-        {state === "loading" ? <p className="state-message">Đang tải danh mục...</p> : null}
-        {state === "error" ? <p className="state-message error">Không thể tải danh mục.</p> : null}
+        {state === "loading" ? <p className="state-message">{t("Đang tải danh mục...")}</p> : null}
+        {state === "error" ? <p className="state-message error">{t("Không thể tải danh mục.")}</p> : null}
         {state === "ready" && items.length === 0 ? (
-          <EmptyState title="Chưa có giá trị" message="Thêm giá trị đầu tiên cho loại danh mục đang chọn." />
+          <EmptyState title={t("Chưa có giá trị")} message={t("Thêm giá trị đầu tiên cho loại danh mục đang chọn.")} />
         ) : null}
         {state === "ready" && items.length > 0 ? (
           <>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Danh sách danh mục">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách danh mục")}>
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Mã</th>
-                    <th>Tên</th>
-                    <th>Mô tả</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th>{t("Mã")}</th>
+                    <th>{t("Tên")}</th>
+                    <th>{t("Mô tả")}</th>
+                    <th>{t("Trạng thái")}</th>
+                    <th>{t("Thao tác")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -220,17 +222,17 @@ export function AdminCatalogsPanel() {
                         <span className="record-title">{item.code}</span>
                       </td>
                       <td>{item.name}</td>
-                      <td>{item.description || "Không có"}</td>
+                      <td>{item.description || t("Không có")}</td>
                       <td>
                         <StatusBadge status={item.status} />
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button className="button icon-button" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingItem(item); }} disabled={isSubmitting} title="Sửa danh mục">
+                          <button className="button icon-button" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingItem(item); }} disabled={isSubmitting} title={t("Sửa danh mục")}>
                             <Pencil size={16} aria-hidden="true" />
                           </button>
                           {renderStatusActions(item)}
-                          <button className="button icon-button danger" type="button" onClick={() => void handleDelete(item)} disabled={isSubmitting} title="Xóa mềm">
+                          <button className="button icon-button danger" type="button" onClick={() => void handleDelete(item)} disabled={isSubmitting} title={t("Xóa mềm")}>
                             <Trash2 size={16} aria-hidden="true" />
                           </button>
                         </div>
@@ -250,16 +252,16 @@ export function AdminCatalogsPanel() {
                     </div>
                     <StatusBadge status={item.status} />
                   </div>
-                  <span className="record-meta">{item.description || "Không có mô tả"}</span>
+                  <span className="record-meta">{item.description || t("Không có mô tả")}</span>
                   <div className="row-actions">
                     <button className="button" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingItem(item); }} disabled={isSubmitting}>
                       <Pencil size={16} aria-hidden="true" />
-                      Sửa
+                      {t("Sửa")}
                     </button>
                     {renderStatusActions(item)}
                     <button className="button danger" type="button" onClick={() => void handleDelete(item)} disabled={isSubmitting}>
                       <Trash2 size={16} aria-hidden="true" />
-                      Xóa mềm
+                      {t("Xóa mềm")}
                     </button>
                   </div>
                 </article>
@@ -269,31 +271,31 @@ export function AdminCatalogsPanel() {
         ) : null}
       </SectionCard>
 
-      {showCreate || editingItem ? <Dialog className="form-dialog" label={editingItem ? "Sửa danh mục" : "Thêm danh mục"} onClose={() => { setShowCreate(false); setEditingItem(null); }}>
-      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); setEditingItem(null); }}>Đóng</button>} title={editingItem ? "Sửa danh mục" : "Thêm danh mục"} subtitle="Mã danh mục dùng chữ, số, dấu gạch ngang hoặc gạch dưới">
+      {showCreate || editingItem ? <Dialog className="form-dialog" label={editingItem ? t("Sửa danh mục") : t("Thêm danh mục")} onClose={() => { setShowCreate(false); setEditingItem(null); }}>
+      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); setEditingItem(null); }}>{t("Đóng")}</button>} title={editingItem ? t("Sửa danh mục") : t("Thêm danh mục")} subtitle={t("Mã danh mục dùng chữ, số, dấu gạch ngang hoặc gạch dưới")}>
         <form className="admin-form" key={editingItem?.id ?? "create"} onSubmit={(event) => (editingItem ? void handleEdit(event) : void handleCreate(event))}>
           <label className="field">
-            <span>Mã danh mục</span>
+            <span>{t("Mã danh mục")}</span>
             <input name="code" defaultValue={editingItem?.code ?? ""} disabled={Boolean(editingItem)} />
           </label>
           <label className="field">
-            <span>Tên hiển thị</span>
+            <span>{t("Tên hiển thị")}</span>
             <input name="name" defaultValue={editingItem?.name ?? ""} />
           </label>
           <label className="field">
-            <span>Mô tả</span>
+            <span>{t("Mô tả")}</span>
             <textarea name="description" rows={4} defaultValue={editingItem?.description ?? ""} />
           </label>
           {formError ? <p className="form-error">{formError}</p> : null}
           {message ? <p className="state-message success">{message}</p> : null}
           <button className="button primary" type="submit" disabled={isSubmitting}>
             {isSubmitting ? <Save size={16} aria-hidden="true" /> : <BookPlus size={16} aria-hidden="true" />}
-            {isSubmitting ? "Đang lưu" : editingItem ? "Lưu thay đổi" : "Thêm danh mục"}
+            {isSubmitting ? t("Đang lưu") : editingItem ? t("Lưu thay đổi") : t("Thêm danh mục")}
           </button>
           {editingItem ? (
             <button className="button" type="button" onClick={() => setEditingItem(null)} disabled={isSubmitting}>
               <X size={16} aria-hidden="true" />
-              Hủy sửa
+              {t("Hủy sửa")}
             </button>
           ) : null}
         </form>

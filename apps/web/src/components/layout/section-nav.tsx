@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 
 const TITLE_SELECTOR = ".section-card > .section-header .section-title";
 
@@ -11,6 +12,7 @@ const TITLE_SELECTOR = ".section-card > .section-header .section-title";
  */
 export function SectionNav() {
   const pathname = usePathname();
+  const { t } = useI18n();
   const [titles, setTitles] = useState<string[]>([]);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function SectionNav() {
   }
 
   return (
-    <nav className="section-nav" aria-label="Các phần trong trang">
+    <nav className="section-nav" aria-label={t("Các phần trong trang")}>
       {titles.map((title, index) => <button type="button" key={`${index}-${title}`} onClick={() => open(index)}>{title}</button>)}
     </nav>
   );
