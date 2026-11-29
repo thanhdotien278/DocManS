@@ -87,6 +87,52 @@ Captured from a local installation with seeded data only.
 
 ![Organization unit administration](docs/images/admin-units.png)
 
+### Demo accounts by role
+
+The seed creates one or more accounts for every system role. All use the password `1234`. They are for local development only, so never use them in production. See [`docs/development/auth-seed-users.md`](docs/development/auth-seed-users.md) for scope and responsibilities.
+
+| Role | System role | Username |
+| --- | --- | --- |
+| Quản trị hệ thống | `SYSTEM_ADMIN` | `admin` |
+| Lãnh đạo phê duyệt (Giám đốc) | `LEADERSHIP_APPROVAL_AUTHORITY` | `director` |
+| Phó Giám đốc phụ trách Khoa học | `SCIENCE_DEPUTY_DIRECTOR` | `deputysci` |
+| Lãnh đạo giám sát nghiên cứu | `RESEARCH_OVERSIGHT_AUTHORITY` | `oversight` |
+| Trưởng phòng quản lý khoa học | `RESEARCH_MANAGEMENT_HEAD` | `rmhead` |
+| Phó phòng KHQS | `RESEARCH_MANAGEMENT_DEPUTY_HEAD` | `rmdeputy` |
+| Trưởng ban QLKH | `RESEARCH_BOARD_HEAD` | `boardhead` |
+| Chuyên viên quản lý khoa học | `RESEARCH_MANAGEMENT_STAFF` | `rmstaff1`, `rmstaff2` |
+| Người dùng nghiên cứu nội bộ | `RESEARCHER_INTERNAL_USER` | `pi1`, `int1`–`int3` |
+| Nhà nghiên cứu bên ngoài | `EXTERNAL_RESEARCHER_USER` | `ex1`–`ex3` |
+| Sinh viên | `STUDENT_USER` | `sv01`–`sv03` |
+
+### Screens by role
+
+Each role sees its own navigation and workspace.
+
+**Internal researcher** (`pi1`): own proposals with role, responsible officer, and status.
+
+![Internal researcher: my proposals](docs/images/role-researcher.png)
+
+**Student researcher** (`sv01`): the yearly student research round and the group's topic.
+
+![Student researcher workspace](docs/images/role-student.png)
+
+**External reviewer** (`ex1`): proposals the user was invited to review.
+
+![External reviewer: review invitations](docs/images/role-external-reviewer.png)
+
+**Research management staff** (`rmstaff1`): intake periods with scope, required files, and status.
+
+![Research management staff: intake periods](docs/images/role-research-staff.png)
+
+**Director** (`director`): funding report across all units.
+
+![Director: funding report](docs/images/role-director.png)
+
+**System administrator** (`admin`): system roles.
+
+![System administrator: system roles](docs/images/role-system-admin.png)
+
 ## Getting Started
 
 ### Prerequisites
