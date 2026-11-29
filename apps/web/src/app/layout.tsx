@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import "./globals.css";
 import "./reports-documents.css";
 import { SessionProvider } from "@/components/auth/session-provider";
 import { AppShell } from "@/components/layout/app-shell";
 import { ConfirmProvider } from "@/components/ui/confirm-dialog";
+import { I18nProvider } from "@/lib/i18n";
+import { LANG_COOKIE } from "@/lib/i18n-config";
 import { INSTITUTION_NAME } from "@/lib/institution";
 
 export const metadata: Metadata = {
@@ -36,14 +39,17 @@ export default async function RootLayout({
 }>) {
   // Dựng động ở mọi yêu cầu để Next.js gắn được nonce CSP (src/proxy.ts) vào script của framework.
   await connection();
+  const lang = (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "vi";
   return (
-    <html lang="vi" data-theme={await readUiTheme()} suppressHydrationWarning>
+    <html lang={lang} data-theme={await readUiTheme()} suppressHydrationWarning>
       <body>
-        <SessionProvider>
-          <ConfirmProvider>
-            <AppShell>{children}</AppShell>
-          </ConfirmProvider>
-        </SessionProvider>
+        <I18nProvider initialLang={lang}>
+          <SessionProvider>
+            <ConfirmProvider>
+              <AppShell>{children}</AppShell>
+            </ConfirmProvider>
+          </SessionProvider>
+        </I18nProvider>
       </body>
     </html>
   );

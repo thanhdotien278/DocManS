@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useI18n } from "@/lib/i18n";
 import { formatShortDate, type DrillDownProjectRow } from "@/lib/dashboard-api";
 
 const DAY_MS = 86_400_000;
@@ -12,8 +13,9 @@ function parseDayMs(iso: string | null | undefined): number | null {
 }
 
 export function ProjectGantt({ projects }: { projects: DrillDownProjectRow[] }) {
+  const { t, tf } = useI18n();
   if (!projects.length) {
-    return <p className="viz-empty">Không có đề tài để hiển thị biểu đồ Gantt.</p>;
+    return <p className="viz-empty">{t("Không có đề tài để hiển thị biểu đồ Gantt.")}</p>;
   }
 
   const nowMs = Date.now();
@@ -46,28 +48,28 @@ export function ProjectGantt({ projects }: { projects: DrillDownProjectRow[] }) 
   });
 
   return (
-    <div className="gantt" role="region" aria-label="Biểu đồ tiến độ Gantt các đề tài">
+    <div className="gantt" role="region" aria-label={t("Biểu đồ tiến độ Gantt các đề tài")}>
       <div className="gantt-legend">
         <span>
-          <i className="gantt-dot is-completed" aria-hidden="true" /> Mốc hoàn thành
+          <i className="gantt-dot is-completed" aria-hidden="true" /> {t("Mốc hoàn thành")}
         </span>
         <span>
-          <i className="gantt-dot is-open" aria-hidden="true" /> Mốc đang mở
+          <i className="gantt-dot is-open" aria-hidden="true" /> {t("Mốc đang mở")}
         </span>
         <span>
-          <i className="gantt-dot is-overdue" aria-hidden="true" /> Mốc quá hạn
+          <i className="gantt-dot is-overdue" aria-hidden="true" /> {t("Mốc quá hạn")}
         </span>
         <span>
-          <i className="gantt-today-sample" aria-hidden="true" /> Hôm nay
+          <i className="gantt-today-sample" aria-hidden="true" /> {t("Hôm nay")}
         </span>
       </div>
 
       <div className="gantt-head">
-        <div className="gantt-label-col">Đề tài / Chủ nhiệm</div>
+        <div className="gantt-label-col">{t("Đề tài / Chủ nhiệm")}</div>
         <div className="gantt-track-col gantt-scale">
-          {ticks.map((t) => (
-            <span key={t.pct} className="gantt-scale-tick" style={{ left: `${t.pct}%` }}>
-              {formatShortDate(t.label)}
+          {ticks.map((tick) => (
+            <span key={tick.pct} className="gantt-scale-tick" style={{ left: `${tick.pct}%` }}>
+              {formatShortDate(tick.label)}
             </span>
           ))}
         </div>
@@ -89,19 +91,19 @@ export function ProjectGantt({ projects }: { projects: DrillDownProjectRow[] }) 
                   {proj.title}
                 </Link>
                 <span className="gantt-project-meta">
-                  {proj.unitName} · CN: {proj.piName} · TT {proj.actualPercent.toFixed(0)}%
+                  {tf("{unit} · CN: {pi} · TT {percent}%", { unit: proj.unitName, pi: proj.piName, percent: proj.actualPercent.toFixed(0) })}
                 </span>
               </div>
 
               <div className="gantt-track-col">
-                <span className="gantt-today-line" style={{ left: `${todayPct}%` }} title="Hôm nay" />
+                <span className="gantt-today-line" style={{ left: `${todayPct}%` }} title={t("Hôm nay")} />
 
                 {hasRange ? (
                   <div
                     className={`gantt-bar health-${proj.health}`}
                     style={{ left: `${barLeft}%`, width: `${barWidth}%` }}
-                    title={`${formatShortDate(proj.startDate)} → ${formatShortDate(proj.endDate)} | Kế hoạch ${proj.plannedPercent.toFixed(1)}% · Thực tế ${proj.actualPercent.toFixed(1)}%`}
-                    aria-label={`${proj.title}: ${formatShortDate(proj.startDate)} đến ${formatShortDate(proj.endDate)}, kế hoạch ${proj.plannedPercent.toFixed(1)}%, thực tế ${proj.actualPercent.toFixed(1)}%`}
+                    title={tf("{start} → {end} | Kế hoạch {planned}% · Thực tế {actual}%", { start: formatShortDate(proj.startDate), end: formatShortDate(proj.endDate), planned: proj.plannedPercent.toFixed(1), actual: proj.actualPercent.toFixed(1) })}
+                    aria-label={tf("{title}: {start} đến {end}, kế hoạch {planned}%, thực tế {actual}%", { title: proj.title, start: formatShortDate(proj.startDate), end: formatShortDate(proj.endDate), planned: proj.plannedPercent.toFixed(1), actual: proj.actualPercent.toFixed(1) })}
                   >
                     <span
                       className="gantt-bar-progress"
@@ -109,7 +111,7 @@ export function ProjectGantt({ projects }: { projects: DrillDownProjectRow[] }) 
                     />
                   </div>
                 ) : proj.milestones.every((m) => !m.dueDate) ? (
-                  <span className="gantt-no-dates">Chưa đặt thời gian bắt đầu / kết thúc</span>
+                  <span className="gantt-no-dates">{t("Chưa đặt thời gian bắt đầu / kết thúc")}</span>
                 ) : null}
 
                 {proj.milestones.map((ms) => {
@@ -117,7 +119,7 @@ export function ProjectGantt({ projects }: { projects: DrillDownProjectRow[] }) 
                   if (dueMs === null) return null;
                   const state =
                     ms.status === "completed" ? "completed" : ms.overdue ? "overdue" : "open";
-                  const msLabel = `${ms.title} (${formatShortDate(ms.dueDate)}) — ${ms.status === "completed" ? "Hoàn thành" : ms.overdue ? "Quá hạn" : "Đang mở"}`;
+                  const msLabel = `${ms.title} (${formatShortDate(ms.dueDate)}) — ${t(ms.status === "completed" ? "Hoàn thành" : ms.overdue ? "Quá hạn" : "Đang mở")}`;
                   return (
                     <span
                       key={ms.id}

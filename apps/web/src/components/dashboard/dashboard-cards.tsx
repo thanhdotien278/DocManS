@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
 import { number } from "@/components/ui/ops-dash";
 import { BucketTable, ChartCard, HBarChart, type Series } from "@/components/dashboard/viz";
 import { formatMoneyVnd } from "@/lib/dashboard-api";
@@ -50,6 +51,7 @@ export function BucketChartCard<Bucket extends { key: string; label: string; cou
   canDrill?: (key: string) => boolean;
   onDrill: (key: string, label: string) => void;
 }) {
+  const { t } = useI18n();
   return (
     <ChartCard
       wide={wide}
@@ -67,7 +69,7 @@ export function BucketChartCard<Bucket extends { key: string; label: string; cou
           rows={buckets.map((bucket) => ({
             key: bucket.key,
             cells: {
-              label: canDrill(bucket.key) ? <DrillLink label={bucket.label} onClick={() => onDrill(bucket.key, bucket.label)} /> : bucket.label,
+              label: canDrill(bucket.key) ? <DrillLink label={t(bucket.label)} onClick={() => onDrill(bucket.key, bucket.label)} /> : t(bucket.label),
               count: number.format(bucket.count),
               ...(extra ? { extra: extra.value(bucket) } : {})
             }
@@ -76,7 +78,7 @@ export function BucketChartCard<Bucket extends { key: string; label: string; cou
       }
     >
       <HBarChart
-        rows={buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, values: { count: bucket.count }, clickable: canDrill(bucket.key) }))}
+        rows={buckets.map((bucket) => ({ key: bucket.key, label: t(bucket.label), values: { count: bucket.count }, clickable: canDrill(bucket.key) }))}
         series={SINGLE_SERIES}
         emptyText={emptyText}
         onSelect={onDrill}
@@ -96,6 +98,7 @@ export function OfficerTable({
     title: string
   ) => void;
 }) {
+  const { t, tf } = useI18n();
   return (
     <BucketTable
       columns={[
@@ -111,7 +114,7 @@ export function OfficerTable({
           projects: row.projects ? (
             <DrillLink
               label={number.format(row.projects)}
-              onClick={() => onOpen(row.key, "projects", `Đề tài phụ trách — ${row.label}`)}
+              onClick={() => onOpen(row.key, "projects", tf("Đề tài phụ trách — {name}", { name: row.label }))}
             />
           ) : (
             "0"
@@ -119,7 +122,7 @@ export function OfficerTable({
           overdue: row.overdue ? (
             <DrillLink
               label={number.format(row.overdue)}
-              onClick={() => onOpen(row.key, "overdue_projects", `Đề tài quá hạn — ${row.label}`)}
+              onClick={() => onOpen(row.key, "overdue_projects", tf("Đề tài quá hạn — {name}", { name: row.label }))}
             />
           ) : (
             "0"
@@ -127,7 +130,7 @@ export function OfficerTable({
           proposals: row.proposals ? (
             <DrillLink
               label={number.format(row.proposals)}
-              onClick={() => onOpen(row.key, "proposals", `Hồ sơ đề xuất — ${row.label}`)}
+              onClick={() => onOpen(row.key, "proposals", tf("Hồ sơ đề xuất — {name}", { name: row.label }))}
             />
           ) : (
             "0"

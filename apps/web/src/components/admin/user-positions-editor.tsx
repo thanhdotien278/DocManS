@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { loadPositionCatalog, setAdminUserPositions, type AdminUser, type OrganizationUnit, type UnitTypeDefinition, type UserPosition } from "@/lib/admin-api";
 
 /**
@@ -10,6 +11,7 @@ import { loadPositionCatalog, setAdminUserPositions, type AdminUser, type Organi
  * kiểm tra loại đơn vị và số người tối đa của từng chức danh.
  */
 export function UserPositionsEditor({ user, organizationUnits, onSaved }: { user: AdminUser; organizationUnits: OrganizationUnit[]; onSaved: (user: AdminUser) => void }) {
+  const { t, tf } = useI18n();
   const [catalog, setCatalog] = useState<UnitTypeDefinition[]>([]);
   const [positions, setPositions] = useState<UserPosition[]>(user.positions ?? []);
   const [unitId, setUnitId] = useState("");
@@ -19,7 +21,7 @@ export function UserPositionsEditor({ user, organizationUnits, onSaved }: { user
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    loadPositionCatalog().then(setCatalog).catch(() => setError("Không tải được danh mục chức danh."));
+    loadPositionCatalog().then(setCatalog).catch(() => setError(t("Không tải được danh mục chức danh.")));
   }, []);
 
   const eligibleUnits = useMemo(() => organizationUnits.filter((unit) => unit.unitType && unit.unitType !== "OTHER" && !positions.some((item) => item.organizationUnitId === unit.id)), [organizationUnits, positions]);
@@ -38,10 +40,10 @@ export function UserPositionsEditor({ user, organizationUnits, onSaved }: { user
     try {
       const { user: updated } = await setAdminUserPositions(user.id, next);
       setPositions(updated.positions ?? []);
-      setMessage("Đã lưu chức danh.");
+      setMessage(t("Đã lưu chức danh."));
       onSaved(updated);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Không lưu được chức danh.");
+      setError(caught instanceof Error ? caught.message : t("Không lưu được chức danh."));
     } finally {
       setSaving(false);
     }
@@ -49,38 +51,38 @@ export function UserPositionsEditor({ user, organizationUnits, onSaved }: { user
 
   return (
     <div className="admin-form" style={{ marginTop: "16px", borderTop: "1px dashed var(--border)", paddingTop: "14px" }}>
-      <strong>Chức danh tại đơn vị</strong>
-      <p className="record-meta" style={{ margin: 0 }}>Chỉ để hiển thị cùng tài khoản; không thay đổi quyền. Một người có thể kiêm nhiệm ở nhiều đơn vị.</p>
+      <strong>{t("Chức danh tại đơn vị")}</strong>
+      <p className="record-meta" style={{ margin: 0 }}>{t("Chỉ để hiển thị cùng tài khoản; không thay đổi quyền. Một người có thể kiêm nhiệm ở nhiều đơn vị.")}</p>
       {positions.length ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
           {positions.map((item) => (
             <span key={item.organizationUnitId} style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "#ecfdf5", color: "#065f46", borderRadius: "12px", padding: "3px 4px 3px 10px", fontSize: "12px", fontWeight: 600 }}>
               {labelOf(item)}
-              <button type="button" aria-label={`Gỡ chức danh ${labelOf(item)}`} disabled={saving} onClick={() => void save(positions.filter((other) => other.organizationUnitId !== item.organizationUnitId))} style={{ border: "none", background: "transparent", cursor: "pointer", color: "#065f46", display: "inline-flex", padding: "2px" }}>
+              <button type="button" aria-label={tf("Gỡ chức danh {label}", { label: labelOf(item) })} disabled={saving} onClick={() => void save(positions.filter((other) => other.organizationUnitId !== item.organizationUnitId))} style={{ border: "none", background: "transparent", cursor: "pointer", color: "#065f46", display: "inline-flex", padding: "2px" }}>
                 <X size={12} aria-hidden="true" />
               </button>
             </span>
           ))}
         </div>
       ) : (
-        <span className="record-meta">Chưa có chức danh.</span>
+        <span className="record-meta">{t("Chưa có chức danh.")}</span>
       )}
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-        <select aria-label="Đơn vị" value={unitId} disabled={saving} onChange={(event) => { setUnitId(event.target.value); setPositionCode(""); }}>
-          <option value="">Chọn đơn vị (Viện, Phòng, Khoa, Bộ môn)</option>
+        <select aria-label={t("Đơn vị")} value={unitId} disabled={saving} onChange={(event) => { setUnitId(event.target.value); setPositionCode(""); }}>
+          <option value="">{t("Chọn đơn vị (Viện, Phòng, Khoa, Bộ môn)")}</option>
           {eligibleUnits.map((unit) => (
             <option key={unit.id} value={unit.id}>{unit.unitTypeLabel ? `${unit.unitTypeLabel}: ` : ""}{unit.name}</option>
           ))}
         </select>
-        <select aria-label="Chức danh" value={positionCode} disabled={saving || !selectedUnit} onChange={(event) => setPositionCode(event.target.value)}>
-          <option value="">Chọn chức danh</option>
+        <select aria-label={t("Chức danh")} value={positionCode} disabled={saving || !selectedUnit} onChange={(event) => setPositionCode(event.target.value)}>
+          <option value="">{t("Chọn chức danh")}</option>
           {options.map((position) => (
-            <option key={position.code} value={position.code}>{position.label} (tối đa {position.max})</option>
+            <option key={position.code} value={position.code}>{tf("{label} (tối đa {max})", { label: position.label, max: position.max })}</option>
           ))}
         </select>
         <button type="button" className="button" disabled={saving || !unitId || !positionCode} onClick={() => void save([...positions, { organizationUnitId: unitId, positionCode }]).then(() => { setUnitId(""); setPositionCode(""); })} style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
           {saving ? <Save size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-          Thêm chức danh
+          {t("Thêm chức danh")}
         </button>
       </div>
       {error ? <p className="form-error">{error}</p> : null}

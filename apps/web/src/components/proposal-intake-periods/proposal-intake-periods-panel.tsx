@@ -6,6 +6,7 @@ import { CalendarClock, Edit3, Lock, Plus, Save, Search, Unlock } from "lucide-r
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/lib/i18n";
 import { formatIntakeDate as formatDate, toIntakeDateInput as toDateInput, intakeDateToIso } from "@/lib/intake-dates";
 import {
   closeProposalIntakePeriod,
@@ -41,6 +42,7 @@ const emptyForm = {
 };
 
 export function ProposalIntakePeriodsPanel() {
+  const { t, tf } = useI18n();
   const [showCreate, setShowCreate] = useState(false);
   const [options, setOptions] = useState<IntakeOptions>({ canCreate: false, organizationUnits: [] });
   const [state, setState] = useState<LoadState>("loading");
@@ -124,15 +126,15 @@ export function ProposalIntakePeriodsPanel() {
     setFormError("");
 
     if (!form.code || !form.title || !form.startsAt || !form.endsAt || form.requiredPackage.some((item) => !item.file && !item.templateFileId && !item.label)) {
-      setFormError("Vui lòng nhập mã, tên, ngày tiếp nhận và chọn tệp mẫu.");
+      setFormError(t("Vui lòng nhập mã, tên, ngày tiếp nhận và chọn tệp mẫu."));
       return;
     }
     if (unitScoped && !form.applicableOrganizationUnitIds.length) {
-      setFormError("Chọn ít nhất một đơn vị hoặc chuyển sang Toàn Học viện.");
+      setFormError(t("Chọn ít nhất một đơn vị hoặc chuyển sang Toàn Học viện."));
       return;
     }
     if (options.canChooseOfficer && !form.responsibleOfficerUserId) {
-      setFormError("Vui lòng chọn chuyên viên phụ trách.");
+      setFormError(t("Vui lòng chọn chuyên viên phụ trách."));
       return;
     }
 
@@ -148,16 +150,16 @@ export function ProposalIntakePeriodsPanel() {
     try {
       if (editingId) {
         await updateProposalIntakePeriod(editingId, { ...input, requiredPackage, applicableOrganizationUnitId: undefined, startsAt: intakeDateToIso(form.startsAt), endsAt: intakeDateToIso(form.endsAt, true), contextVersion: periods.find((p) => p.id === editingId)?.contextVersion }, files);
-        setMessage("Đã cập nhật đợt tiếp nhận.");
+        setMessage(t("Đã cập nhật đợt tiếp nhận."));
       } else {
         await createProposalIntakePeriod({ ...input, requiredPackage, applicableOrganizationUnitId: undefined, startsAt: intakeDateToIso(form.startsAt), endsAt: intakeDateToIso(form.endsAt, true) }, files);
-        setMessage("Đã tạo đợt tiếp nhận.");
+        setMessage(t("Đã tạo đợt tiếp nhận."));
       }
       setShowCreate(false);
       resetForm();
       await refresh();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể lưu đợt tiếp nhận.");
+      setFormError(error instanceof Error ? error.message : t("Không thể lưu đợt tiếp nhận."));
     } finally {
       setIsSubmitting(false);
     }
@@ -165,70 +167,70 @@ export function ProposalIntakePeriodsPanel() {
 
   async function handleStatusAction(period: ProposalIntakePeriod, action: "open" | "close") {
     if (action === "open" && !period.responsibleOfficer && options.canChooseOfficer) {
-      setListError("Cần chọn chuyên viên phụ trách trước khi mở đợt.");
+      setListError(t("Cần chọn chuyên viên phụ trách trước khi mở đợt."));
       return;
     }
     const openPrompt = !period.responsibleOfficer && !options.canChooseOfficer
-      ? "Đợt chưa có chuyên viên phụ trách. Khi mở, bạn sẽ trở thành chuyên viên phụ trách của đợt này. Tiếp tục?"
-      : "Mở đợt tiếp nhận?";
-    const scope = period.applicableOrganizationUnitIds?.map((id) => options.organizationUnits.find((u) => u.id === id)?.name ?? id).join(", ") || "Toàn Học viện";
-    const summary = `\n\nThời gian nhận: ${formatDate(period.startsAt)} - ${formatDate(period.endsAt)}\nPhạm vi: ${scope}\nChuyên viên phụ trách: ${period.responsibleOfficer?.displayName || "Chưa chọn"}\nTệp bắt buộc:\n${period.requiredPackage.map((item, index) => `  ${index + 1}. ${item.fileName || item.label}`).join("\n")}`;
-    if (isSubmitting || !window.confirm(action === "close" ? "Đóng đợt tiếp nhận? Các hồ sơ đã nộp vẫn tiếp tục được xử lý." : `${openPrompt}${summary}`)) return;
+      ? t("Đợt chưa có chuyên viên phụ trách. Khi mở, bạn sẽ trở thành chuyên viên phụ trách của đợt này. Tiếp tục?")
+      : t("Mở đợt tiếp nhận?");
+    const scope = period.applicableOrganizationUnitIds?.map((id) => options.organizationUnits.find((u) => u.id === id)?.name ?? id).join(", ") || t("Toàn Học viện");
+    const summary = `\n\n${tf("Thời gian nhận: {range}", { range: `${formatDate(period.startsAt)} - ${formatDate(period.endsAt)}` })}\n${tf("Phạm vi: {scope}", { scope })}\n${tf("Chuyên viên phụ trách: {name}", { name: period.responsibleOfficer?.displayName || t("Chưa chọn") })}\n${t("Tệp bắt buộc:")}\n${period.requiredPackage.map((item, index) => `  ${index + 1}. ${item.fileName || item.label}`).join("\n")}`;
+    if (isSubmitting || !window.confirm(action === "close" ? t("Đóng đợt tiếp nhận? Các hồ sơ đã nộp vẫn tiếp tục được xử lý.") : `${openPrompt}${summary}`)) return;
     setIsSubmitting(true);
     setMessage("");
     setListError("");
     try {
       const result = action === "open" ? await openProposalIntakePeriod(period.id, period.contextVersion) : await closeProposalIntakePeriod(period.id, period.contextVersion);
       setPeriods((current) => current.map((item) => (item.id === period.id ? result.intakePeriod : item)));
-      setMessage(action === "open" ? "Đã mở đợt tiếp nhận." : "Đã đóng đợt tiếp nhận.");
+      setMessage(action === "open" ? t("Đã mở đợt tiếp nhận.") : t("Đã đóng đợt tiếp nhận."));
     } catch (error) {
-      setListError(error instanceof Error ? error.message : "Không thể cập nhật trạng thái.");
+      setListError(error instanceof Error ? error.message : t("Không thể cập nhật trạng thái."));
     } finally { setIsSubmitting(false); }
   }
 
   return (
     <div className="grid">
-      <SectionCard action={<button className="button primary" type="button" disabled={!options.canCreate} onClick={() => { setMessage(""); resetForm(); setShowCreate(true); }}>Tạo đợt tiếp nhận</button>} title="Danh sách đợt tiếp nhận" subtitle="Tìm, lọc và điều phối trạng thái nhận hồ sơ">
+      <SectionCard action={<button className="button primary" type="button" disabled={!options.canCreate} onClick={() => { setMessage(""); resetForm(); setShowCreate(true); }}>{t("Tạo đợt tiếp nhận")}</button>} title={t("Danh sách đợt tiếp nhận")} subtitle={t("Tìm, lọc và điều phối trạng thái nhận hồ sơ")}>
         <div className="filter-bar">
           <label className="filter-field">
-            <span>Từ khóa</span>
+            <span>{t("Từ khóa")}</span>
             <span className="field-input plain">
               <Search size={16} aria-hidden="true" />
-              <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="Mã hoặc tên đợt" />
+              <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={t("Mã hoặc tên đợt")} />
             </span>
           </label>
           <label className="filter-field">
-            <span>Trạng thái</span>
+            <span>{t("Trạng thái")}</span>
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="">Tất cả</option>
-              <option value="draft">Nháp</option>
-              <option value="open">Đang mở</option>
-              <option value="closed">Đã đóng</option>
-              <option value="expired">Quá hạn</option>
+              <option value="">{t("Tất cả")}</option>
+              <option value="draft">{t("Nháp")}</option>
+              <option value="open">{t("Đang mở")}</option>
+              <option value="closed">{t("Đã đóng")}</option>
+              <option value="expired">{t("Quá hạn")}</option>
             </select>
           </label>
         </div>
 
         {message ? <p className="state-message success" role="status">{message}</p> : null}
         {listError ? <p className="state-message error" role="alert">{listError}</p> : null}
-        {state === "loading" ? <p className="state-message">Đang tải đợt tiếp nhận...</p> : null}
-        {state === "error" ? <p className="state-message error">Không thể tải danh sách đợt tiếp nhận.</p> : null}
+        {state === "loading" ? <p className="state-message">{t("Đang tải đợt tiếp nhận...")}</p> : null}
+        {state === "error" ? <p className="state-message error">{t("Không thể tải danh sách đợt tiếp nhận.")}</p> : null}
         {state === "ready" && filteredPeriods.length === 0 ? (
-          <EmptyState title="Chưa có đợt tiếp nhận phù hợp" message="Tạo đợt mới hoặc đổi điều kiện lọc để tiếp tục." />
+          <EmptyState title={t("Chưa có đợt tiếp nhận phù hợp")} message={t("Tạo đợt mới hoặc đổi điều kiện lọc để tiếp tục.")} />
         ) : null}
         {state === "ready" && filteredPeriods.length > 0 ? (
           <>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Danh sách đợt tiếp nhận">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách đợt tiếp nhận")}>
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Đợt tiếp nhận</th>
-                    <th>Hiệu lực</th>
-                    <th>Phạm vi</th>
-                    <th>Tệp bắt buộc</th>
-                    <th>CV phụ trách</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th>{t("Đợt tiếp nhận")}</th>
+                    <th>{t("Hiệu lực")}</th>
+                    <th>{t("Phạm vi")}</th>
+                    <th>{t("Tệp bắt buộc")}</th>
+                    <th>{t("CV phụ trách")}</th>
+                    <th>{t("Trạng thái")}</th>
+                    <th>{t("Thao tác")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -241,9 +243,9 @@ export function ProposalIntakePeriodsPanel() {
                       <td>
                         {formatDate(period.startsAt)} - {formatDate(period.endsAt)}
                       </td>
-                      <td>{period.applicableOrganizationUnitIds?.map((id) => options.organizationUnits.find((u) => u.id === id)?.name ?? id).join(", ") || "Toàn Học viện"}</td>
+                      <td>{period.applicableOrganizationUnitIds?.map((id) => options.organizationUnits.find((u) => u.id === id)?.name ?? id).join(", ") || t("Toàn Học viện")}</td>
                       <td>{period.requiredPackage.map((item, index) => <span key={item.code}>{index > 0 ? ", " : ""}{item.templateFileId ? <a href={intakeTemplateUrl(period.id, item.templateFileId)} title={item.description}>{item.fileName || item.label}</a> : item.label}</span>)}</td>
-                      <td>{period.responsibleOfficer?.displayName || "Chưa chọn"}</td>
+                      <td>{period.responsibleOfficer?.displayName || t("Chưa chọn")}</td>
                       <td>
                         <StatusBadge status={period.status} />
                       </td>
@@ -251,17 +253,17 @@ export function ProposalIntakePeriodsPanel() {
                         <div className="button-row compact-actions">
                           <button className="button" type="button" disabled={isSubmitting || !period.capabilities?.canEdit} onClick={() => startEdit(period)}>
                             <Edit3 size={16} aria-hidden="true" />
-                            Sửa
+                            {t("Sửa")}
                           </button>
                           {period.capabilities?.canClose ? (
                             <button className="button danger" type="button" disabled={isSubmitting || !period.capabilities?.canClose} onClick={() => void handleStatusAction(period, "close")}>
                               <Lock size={16} aria-hidden="true" />
-                              Đóng
+                              {t("Đóng")}
                             </button>
                           ) : (
                             <button className="button" type="button" disabled={isSubmitting || !period.capabilities?.canOpen} onClick={() => void handleStatusAction(period, "open")}>
                               <Unlock size={16} aria-hidden="true" />
-                              Mở
+                              {t("Mở")}
                             </button>
                           )}
                         </div>
@@ -284,12 +286,12 @@ export function ProposalIntakePeriodsPanel() {
                   <span className="record-meta">
                     {formatDate(period.startsAt)} - {formatDate(period.endsAt)}
                   </span>
-                  <span className="record-meta">CV phụ trách: {period.responsibleOfficer?.displayName || "Chưa chọn"}</span>
+                  <span className="record-meta">{tf("CV phụ trách: {name}", { name: period.responsibleOfficer?.displayName || t("Chưa chọn") })}</span>
                   <span className="record-meta">{period.requiredPackage.map((item, index) => <span key={item.code}>{index > 0 ? ", " : ""}{item.templateFileId ? <a href={intakeTemplateUrl(period.id, item.templateFileId)} title={item.description}>{item.fileName || item.label}</a> : item.label}</span>)}</span>
                   <div className="button-row">
                     <button className="button" type="button" disabled={isSubmitting || !period.capabilities?.canEdit} onClick={() => startEdit(period)}>
                       <Edit3 size={16} aria-hidden="true" />
-                      Sửa
+                      {t("Sửa")}
                     </button>
                     <button
                       className={period.capabilities?.canClose ? "button danger" : "button"}
@@ -298,7 +300,7 @@ export function ProposalIntakePeriodsPanel() {
                       onClick={() => void handleStatusAction(period, period.capabilities?.canClose ? "close" : "open")}
                     >
                       {period.capabilities?.canClose ? <Lock size={16} aria-hidden="true" /> : <Unlock size={16} aria-hidden="true" />}
-                      {period.capabilities?.canClose ? "Đóng" : "Mở"}
+                      {period.capabilities?.canClose ? t("Đóng") : t("Mở")}
                     </button>
                   </div>
                 </article>
@@ -308,85 +310,85 @@ export function ProposalIntakePeriodsPanel() {
         ) : null}
       </SectionCard>
 
-      {showCreate || editingId ? <Dialog className="form-dialog" label={editingId ? "Cập nhật đợt tiếp nhận" : "Tạo đợt tiếp nhận"} onClose={() => { setShowCreate(false); resetForm(); }}>
-      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); resetForm(); }}>Đóng</button>}
-        title={editingId ? "Cập nhật đợt tiếp nhận" : "Tạo đợt tiếp nhận"}
-        subtitle="Thiết lập thời gian, phạm vi áp dụng và danh sách tệp bắt buộc"
+      {showCreate || editingId ? <Dialog className="form-dialog" label={editingId ? t("Cập nhật đợt tiếp nhận") : t("Tạo đợt tiếp nhận")} onClose={() => { setShowCreate(false); resetForm(); }}>
+      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); resetForm(); }}>{t("Đóng")}</button>}
+        title={editingId ? t("Cập nhật đợt tiếp nhận") : t("Tạo đợt tiếp nhận")}
+        subtitle={t("Thiết lập thời gian, phạm vi áp dụng và danh sách tệp bắt buộc")}
       >
         <form className="admin-form" onSubmit={(event) => void handleSubmit(event)}>
           <fieldset disabled={!options.canCreate || isSubmitting} style={{ border: 0, padding: 0, minWidth: 0 }}>
           <label className="field">
-            <span>Mã đợt</span>
+            <span>{t("Mã đợt")}</span>
             <input value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="INTAKE-2026" />
           </label>
           <label className="field">
-            <span>Tên đợt</span>
+            <span>{t("Tên đợt")}</span>
             <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
           </label>
           <label className="field">
-            <span>Mô tả</span>
+            <span>{t("Mô tả")}</span>
             <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
           </label>
           <div className="form-grid two">
             <label className="field">
-              <span>Ngày bắt đầu</span>
+              <span>{t("Ngày bắt đầu")}</span>
               <input type="date" lang="vi" required value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} />
             </label>
             <label className="field">
-              <span>Ngày kết thúc</span>
+              <span>{t("Ngày kết thúc")}</span>
               <input type="date" lang="vi" required min={form.startsAt} value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} />
             </label>
           </div>
           <fieldset className="field" style={{ border: 0, padding: 0, minWidth: 0 }}>
-            <legend>Phạm vi đơn vị áp dụng</legend>
-            <label><input type="radio" name="intake-scope" checked={!unitScoped} onChange={() => { setUnitScoped(false); setForm({ ...form, applicableOrganizationUnitIds: [] }); }} /> Toàn Học viện</label>
-            <label><input type="radio" name="intake-scope" checked={unitScoped} onChange={() => setUnitScoped(true)} /> Chọn đơn vị</label>
-            {unitScoped ? <select multiple aria-label="Đơn vị áp dụng" value={form.applicableOrganizationUnitIds} onChange={(event) => setForm({ ...form, applicableOrganizationUnitIds: Array.from(event.target.selectedOptions, (option) => option.value) })}>
+            <legend>{t("Phạm vi đơn vị áp dụng")}</legend>
+            <label><input type="radio" name="intake-scope" checked={!unitScoped} onChange={() => { setUnitScoped(false); setForm({ ...form, applicableOrganizationUnitIds: [] }); }} /> {t("Toàn Học viện")}</label>
+            <label><input type="radio" name="intake-scope" checked={unitScoped} onChange={() => setUnitScoped(true)} /> {t("Chọn đơn vị")}</label>
+            {unitScoped ? <select multiple aria-label={t("Đơn vị áp dụng")} value={form.applicableOrganizationUnitIds} onChange={(event) => setForm({ ...form, applicableOrganizationUnitIds: Array.from(event.target.selectedOptions, (option) => option.value) })}>
               {options.organizationUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
             </select> : null}
           </fieldset>
           {options.canChooseOfficer ? (
             <label className="field">
-              <span>Chuyên viên phụ trách</span>
+              <span>{t("Chuyên viên phụ trách")}</span>
               <select value={form.responsibleOfficerUserId} onChange={(event) => setForm({ ...form, responsibleOfficerUserId: event.target.value })}>
                 {/* Không cho chọn "trống": chỉ hiện gợi ý khi đợt chưa có CV. */}
-                {!form.responsibleOfficerUserId ? <option value="" disabled hidden>Chọn chuyên viên phụ trách</option> : null}
+                {!form.responsibleOfficerUserId ? <option value="" disabled hidden>{t("Chọn chuyên viên phụ trách")}</option> : null}
                 {form.responsibleOfficerUserId && !officerCandidates.some((user) => user.id === form.responsibleOfficerUserId) ? <option value={form.responsibleOfficerUserId}>{periods.find((p) => p.id === editingId)?.responsibleOfficer?.displayName || form.responsibleOfficerUserId}</option> : null}
                 {officerCandidates.map((user) => <option key={user.id} value={user.id}>{user.displayName}</option>)}
               </select>
-              <span>Bắt buộc trước khi trưởng phòng mở đợt. Đổi chuyên viên sẽ chuyển các hồ sơ đã nộp đang do chuyên viên cũ phụ trách hoặc chưa có người phụ trách.</span>
+              <span>{t("Bắt buộc trước khi trưởng phòng mở đợt. Đổi chuyên viên sẽ chuyển các hồ sơ đã nộp đang do chuyên viên cũ phụ trách hoặc chưa có người phụ trách.")}</span>
             </label>
           ) : null}
           <div className="form-section-inline">
             <div className="section-mini-heading">
               <CalendarClock size={16} aria-hidden="true" />
-              Tệp bắt buộc
+              {t("Tệp bắt buộc")}
             </div>
             {form.requiredPackage.map((item, index) => (
               <div className="document-box" key={`${fileInputVersion}-${item.code}`}>
                 <label className="field">
-                  <span>Tệp mẫu số {index + 1}</span>
+                  <span>{tf("Tệp mẫu số {n}", { n: index + 1 })}</span>
                   <input type="file" accept=".docx,.pdf" required={!item.templateFileId && !item.label} onChange={(event) => updateTemplate(index, { file: event.target.files?.[0] })} />
                 </label>
-                {item.templateFileId && editingId ? <a href={intakeTemplateUrl(editingId, item.templateFileId)}>{item.fileName || item.label}</a> : item.label && !item.file ? <span>{item.label} — chưa có tệp mẫu</span> : null}
+                {item.templateFileId && editingId ? <a href={intakeTemplateUrl(editingId, item.templateFileId)}>{item.fileName || item.label}</a> : item.label && !item.file ? <span>{item.label} — {t("chưa có tệp mẫu")}</span> : null}
                 <label className="field">
-                  <span>Miêu tả</span>
+                  <span>{t("Miêu tả")}</span>
                   <textarea rows={2} maxLength={500} value={item.description ?? ""} onChange={(event) => updateTemplate(index, { description: event.target.value })} />
                 </label>
-                <button className="button" type="button" disabled={form.requiredPackage.length === 1} onClick={() => setForm({ ...form, requiredPackage: form.requiredPackage.filter((_, i) => i !== index) })}>Bỏ tệp mẫu số {index + 1}</button>
+                <button className="button" type="button" disabled={form.requiredPackage.length === 1} onClick={() => setForm({ ...form, requiredPackage: form.requiredPackage.filter((_, i) => i !== index) })}>{tf("Bỏ tệp mẫu số {n}", { n: index + 1 })}</button>
               </div>
             ))}
-            <button className="button" type="button" onClick={() => setForm({ ...form, requiredPackage: [...form.requiredPackage, { ...defaultPackage[0], code: `template-${crypto.randomUUID()}` }] })}>Thêm tệp mẫu</button>
+            <button className="button" type="button" onClick={() => setForm({ ...form, requiredPackage: [...form.requiredPackage, { ...defaultPackage[0], code: `template-${crypto.randomUUID()}` }] })}>{t("Thêm tệp mẫu")}</button>
           </div>
           {formError ? <p className="form-error">{formError}</p> : null}
           <div className="button-row">
             <button className="button primary" type="submit" disabled={isSubmitting}>
               {isSubmitting ? <Save size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-              {isSubmitting ? "Đang lưu" : editingId ? "Lưu thay đổi" : "Tạo đợt"}
+              {isSubmitting ? t("Đang lưu") : editingId ? t("Lưu thay đổi") : t("Tạo đợt")}
             </button>
             {editingId ? (
               <button className="button" type="button" onClick={resetForm}>
-                Hủy sửa
+                {t("Hủy sửa")}
               </button>
             ) : null}
           </div>

@@ -3,6 +3,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
 import { getRouteDefinition } from "@/fixtures/shell-context";
+import { T } from "@/lib/i18n";
 import { INSTITUTION_NAME } from "@/lib/institution";
 
 function formatSegment(segment: string) {
@@ -40,8 +41,10 @@ export default async function CatchAllPage({
           subtitle="Thông tin trang theo ngữ cảnh phiên đăng nhập hiện hành"
         >
           <p className="section-copy">
-            {routeDefinition?.summaryBody ??
-              `Nội dung, danh sách và hành động của phân hệ này được cấu hình thống nhất theo quy trình vận hành hiện hành của ${INSTITUTION_NAME}.`}
+            <T>
+              {routeDefinition?.summaryBody ??
+                `Nội dung, danh sách và hành động của phân hệ này được cấu hình thống nhất theo quy trình vận hành hiện hành của ${INSTITUTION_NAME}.`}
+            </T>
           </p>
         </SectionCard>
 

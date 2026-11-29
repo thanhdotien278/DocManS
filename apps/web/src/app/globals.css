@@ -2577,7 +2577,7 @@ a.auth-submit { display: inline-flex; align-items: center; margin-top: 8px; text
 }
 .public-header .brand-mark { width: 42px; height: 42px; }
 .public-header .brand-mark img { width: 32px; }
-.public-header > div:last-child { min-width: 0; }
+.public-header > div:nth-child(2) { min-width: 0; }
 .public-header strong { display: block; font-size: 15px; line-height: 1.25; }
 .public-header span { display: block; margin-top: 2px; color: rgba(255, 255, 255, 0.82); font-size: 14px; }
 .auth-kicker { margin: 0 0 6px; }
@@ -4146,3 +4146,11 @@ button.hbar-row:focus-visible {
   background: var(--danger);
   color: #ffffff;
 }
+
+/* Nút chuyển ngôn ngữ VI | EN (góc trên bên phải) */
+.lang-switch { display: inline-flex; border: 1px solid currentColor; border-radius: var(--radius); overflow: hidden; margin-left: auto; }
+.lang-switch button { all: unset; cursor: pointer; padding: 4px 10px; font-size: 13px; font-weight: 600; opacity: 0.75; }
+.lang-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.lang-switch button.is-active { background: #fff; color: var(--primary); opacity: 1; }
+.public-header .lang-switch { margin-left: auto; color: #fff; }
+.topbar-actions .lang-switch { margin-left: 0; }

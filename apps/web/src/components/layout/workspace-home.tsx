@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { NotificationItem, useOpenNotification } from "@/components/layout/notification-bell";
 import { useSession } from "@/components/auth/session-provider";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,14 +17,14 @@ import { listRegistrationRequests } from "@/lib/registration-api";
 import { loadDecisionQueue, loadResearchProposals, type ResearchProposal } from "@/lib/research-proposals-api";
 import type { ViewerAuthorizationV1 } from "@rtms/permissions";
 
-type WorkItem = { key: string; record: string; meta: string; waiting: string; due?: string | null; overdue?: boolean; href: string; action: string };
+type WorkItem = { key: string; record: string; meta: string; vars?: Record<string, string>; waiting: string; due?: string | null; overdue?: boolean; href: string; action: string };
 
 const RESEARCH_RELATIONSHIPS = ["PROPOSAL_PI", "TOPIC_PI", "TOPIC_SECRETARY", "TOPIC_MEMBER"];
 const OFFICER_RELATIONSHIPS = ["PROPOSAL_MANAGEMENT_OFFICER", "PROJECT_MANAGEMENT_OFFICER"];
 
 const hasRelationship = (authorization: ViewerAuthorizationV1 | undefined, types: string[]) =>
   !!authorization?.viewerRelationships?.some((item) => item.status === "ACTIVE" && types.includes(item.type));
-const formatDate = (value?: string | null) => value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : "Chưa đặt hạn";
+const formatDate = (value: string, lang: string) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "vi-VN", { timeZone: "UTC" }).format(new Date(value));
 
 function proposalItems(proposals: ResearchProposal[], queue: ResearchProposal[]): WorkItem[] {
   const waitingDecision = queue.filter((proposal) => proposal.status === "ready_for_approval");
@@ -32,7 +33,7 @@ function proposalItems(proposals: ResearchProposal[], queue: ResearchProposal[])
     // Hàng đợi quyết định đã được backend lọc theo thẩm quyền nên luôn là việc đang chờ người xem.
     const step = proposalNextStep(proposal) ?? (waitingDecision.includes(proposal) ? { waiting: "Chờ bạn quyết định phê duyệt", action: "Xem và quyết định" } : null);
     return step ? [{
-      key: `proposal-${proposal.id}`, record: proposal.title, meta: `Hồ sơ đề xuất ${proposal.code} · ${proposal.statusLabel ?? ""}`,
+      key: `proposal-${proposal.id}`, record: proposal.title, meta: "Hồ sơ đề xuất {code} · {status}", vars: { code: proposal.code, status: proposal.statusLabel ?? "" },
       waiting: step.waiting, href: `/proposals/${proposal.id}`, action: step.action
     }] : [];
   });
@@ -42,13 +43,13 @@ function reviewItems(assignments: ReviewerQueueItem[]): WorkItem[] {
   return assignments.flatMap((assignment) => {
     if (assignment.access === "preview") {
       return assignment.invitationStatus === "invited" ? [{
-        key: `review-${assignment.id}`, record: assignment.proposal.title, meta: `Lời mời đánh giá · ${assignment.assignmentRoleLabel}`,
+        key: `review-${assignment.id}`, record: assignment.proposal.title, meta: "Lời mời đánh giá · {role}", vars: { role: assignment.assignmentRoleLabel },
         waiting: "Trả lời lời mời tham gia đánh giá", due: assignment.dueDate, href: "/invitation-to-review", action: "Trả lời"
       }] : [];
     }
     if (assignment.assignmentRole === "council_secretary" || assignment.scoring === false || assignment.myReviewStatus === "submitted") return [];
     return [{
-      key: `review-${assignment.id}`, record: assignment.proposal.title, meta: `Hồ sơ đề xuất ${assignment.proposal.code} · ${assignment.assignmentRoleLabel}`,
+      key: `review-${assignment.id}`, record: assignment.proposal.title, meta: "Hồ sơ đề xuất {code} · {role}", vars: { code: assignment.proposal.code, role: assignment.assignmentRoleLabel },
       waiting: "Chấm và gửi phiếu đánh giá", due: assignment.dueDate, href: "/invitation-to-review", action: "Chấm phiếu"
     }];
   });
@@ -73,6 +74,7 @@ type HomeData = { items: WorkItem[]; proposals: ResearchProposal[] | null; proje
 /** Trang đầu của theme "Không gian làm việc": việc cần xử lý, hạn và bước tiếp theo, lấy từ các API nghiệp vụ theo quyền. */
 export function WorkspaceHome() {
   const { account } = useSession();
+  const { t, tf, lang } = useI18n();
   const openNotification = useOpenNotification();
   const [data, setData] = useState<HomeData | null>(null);
 
@@ -89,7 +91,7 @@ export function WorkspaceHome() {
       const recordItems = [...proposalItems(proposals ?? [], queue ?? []), ...reviewItems(reviews ?? []), ...projectItems(projects ?? [])];
       // Tờ trình đang ở bước của người xem; bỏ qua khi hồ sơ đó đã có dòng việc ở trên.
       const routingItems = (approvals?.submissions ?? []).filter((item) => !recordItems.some((row) => row.key === `${item.subjectType}-${item.subjectId}`)).map((item) => ({
-        key: `submission-${item.id}`, record: item.title, meta: `${item.kindLabel} · ${item.submittedByName} trình`, waiting: item.stageLabel,
+        key: `submission-${item.id}`, record: item.title, meta: "{kind} · {name} trình", vars: { kind: item.kindLabel, name: item.submittedByName }, waiting: item.stageLabel,
         href: `/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`, action: "Mở tờ trình"
       }));
       setData({
@@ -97,7 +99,7 @@ export function WorkspaceHome() {
         notifications: notifications?.notifications.filter((item) => !item.readAt).slice(0, 5) ?? [],
         items: [
           ...recordItems, ...routingItems,
-          ...(pendingAccounts ? [{ key: "registrations", record: `${pendingAccounts} yêu cầu đăng ký tài khoản`, meta: "Tài khoản nhà nghiên cứu", waiting: "Duyệt hoặc từ chối yêu cầu", href: "/registration-requests", action: "Xem yêu cầu" }] : [])
+          ...(pendingAccounts ? [{ key: "registrations", record: "{count} yêu cầu đăng ký tài khoản", vars: { count: String(pendingAccounts) }, meta: "Tài khoản nhà nghiên cứu", waiting: "Duyệt hoặc từ chối yêu cầu", href: "/registration-requests", action: "Xem yêu cầu" }] : [])
         ]
       });
     });
@@ -105,6 +107,8 @@ export function WorkspaceHome() {
   }, []);
 
   const count = (records: Array<{ viewerAuthorization?: ViewerAuthorizationV1 }> | null, types: string[]) => records?.filter((record) => hasRelationship(record.viewerAuthorization, types)).length ?? 0;
+  // Giá trị biến (nhãn từ API) được dịch nếu có bản dịch, còn lại giữ nguyên.
+  const fill = (text: string, vars: Record<string, string> = {}) => tf(text, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, t(v)])));
   const summary = data ? [
     { label: "Hồ sơ đề xuất", href: "/proposals", records: data.proposals },
     { label: "Đề tài đang thực hiện", href: "/projects", records: data.projects }
@@ -113,26 +117,26 @@ export function WorkspaceHome() {
   return (
     <>
       <PageHeader eyebrow={account?.systemRoleLabel ?? "Trang đầu"} title="Việc cần xử lý" description="Các việc đang chờ bạn, hạn xử lý và bước tiếp theo trên từng hồ sơ." />
-      <SectionCard title="Việc cần tôi xử lý" subtitle={data ? `${data.items.length} việc đang chờ` : undefined}>
-        {!data ? <p className="state-message" role="status">Đang tải việc cần xử lý...</p> : data.items.length === 0 ? (
+      <SectionCard title="Việc cần tôi xử lý" subtitle={data ? tf("{count} việc đang chờ", { count: data.items.length }) : undefined}>
+        {!data ? <p className="state-message" role="status">{t("Đang tải việc cần xử lý...")}</p> : data.items.length === 0 ? (
           <EmptyState title="Không có việc đang chờ bạn" message="Khi có hồ sơ, đề tài hoặc lời mời cần bạn xử lý, việc đó sẽ xuất hiện tại đây." />
         ) : (
           <ul className="work-list">
             {data.items.map((item) => (
               <li className="work-item" key={item.key}>
                 <div className="work-item-record">
-                  <Link className="record-title" href={item.href}>{item.record}</Link>
-                  <span className="record-meta">{item.meta}</span>
+                  <Link className="record-title" href={item.href}>{fill(item.record, item.vars)}</Link>
+                  <span className="record-meta">{fill(item.meta, item.vars)}</span>
                 </div>
                 <div className="work-item-step">
-                  <span className="work-item-label">Việc cần làm</span>
-                  <strong>{item.waiting}</strong>
+                  <span className="work-item-label">{t("Việc cần làm")}</span>
+                  <strong>{t(item.waiting)}</strong>
                 </div>
                 <div className="work-item-step">
-                  <span className="work-item-label">Hạn</span>
-                  <span className={item.overdue ? "work-item-overdue" : undefined}>{item.overdue && !item.due ? "Quá hạn" : `${formatDate(item.due)}${item.overdue ? " · Quá hạn" : ""}`}</span>
+                  <span className="work-item-label">{t("Hạn")}</span>
+                  <span className={item.overdue ? "work-item-overdue" : undefined}>{item.overdue && !item.due ? t("Quá hạn") : `${item.due ? formatDate(item.due, lang) : t("Chưa đặt hạn")}${item.overdue ? ` · ${t("Quá hạn")}` : ""}`}</span>
                 </div>
-                <Link className="button primary" href={item.href}>{item.action}</Link>
+                <Link className="button primary" href={item.href}>{t(item.action)}</Link>
               </li>
             ))}
           </ul>
@@ -141,13 +145,13 @@ export function WorkspaceHome() {
 
       {summary.length ? (
         <SectionCard title="Hồ sơ và đề tài của tôi" subtitle="Số lượng theo quan hệ của bạn với từng hồ sơ">
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="Hồ sơ và đề tài của tôi">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Hồ sơ và đề tài của tôi")}>
             <table className="data-table">
-              <thead><tr><th>Loại</th><th>Tôi phụ trách</th><th>Tôi tham gia nghiên cứu</th><th>Trong phạm vi được xem</th></tr></thead>
+              <thead><tr><th>{t("Loại")}</th><th>{t("Tôi phụ trách")}</th><th>{t("Tôi tham gia nghiên cứu")}</th><th>{t("Trong phạm vi được xem")}</th></tr></thead>
               <tbody>
                 {summary.map((row) => (
                   <tr key={row.href}>
-                    <td><Link className="record-title" href={row.href}>{row.label}</Link></td>
+                    <td><Link className="record-title" href={row.href}>{t(row.label)}</Link></td>
                     <td>{count(row.records, OFFICER_RELATIONSHIPS)}</td>
                     <td>{count(row.records, RESEARCH_RELATIONSHIPS)}</td>
                     <td>{row.records?.length}</td>
@@ -160,7 +164,7 @@ export function WorkspaceHome() {
       ) : null}
 
       {data?.notifications.length ? (
-        <SectionCard title="Thông báo chưa đọc" subtitle="Tờ trình, hồ sơ và lời mời liên quan đến bạn" action={<Link className="button" href="/notifications">Xem tất cả</Link>}>
+        <SectionCard title="Thông báo chưa đọc" subtitle="Tờ trình, hồ sơ và lời mời liên quan đến bạn" action={<Link className="button" href="/notifications">{t("Xem tất cả")}</Link>}>
           <ul className="notification-list">
             {data.notifications.map((item) => <li key={item.id}><NotificationItem item={item} onOpen={openNotification} /></li>)}
           </ul>

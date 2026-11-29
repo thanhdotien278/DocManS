@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { INSTITUTION_NAME } from "@/lib/institution";
 import { useSession } from "@/components/auth/session-provider";
+import { LanguageSwitch, useI18n } from "@/lib/i18n";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { NavLink } from "@/components/layout/nav-link";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -20,6 +21,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { account, isLoading } = useSession();
   const theme = useUiTheme();
+  const { t } = useI18n();
 
   if (PUBLIC_ROUTES.includes(pathname)) {
     return <>{children}</>;
@@ -28,32 +30,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isLoading || !account) {
     return (
       <main className="content auth-loading" id="main-content" aria-live="polite">
-        Đang kiểm tra phiên đăng nhập...
+        {t("Đang kiểm tra phiên đăng nhập...")}
       </main>
     );
   }
 
-  if (account.mustChangePassword) return <main className="content" id="main-content" tabIndex={-1}><p role="status">Bạn phải đổi mật khẩu tạm thời trước khi tiếp tục.</p>{pathname === "/change-password" ? children : <a href="/change-password">Đổi mật khẩu</a>}<LogoutButton /></main>;
+  if (account.mustChangePassword) return <main className="content" id="main-content" tabIndex={-1}><p role="status">{t("Bạn phải đổi mật khẩu tạm thời trước khi tiếp tục.")}</p>{pathname === "/change-password" ? children : <a href="/change-password">{t("Đổi mật khẩu")}</a>}<LogoutButton /></main>;
 
   const navigationItems = getNavigationItems(account.systemRole);
   const navigationGroups = getNavigationGroups(theme, account.systemRole);
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-content">Đến nội dung chính</a>
+      <a className="skip-link" href="#main-content">{t("Đến nội dung chính")}</a>
       <header className="topbar">
         <div className="topbar-row topbar-row-main">
-          <Link className="topbar-brand" href="/dashboard" aria-label="Hệ thống quản lý nghiên cứu khoa học">
+          <Link className="topbar-brand" href="/dashboard" aria-label={t("Hệ thống quản lý nghiên cứu khoa học")}>
             <BrandMark />
             <div>
-              <strong>HỆ THỐNG QUẢN LÝ NGHIÊN CỨU KHOA HỌC, CÔNG NGHỆ VÀ ĐỔI MỚI SÁNG TẠO</strong>
+              <strong>{t("HỆ THỐNG QUẢN LÝ NGHIÊN CỨU KHOA HỌC, CÔNG NGHỆ VÀ ĐỔI MỚI SÁNG TẠO")}</strong>
               <span>{INSTITUTION_NAME}</span>
             </div>
           </Link>
           <div className="topbar-actions">
+            <LanguageSwitch />
             <NotificationBell />
             <details className="user-menu">
-              <summary className="user-chip" aria-label="Người dùng hiện tại">
+              <summary className="user-chip" aria-label={t("Người dùng hiện tại")}>
                 {account.researcherProfileId ? <HeaderAvatar initials={account.initials} /> : <span className="avatar">{account.initials}</span>}
                 <div>
                   <span className="user-name">{account.name}</span>
@@ -69,18 +72,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {position}
                   </p>
                 ))}
-                <a className="button" href="/change-password">Đổi mật khẩu</a>
+                <a className="button" href="/change-password">{t("Đổi mật khẩu")}</a>
                 <LogoutButton />
               </div>
             </details>
             <MobileNav />
           </div>
         </div>
-        <nav className="topbar-row topbar-nav" aria-label="Điều hướng chính">
+        <nav className="topbar-row topbar-nav" aria-label={t("Điều hướng chính")}>
           {navigationGroups
             ? navigationGroups.map((group) => (
               <div className="nav-group" key={group.title}>
-                <p className="nav-group-title">{group.title}</p>
+                <p className="nav-group-title">{t(group.title)}</p>
                 {group.items.map((item) => <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} />)}
               </div>
             ))

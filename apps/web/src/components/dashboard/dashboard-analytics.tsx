@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Download, FileSpreadsheet, FilterX, RefreshCw } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/components/auth/session-provider";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
@@ -61,8 +62,8 @@ const OFFICER_SERIES: Series[] = [
 ];
 const HEALTH_COLUMNS: ProjectHealthCode[] = ["on_track", "at_risk", "delayed", "completed"];
 
-function formatTrendDate(point: TrendPoint): string {
-  return `${formatShortDate(point.date)}${point.live ? " (Hôm nay)" : ""}`;
+function formatTrendDate(point: TrendPoint, todayLabel: string): string {
+  return `${formatShortDate(point.date)}${point.live ? ` (${todayLabel})` : ""}`;
 }
 
 function mergeOfficers(
@@ -103,6 +104,7 @@ function mergeOfficers(
 
 export function DashboardAnalytics() {
   const { account } = useSession();
+  const { t, tf } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -152,7 +154,7 @@ export function DashboardAnalytics() {
       setCachedOptions((prev) => (!hasActiveFilters || prev === null ? stats.filterOptions : prev));
     } catch (err: unknown) {
       if (reqId !== requestIdRef.current) return;
-      setError(err instanceof Error ? err.message : "Không thể tải số liệu thống kê phân tích.");
+      setError(err instanceof Error ? err.message : t("Không thể tải số liệu thống kê phân tích."));
     } finally {
       if (reqId === requestIdRef.current) {
         setIsLoading(false);
@@ -170,7 +172,7 @@ export function DashboardAnalytics() {
     try {
       await downloadProposalsExcel(filters);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không thể xuất danh sách hồ sơ đề xuất.");
+      setError(err instanceof Error ? err.message : t("Không thể xuất danh sách hồ sơ đề xuất."));
     } finally {
       setIsExporting("");
     }
@@ -182,7 +184,7 @@ export function DashboardAnalytics() {
     try {
       await downloadDrillDownExcel({ ...filters, metric: "projects" });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không thể xuất danh sách đề tài.");
+      setError(err instanceof Error ? err.message : t("Không thể xuất danh sách đề tài."));
     } finally {
       setIsExporting("");
     }
@@ -191,7 +193,7 @@ export function DashboardAnalytics() {
   const options = bundle?.stats.filterOptions ?? cachedOptions;
   const codeItems = (list: Array<{ code: string; label: string }> = []) => list.map((item) => ({ value: item.code, label: item.label }));
   const filterFields: Array<{ key: keyof DashboardFilters; id: string; label: string; all: string; items: Array<{ value: string; label: string }> }> = [
-    { key: "year", id: "dash-year", label: "Năm", all: "Tất cả các năm", items: (options?.years ?? []).map((yr) => ({ value: String(yr), label: `Năm ${yr}` })) },
+    { key: "year", id: "dash-year", label: "Năm", all: "Tất cả các năm", items: (options?.years ?? []).map((yr) => ({ value: String(yr), label: tf("Năm {year}", { year: yr }) })) },
     { key: "unitId", id: "dash-unit", label: "Đơn vị chủ trì", all: "Tất cả đơn vị", items: (options?.units ?? []).map((u) => ({ value: u.id, label: u.name })) },
     { key: "level", id: "dash-level", label: "Cấp quản lý", all: "Tất cả cấp", items: codeItems(options?.levels) },
     { key: "field", id: "dash-field", label: "Lĩnh vực", all: "Tất cả lĩnh vực", items: codeItems(options?.fields) },
@@ -200,7 +202,8 @@ export function DashboardAnalytics() {
     { key: "health", id: "dash-health", label: "Sức khoẻ đề tài", all: "Mọi trạng thái sức khoẻ", items: codeItems(options?.healths) }
   ];
   const refreshing = isLoading && Boolean(bundle);
-  const openDrill = (selection: Partial<DrillDownSelection> & Pick<DrillDownSelection, "metric" | "title">) => setDrillDown({ ...filters, ...selection });
+  const openDrill = (selection: Partial<DrillDownSelection> & Pick<DrillDownSelection, "metric" | "title">) =>
+    setDrillDown({ ...filters, ...selection, title: t(selection.title), ...(selection.subtitle ? { subtitle: t(selection.subtitle) } : {}) });
   const fundingUnits = useMemo(
     () => (bundle?.projectDist.byUnit ?? []).filter((b) => b.totalBudget > 0 || b.totalDisbursed > 0),
     [bundle]
@@ -226,7 +229,7 @@ export function DashboardAnalytics() {
               disabled={isLoading}
             >
               <RefreshCw size={15} aria-hidden="true" className={isLoading ? "spin" : undefined} />
-              {isLoading ? "Đang tải" : "Làm mới"}
+              {isLoading ? t("Đang tải") : t("Làm mới")}
             </button>
             <button
               type="button"
@@ -235,7 +238,7 @@ export function DashboardAnalytics() {
               disabled={isExporting !== "" || isLoading}
             >
               <FileSpreadsheet size={15} aria-hidden="true" />
-              {isExporting === "proposals" ? "Đang xuất..." : "Xuất đề xuất (.xlsx)"}
+              {isExporting === "proposals" ? t("Đang xuất...") : t("Xuất đề xuất (.xlsx)")}
             </button>
             <button
               type="button"
@@ -244,26 +247,26 @@ export function DashboardAnalytics() {
               disabled={isExporting !== "" || isLoading}
             >
               <Download size={15} aria-hidden="true" />
-              {isExporting === "projects" ? "Đang xuất..." : "Xuất đề tài (.xlsx)"}
+              {isExporting === "projects" ? t("Đang xuất...") : t("Xuất đề tài (.xlsx)")}
             </button>
           </div>
         }
       />
 
-      <section className="dash-filters" aria-label="Bộ lọc thống kê đồng bộ URL">
+      <section className="dash-filters" aria-label={t("Bộ lọc thống kê đồng bộ URL")}>
         <div className="dash-filter-grid">
           {filterFields.map((field) => (
             <div className="filter-field" key={field.key}>
-              <label htmlFor={field.id}>{field.label}</label>
+              <label htmlFor={field.id}>{t(field.label)}</label>
               <select
                 id={field.id}
                 value={filters[field.key] ?? ""}
                 onChange={(e) => updateFilterUrl({ [field.key]: e.target.value } as Partial<DashboardFilters>)}
               >
-                <option value="">{field.all}</option>
+                <option value="">{t(field.all)}</option>
                 {field.items.map((item) => (
                   <option key={item.value} value={item.value}>
-                    {item.label}
+                    {t(item.label)}
                   </option>
                 ))}
               </select>
@@ -275,7 +278,7 @@ export function DashboardAnalytics() {
           <div className="dash-filter-bar-foot">
             <button type="button" className="button" onClick={() => updateFilterUrl(null)}>
               <FilterX size={15} aria-hidden="true" />
-              Xoá bộ lọc
+              {t("Xoá bộ lọc")}
             </button>
           </div>
         ) : null}
@@ -285,26 +288,27 @@ export function DashboardAnalytics() {
         <div className="ops-dash-error" role="alert">
           <p>{error}</p>
           <button type="button" className="button" onClick={() => void refresh()}>
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       ) : null}
 
       {!bundle && isLoading ? (
         <p className="record-meta" role="status">
-          Đang tổng hợp số liệu thống kê...
+          {t("Đang tổng hợp số liệu thống kê...")}
         </p>
       ) : null}
 
       {bundle ? (
         <>
           <p className="record-meta dash-stamp">
-            Cập nhật lúc {dateTime.format(new Date(bundle.stats.generatedAt)).slice(6)} ngày{" "}
-            {fullDate.format(new Date(bundle.stats.generatedAt))}. Nhấn vào bất kỳ thẻ KPI, thanh biểu đồ, ô bản đồ
-            nhiệt hoặc chuyển sang chế độ Bảng trên từng thẻ để xem số liệu và mở chi tiết (kèm Gantt & xuất Excel).
+            {tf("Cập nhật lúc {time} ngày {date}. Nhấn vào bất kỳ thẻ KPI, thanh biểu đồ, ô bản đồ nhiệt hoặc chuyển sang chế độ Bảng trên từng thẻ để xem số liệu và mở chi tiết (kèm Gantt & xuất Excel).", {
+              time: dateTime.format(new Date(bundle.stats.generatedAt)).slice(6),
+              date: fullDate.format(new Date(bundle.stats.generatedAt))
+            })}
           </p>
 
-          <section className="dash-kpi-grid" aria-label="Chỉ số tổng hợp chính">
+          <section className="dash-kpi-grid" aria-label={t("Chỉ số tổng hợp chính")}>
             <button
               type="button"
               className="dash-kpi-card"
@@ -316,10 +320,10 @@ export function DashboardAnalytics() {
                 })
               }
             >
-              <span className="dash-kpi-label">Đề tài khoa học</span>
+              <span className="dash-kpi-label">{t("Đề tài khoa học")}</span>
               <strong className="dash-kpi-value">{number.format(bundle.stats.projects.total)}</strong>
               <span className="dash-kpi-meta">
-                {bundle.stats.projects.executing} đang thực hiện · {bundle.stats.projects.byHealth.completed} hoàn thành
+                {tf("{executing} đang thực hiện · {completed} hoàn thành", { executing: bundle.stats.projects.executing, completed: bundle.stats.projects.byHealth.completed })}
               </span>
             </button>
 
@@ -334,10 +338,10 @@ export function DashboardAnalytics() {
                 })
               }
             >
-              <span className="dash-kpi-label">Đề tài chậm / quá hạn</span>
+              <span className="dash-kpi-label">{t("Đề tài chậm / quá hạn")}</span>
               <strong className="dash-kpi-value">{number.format(bundle.stats.projects.overdue)}</strong>
               <span className="dash-kpi-meta">
-                {bundle.stats.projects.approaching} đề tài sắp đến hạn (14 ngày)
+                {tf("{count} đề tài sắp đến hạn (14 ngày)", { count: bundle.stats.projects.approaching })}
               </span>
             </button>
 
@@ -354,13 +358,12 @@ export function DashboardAnalytics() {
                 })
               }
             >
-              <span className="dash-kpi-label">Kinh phí được cấp</span>
+              <span className="dash-kpi-label">{t("Kinh phí được cấp")}</span>
               <strong className="dash-kpi-value">
                 {formatShortMoneyVnd(bundle.stats.funding.approvedBudget)}
               </strong>
               <span className="dash-kpi-meta">
-                Giải ngân {formatShortMoneyVnd(bundle.stats.funding.totalDisbursed)} (
-                {bundle.stats.funding.disbursementRate}%)
+                {tf("Giải ngân {amount} ({rate}%)", { amount: formatShortMoneyVnd(bundle.stats.funding.totalDisbursed), rate: bundle.stats.funding.disbursementRate })}
               </span>
             </button>
 
@@ -375,10 +378,10 @@ export function DashboardAnalytics() {
                 })
               }
             >
-              <span className="dash-kpi-label">Hồ sơ đề xuất</span>
+              <span className="dash-kpi-label">{t("Hồ sơ đề xuất")}</span>
               <strong className="dash-kpi-value">{number.format(bundle.stats.proposals.total)}</strong>
               <span className="dash-kpi-meta">
-                {bundle.stats.proposals.approved} đã duyệt · {bundle.stats.proposals.underReview} đang đánh giá
+                {tf("{approved} đã duyệt · {reviewing} đang đánh giá", { approved: bundle.stats.proposals.approved, reviewing: bundle.stats.proposals.underReview })}
               </span>
             </button>
 
@@ -393,21 +396,21 @@ export function DashboardAnalytics() {
                 })
               }
             >
-              <span className="dash-kpi-label">Sản phẩm nghiệm thu</span>
+              <span className="dash-kpi-label">{t("Sản phẩm nghiệm thu")}</span>
               <strong className="dash-kpi-value">{number.format(bundle.stats.products.total)}</strong>
               <span className="dash-kpi-meta">
-                {bundle.stats.products.accepted} đã nghiệm thu · {bundle.stats.products.pendingAcceptance} chờ nghiệm thu
+                {tf("{accepted} đã nghiệm thu · {pending} chờ nghiệm thu", { accepted: bundle.stats.products.accepted, pending: bundle.stats.products.pendingAcceptance })}
               </span>
             </button>
           </section>
 
-          <h2 className="dash-section-title">Đề tài đang quản lý</h2>
+          <h2 className="dash-section-title">{t("Đề tài đang quản lý")}</h2>
           <div className="dash-grid">
             <ChartCard
               wide
               refreshing={refreshing}
               title="Xu hướng sức khoẻ đề tài theo tuần"
-              subtitle={`Từ ${formatShortDate(bundle.trends.from)} đến ${formatShortDate(bundle.trends.to)} (điểm cuối là số liệu hiện tại theo giờ Việt Nam)`}
+              subtitle={tf("Từ {from} đến {to} (điểm cuối là số liệu hiện tại theo giờ Việt Nam)", { from: formatShortDate(bundle.trends.from), to: formatShortDate(bundle.trends.to) })}
               table={
                 <BucketTable
                   emptyText="Chưa có dữ liệu sức khoẻ theo tuần trong khoảng thời gian đã chọn."
@@ -419,7 +422,7 @@ export function DashboardAnalytics() {
                   rows={bundle.trends.points.map((point) => ({
                     key: point.date,
                     cells: {
-                      date: formatTrendDate(point),
+                      date: formatTrendDate(point, t("Hôm nay")),
                       on_track: number.format(point.on_track),
                       at_risk: number.format(point.at_risk),
                       delayed: number.format(point.delayed),
@@ -436,7 +439,7 @@ export function DashboardAnalytics() {
                   openDrill({
                     health,
                     metric: "projects",
-                    title: `Đề tài: ${HEALTH_LABELS[health]}`,
+                    title: tf("Đề tài: {health}", { health: t(HEALTH_LABELS[health]) }),
                     subtitle: "Lọc theo phân nhóm sức khoẻ"
                   })
                 }
@@ -459,7 +462,7 @@ export function DashboardAnalytics() {
                   rows={bundle.trends.points.map((point) => ({
                     key: point.date,
                     cells: {
-                      date: formatTrendDate(point),
+                      date: formatTrendDate(point, t("Hôm nay")),
                       planned: `${point.plannedPercent.toFixed(1)}%`,
                       actual: `${point.actualPercent.toFixed(1)}%`,
                       spi: point.spi.toFixed(2)
@@ -518,7 +521,7 @@ export function DashboardAnalytics() {
                                   unitId: row.unitId,
                                   health: col,
                                   metric: "projects",
-                                  title: `${row.unitName} — ${HEALTH_LABELS[col]}`,
+                                  title: `${row.unitName} — ${t(HEALTH_LABELS[col])}`,
                                   subtitle: "Lọc theo đơn vị & mức sức khoẻ"
                                 })
                               }
@@ -556,7 +559,7 @@ export function DashboardAnalytics() {
                     unitId,
                     ...(health ? { health } : {}),
                     metric: "projects",
-                    title: `${unitName}${health ? ` — ${HEALTH_LABELS[health]}` : ""}`,
+                    title: `${unitName}${health ? ` — ${t(HEALTH_LABELS[health])}` : ""}`,
                     subtitle: "Drill-down từ bản đồ nhiệt Đơn vị × Sức khoẻ"
                   })
                 }
@@ -591,7 +594,7 @@ export function DashboardAnalytics() {
                               openDrill({
                                 unitId: unit.key,
                                 metric: "funding",
-                                title: `Kinh phí đề tài — ${unit.label}`
+                                title: tf("Kinh phí đề tài — {name}", { name: unit.label })
                               })
                             }
                           />
@@ -619,7 +622,7 @@ export function DashboardAnalytics() {
                   openDrill({
                     unitId,
                     metric: "funding",
-                    title: `Kinh phí đề tài — ${label}`
+                    title: tf("Kinh phí đề tài — {name}", { name: label })
                   })
                 }
               />
@@ -627,25 +630,25 @@ export function DashboardAnalytics() {
 
             <BucketChartCard refreshing={refreshing} title="Đề tài theo cấp quản lý" labelHeader="Cấp quản lý" countHeader="Số đề tài" extra={BUDGET_COLUMN}
               buckets={bundle.projectDist.byLevel}
-              onDrill={(level, label) => openDrill({ level, metric: "projects", title: `Đề tài — Cấp: ${label}` })}
+              onDrill={(level, label) => openDrill({ level, metric: "projects", title: tf("Đề tài — Cấp: {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Đề tài theo trạng thái" labelHeader="Trạng thái" countHeader="Số đề tài"
               buckets={bundle.projectDist.byStatus}
-              onDrill={(status, label) => openDrill({ status, metric: "projects", title: `Đề tài — ${label}` })}
+              onDrill={(status, label) => openDrill({ status, metric: "projects", title: tf("Đề tài — {name}", { name: label }) })}
             />
           </div>
 
-          <h2 className="dash-section-title">Theo tính chất và chuyên viên phụ trách</h2>
+          <h2 className="dash-section-title">{t("Theo tính chất và chuyên viên phụ trách")}</h2>
           <div className="dash-grid">
             <BucketChartCard refreshing={refreshing} title="Đề tài theo tính chất" subtitle="Quân sự / Dân sự theo hồ sơ đề xuất gốc" labelHeader="Tính chất" countHeader="Số đề tài" extra={BUDGET_COLUMN}
               buckets={bundle.projectDist.byScope}
-              onDrill={(scope, label) => openDrill({ scope, metric: "projects", title: `Đề tài — Tính chất: ${label}` })}
+              onDrill={(scope, label) => openDrill({ scope, metric: "projects", title: tf("Đề tài — Tính chất: {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Hồ sơ đề xuất theo tính chất" labelHeader="Tính chất" countHeader="Số hồ sơ"
               buckets={bundle.proposalDist.byScope}
-              onDrill={(scope, label) => openDrill({ scope, metric: "proposals", title: `Hồ sơ đề xuất — Tính chất: ${label}` })}
+              onDrill={(scope, label) => openDrill({ scope, metric: "proposals", title: tf("Hồ sơ đề xuất — Tính chất: {name}", { name: label }) })}
             />
 
             <ChartCard
@@ -677,51 +680,51 @@ export function DashboardAnalytics() {
                   openDrill({
                     officerId,
                     metric: "projects",
-                    title: `Đề tài phụ trách — ${label}`
+                    title: tf("Đề tài phụ trách — {name}", { name: label })
                   })
                 }
               />
             </ChartCard>
           </div>
 
-          <h2 className="dash-section-title">Sản phẩm nghiệm thu</h2>
+          <h2 className="dash-section-title">{t("Sản phẩm nghiệm thu")}</h2>
           <div className="dash-grid">
             <BucketChartCard refreshing={refreshing} title="Sản phẩm theo loại" subtitle="Tổng hợp từ các hồ sơ nghiệm thu trong phạm vi được đọc" labelHeader="Loại sản phẩm" countHeader="Tổng số" extra={{ header: "Đã nghiệm thu", value: (bucket) => number.format(bucket.acceptedCount) }} emptyText="Chưa có sản phẩm trong hồ sơ nghiệm thu."
               buckets={bundle.products.byType}
-              onDrill={(type, label) => openDrill({ type, metric: "products", title: `Sản phẩm nghiệm thu — ${label}` })}
+              onDrill={(type, label) => openDrill({ type, metric: "products", title: tf("Sản phẩm nghiệm thu — {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Sản phẩm theo trạng thái nghiệm thu" labelHeader="Trạng thái nghiệm thu" countHeader="Số lượng" emptyText="Chưa có dữ liệu trạng thái nghiệm thu."
               buckets={bundle.products.byStatus}
-              onDrill={(productStatus, label) => openDrill({ productStatus: productStatus as DashboardProductStatus, metric: "products", title: `Sản phẩm — ${label}` })}
+              onDrill={(productStatus, label) => openDrill({ productStatus: productStatus as DashboardProductStatus, metric: "products", title: tf("Sản phẩm — {name}", { name: label }) })}
             />
           </div>
 
-          <h2 className="dash-section-title">Hồ sơ đề xuất</h2>
+          <h2 className="dash-section-title">{t("Hồ sơ đề xuất")}</h2>
           <div className="dash-grid">
             <BucketChartCard wide refreshing={refreshing} title="Hồ sơ đề xuất theo đơn vị" labelHeader="Đơn vị chủ trì" countHeader="Số hồ sơ" extra={{ header: "Kinh phí", value: (bucket) => formatMoneyVnd(bucket.totalBudget) }}
               buckets={bundle.proposalDist.byUnit}
-              onDrill={(unitId, label) => openDrill({ unitId, metric: "proposals", title: `Hồ sơ đề xuất — ${label}` })}
+              onDrill={(unitId, label) => openDrill({ unitId, metric: "proposals", title: tf("Hồ sơ đề xuất — {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Hồ sơ đề xuất theo trạng thái" labelHeader="Trạng thái" countHeader="Số hồ sơ"
               buckets={bundle.proposalDist.byStatus}
-              onDrill={(status, label) => openDrill({ status, metric: "proposals", title: `Hồ sơ đề xuất — ${label}` })}
+              onDrill={(status, label) => openDrill({ status, metric: "proposals", title: tf("Hồ sơ đề xuất — {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Hồ sơ đề xuất theo cấp quản lý" labelHeader="Cấp quản lý" countHeader="Số hồ sơ" extra={{ header: "Kinh phí", value: (bucket) => formatMoneyVnd(bucket.totalBudget) }}
               buckets={bundle.proposalDist.byLevel}
-              onDrill={(level, label) => openDrill({ level, metric: "proposals", title: `Hồ sơ đề xuất — Cấp: ${label}` })}
+              onDrill={(level, label) => openDrill({ level, metric: "proposals", title: tf("Hồ sơ đề xuất — Cấp: {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Hồ sơ đề xuất theo lĩnh vực" labelHeader="Lĩnh vực" countHeader="Số hồ sơ"
               buckets={bundle.proposalDist.byField}
-              onDrill={(field, label) => openDrill({ field, metric: "proposals", title: `Hồ sơ đề xuất — Lĩnh vực: ${label}` })}
+              onDrill={(field, label) => openDrill({ field, metric: "proposals", title: tf("Hồ sơ đề xuất — Lĩnh vực: {name}", { name: label }) })}
             />
 
             <BucketChartCard refreshing={refreshing} title="Hồ sơ đề xuất theo năm nộp" labelHeader="Năm" countHeader="Số hồ sơ" canDrill={(key) => /^\d{4}$/.test(key)}
               buckets={bundle.proposalDist.byYear}
-              onDrill={(year, label) => openDrill({ year, metric: "proposals", title: `Hồ sơ đề xuất — Năm ${label}` })}
+              onDrill={(year, label) => openDrill({ year, metric: "proposals", title: tf("Hồ sơ đề xuất — Năm {name}", { name: label }) })}
             />
           </div>
         </>

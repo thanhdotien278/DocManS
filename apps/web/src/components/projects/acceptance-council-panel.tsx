@@ -10,6 +10,7 @@ import { ReasonDialog } from "@/components/research-proposals/proposal-council-p
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { useI18n } from "@/lib/i18n";
 import { acceptanceCouncilDecisionDocument, productPanelDecisionDocument } from "@/lib/decision-templates";
 import {
   exportAcceptanceCouncilDecisionWord,
@@ -38,6 +39,7 @@ function date(value?: string | null) { return value ? new Intl.DateTimeFormat("v
  */
 export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
   const { account } = useSession();
+  const { t, tf } = useI18n();
   const [view, setView] = useState<AcceptanceCouncilView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "hidden" | "error" | "declined">("loading");
   const [loadError, setLoadError] = useState("");
@@ -80,13 +82,13 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
           setMinutes(dossier.dossier?.files.filter((file) => file.filePurpose === ACCEPTANCE_MINUTES) ?? []);
           setMinutesError("");
         } catch (thrown) {
-          setMinutesError(thrown instanceof Error ? `Không tải được biên bản: ${thrown.message}` : "Không tải được biên bản.");
+          setMinutesError(thrown instanceof Error ? tf("Không tải được biên bản: {message}", { message: thrown.message }) : t("Không tải được biên bản."));
         }
       } else { setMinutes([]); setMinutesError(""); }
     } catch (thrown) {
       const status = (thrown as ApiError).status;
       if (status === 401 || status === 403) { setState("hidden"); return; }
-      setLoadError(thrown instanceof Error ? thrown.message : "Không tải được hội đồng nghiệm thu.");
+      setLoadError(thrown instanceof Error ? thrown.message : t("Không tải được hội đồng nghiệm thu."));
       setState("error");
     }
   }
@@ -99,7 +101,7 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
   const forming = !!view && view.projectStatus === "pending_acceptance" && !view.establishedAt && view.approval?.status !== "PENDING";
   const canInvite = forming && can("invite");
   const activeRole = openRoles.includes(role as AcceptanceCouncilRole) ? role : "";
-  const inviteBlocked = !activeRole ? "Chọn vị trí còn trống để mời." : !userId ? "Chọn người được mời." : "";
+  const inviteBlocked = !activeRole ? t("Chọn vị trí còn trống để mời.") : !userId ? t("Chọn người được mời.") : "";
 
   // Tìm ứng viên, debounce 300 ms; bỏ kết quả của request cũ.
   useEffect(() => {
@@ -119,23 +121,23 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
     if ((message || state === "declined") && document.activeElement === document.body) statusRef.current?.focus();
   }, [message, state, view]);
 
-  if (state === "loading") return <p className="state-message">Đang tải hội đồng nghiệm thu...</p>;
-  if (state === "hidden") return <p className="state-message error" role="alert">Bạn không có quyền xem hội đồng nghiệm thu của đề tài này.</p>;
+  if (state === "loading") return <p className="state-message">{t("Đang tải hội đồng nghiệm thu...")}</p>;
+  if (state === "hidden") return <p className="state-message error" role="alert">{t("Bạn không có quyền xem hội đồng nghiệm thu của đề tài này.")}</p>;
   if (state === "declined") return (
     <SectionCard title="Hội đồng nghiệm thu">
-      <p className="state-message success" role="status" ref={statusRef} tabIndex={-1}>Bạn đã từ chối lời mời tham gia hội đồng nghiệm thu. Người mời đã được thông báo.</p>
-      <div className="button-row"><Link className="button" href="/invitation-to-review">Về trang Được mời phản biện</Link></div>
+      <p className="state-message success" role="status" ref={statusRef} tabIndex={-1}>{t("Bạn đã từ chối lời mời tham gia hội đồng nghiệm thu. Người mời đã được thông báo.")}</p>
+      <div className="button-row"><Link className="button" href="/invitation-to-review">{t("Về trang Được mời phản biện")}</Link></div>
     </SectionCard>
   );
   if (state === "error" || !view) return (
-    <p className="state-message error" role="alert">{loadError || "Không tải được hội đồng nghiệm thu."} <button className="button" type="button" onClick={() => { setState("loading"); void refresh(); }}>Thử lại</button></p>
+    <p className="state-message error" role="alert">{loadError || t("Không tải được hội đồng nghiệm thu.")} <button className="button" type="button" onClick={() => { setState("loading"); void refresh(); }}>{t("Thử lại")}</button></p>
   );
 
   function fail(thrown: unknown) {
     const apiError = thrown as ApiError;
-    setError(apiError?.message ?? "Không thể thực hiện thao tác.");
+    setError(apiError?.message ?? t("Không thể thực hiện thao tác."));
     setStale(apiError?.code === "CONTEXT_VERSION_MISMATCH");
-    setDetails(apiError?.code === "COUNCIL_NOT_READY" ? apiError.body?.blockers ?? [] : apiError?.code === "READINESS_INCOMPLETE" ? (apiError.body?.missing ?? []).map((key) => `Thiếu: ${MISSING_LABELS[key] ?? key}`) : []);
+    setDetails(apiError?.code === "COUNCIL_NOT_READY" ? apiError.body?.blockers ?? [] : apiError?.code === "READINESS_INCOMPLETE" ? (apiError.body?.missing ?? []).map((key) => tf("Thiếu: {item}", { item: t(MISSING_LABELS[key] ?? key) })) : []);
   }
 
   async function run(work: () => Promise<unknown>, success: string) {
@@ -154,17 +156,17 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
 
   function invite(event: React.FormEvent) {
     event.preventDefault();
-    if (!activeRole || !userId) { setError(activeRole ? "Chọn người được mời." : "Chọn vị trí trong hội đồng."); return; }
+    if (!activeRole || !userId) { setError(activeRole ? t("Chọn người được mời.") : t("Chọn vị trí trong hội đồng.")); return; }
     void run(async () => {
       await inviteAcceptanceMember(projectId, userId, activeRole, view!.contextVersion);
       setUserId(""); setQuery("");
-    }, "Đã gửi lời mời.");
+    }, t("Đã gửi lời mời."));
   }
 
   async function dialogAction(reason: string, decisionNumber?: string) {
     if (!dialog) return;
     const version = view!.contextVersion;
-    const done = { revoke: "Đã thu hồi lời mời.", decline: "", sign: "Đã ký thành lập hội đồng nghiệm thu.", reject: "Đã từ chối tờ trình hội đồng nghiệm thu.", result: "Đã ghi kết quả nghiệm thu." }[dialog.type];
+    const done = { revoke: t("Đã thu hồi lời mời."), decline: "", sign: t("Đã ký thành lập hội đồng nghiệm thu."), reject: t("Đã từ chối tờ trình hội đồng nghiệm thu."), result: t("Đã ghi kết quả nghiệm thu.") }[dialog.type];
     try {
       if (dialog.type === "revoke") await revokeAcceptanceMember(projectId, dialog.memberId, reason, version);
       else if (dialog.type === "decline") await respondAcceptanceInvitation(projectId, dialog.memberId, "decline", reason);
@@ -186,7 +188,7 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
 
   async function uploadMinutes(file: File) {
     if (!view?.dossierId) return;
-    await run(() => uploadAcceptanceFile(view.dossierId!, file, ACCEPTANCE_MINUTES, view.contextVersion), "Đã tải biên bản họp hội đồng.");
+    await run(() => uploadAcceptanceFile(view.dossierId!, file, ACCEPTANCE_MINUTES, view.contextVersion), t("Đã tải biên bản họp hội đồng."));
   }
 
   const { approval, result } = view;
@@ -195,14 +197,14 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
   const ownInvitation = can("respond") && ownSeat?.invitationStatus === "invited" ? ownSeat : null;
   const showRevoke = forming && can("revoke");
   const submitVisible = forming && (can("submit") || !!lockedReason("submit"));
-  const submitBlocked = !can("submit") ? lockedReason("submit") : view.blockers.length ? "Chưa đủ điều kiện trình: xem danh sách điều kiện." : "";
+  const submitBlocked = !can("submit") ? lockedReason("submit") : view.blockers.length ? t("Chưa đủ điều kiện trình: xem danh sách điều kiện.") : "";
   const signVisible = pending && (can("sign") || !!lockedReason("sign"));
   const chairArea = !!view.establishedAt && !result && (can("record-result") || !!lockedReason("record-result"));
-  const resultBlocked = !minutes.length ? "Tải biên bản họp hội đồng trước khi ghi kết quả." : !comment.trim() ? "Nhập nhận xét của hội đồng." : !outcome ? "Chọn kết quả Đạt hoặc Không đạt." : "";
-  const subtitleBase = result ? `Đã ghi kết quả ngày ${date(result.recordedAt)}`
-    : view.establishedAt ? `Đã thành lập ngày ${date(view.establishedAt)}`
-    : pending ? `Đang trình · ${approval!.stageLabel}` : view.readsProject ? "Đang lập hội đồng" : "Lời mời tham gia hội đồng";
-  const subtitle = view.decisionNumber ? `${subtitleBase} · Số QĐ: ${view.decisionNumber}` : subtitleBase;
+  const resultBlocked = !minutes.length ? t("Tải biên bản họp hội đồng trước khi ghi kết quả.") : !comment.trim() ? t("Nhập nhận xét của hội đồng.") : !outcome ? t("Chọn kết quả Đạt hoặc Không đạt.") : "";
+  const subtitleBase = result ? tf("Đã ghi kết quả ngày {date}", { date: date(result.recordedAt) })
+    : view.establishedAt ? tf("Đã thành lập ngày {date}", { date: date(view.establishedAt) })
+    : pending ? tf("Đang trình · {stage}", { stage: t(approval!.stageLabel) }) : view.readsProject ? t("Đang lập hội đồng") : t("Lời mời tham gia hội đồng");
+  const subtitle = view.decisionNumber ? tf("{base} · Số QĐ: {number}", { base: subtitleBase, number: view.decisionNumber }) : subtitleBase;
   const acceptanceCouncilInput = {
     project: {
       code: view.projectCode,
@@ -249,29 +251,29 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
       role: (member.councilRole === "council_chair" ? "LEADER" : "MEMBER") as "LEADER" | "MEMBER"
     }))
   };
-  const badge = result ? <span className={`status-badge ${result.outcome === "accepted" ? "success" : "danger"}`}>{ACCEPTANCE_RESULT_LABELS[result.outcome] ?? result.outcome}</span>
-    : view.establishedAt ? <span className="status-badge success">Đã thành lập</span>
-    : pending ? <span className="status-badge info">Đang trình ký</span> : <span className="status-badge warning">Đang lập</span>;
+  const badge = result ? <span className={`status-badge ${result.outcome === "accepted" ? "success" : "danger"}`}>{t(ACCEPTANCE_RESULT_LABELS[result.outcome] ?? result.outcome)}</span>
+    : view.establishedAt ? <span className="status-badge success">{t("Đã thành lập")}</span>
+    : pending ? <span className="status-badge info">{t("Đang trình ký")}</span> : <span className="status-badge warning">{t("Đang lập")}</span>;
 
   const revokeButton = (member: AcceptanceCouncilMember, mobile = false) => member.invitationStatus === "revoked" ? null : mobile
-    ? <button className="button danger" type="button" disabled={busy} onClick={() => setDialog({ type: "revoke", memberId: member.id, name: member.displayName })}>Thu hồi</button>
-    : <button className="button icon-button danger" type="button" title="Thu hồi lời mời" aria-label={`Thu hồi lời mời của ${member.displayName}`} disabled={busy} onClick={() => setDialog({ type: "revoke", memberId: member.id, name: member.displayName })}><UserMinus size={16} aria-hidden="true" /></button>;
+    ? <button className="button danger" type="button" disabled={busy} onClick={() => setDialog({ type: "revoke", memberId: member.id, name: member.displayName })}>{t("Thu hồi")}</button>
+    : <button className="button icon-button danger" type="button" title={t("Thu hồi lời mời")} aria-label={tf("Thu hồi lời mời của {name}", { name: member.displayName })} disabled={busy} onClick={() => setDialog({ type: "revoke", memberId: member.id, name: member.displayName })}><UserMinus size={16} aria-hidden="true" /></button>;
   const reasonText = (member: AcceptanceCouncilMember) => member.invitationStatus === "revoked" ? member.revokeReason : member.declineReason;
 
   return (
     <div className="form-section-inline">
       <div className="button-row">
-        {view.readsProject ? <Link className="button" href={`/projects/${projectId}`}>Quay lại đề tài</Link> : null}
-        {view.establishedAt && (view.readsProject || ownSeat?.invitationStatus === "accepted") ? <Link className="button" href={`/projects/${projectId}/acceptance-dossier`}>Mở hồ sơ nghiệm thu</Link> : null}
+        {view.readsProject ? <Link className="button" href={`/projects/${projectId}`}>{t("Quay lại đề tài")}</Link> : null}
+        {view.establishedAt && (view.readsProject || ownSeat?.invitationStatus === "accepted") ? <Link className="button" href={`/projects/${projectId}/acceptance-dossier`}>{t("Mở hồ sơ nghiệm thu")}</Link> : null}
         {view.readsProject && view.members.length > 0 ? (
           <>
             <button className="button secondary" type="button" onClick={() => setDocModal("council")}>
               <FileText size={16} aria-hidden="true" />
-              Xem &amp; Xuất QĐ HĐ Nghiệm thu (QĐ 4626)
+              {t("Xem & Xuất QĐ HĐ Nghiệm thu (QĐ 4626)")}
             </button>
             <button className="button secondary" type="button" onClick={() => setDocModal("product")}>
               <FileText size={16} aria-hidden="true" />
-              Xem &amp; Xuất QĐ Tổ thẩm định SP
+              {t("Xem & Xuất QĐ Tổ thẩm định SP")}
             </button>
             <button
               className="button secondary"
@@ -301,52 +303,52 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
               )}
             >
               <FileDown size={16} aria-hidden="true" />
-              Xuất Biên bản nghiệm thu (.docx)
+              {t("Xuất Biên bản nghiệm thu (.docx)")}
             </button>
           </>
         ) : null}
       </div>
 
-      <SectionCard title={view.projectTitle || "Hội đồng nghiệm thu"} subtitle={`${subtitle} · Đề tài: ${projectStatusLabel(view.projectStatus)}`} action={badge}>
+      <SectionCard title={view.projectTitle || "Hội đồng nghiệm thu"} subtitle={tf("{subtitle} · Đề tài: {status}", { subtitle, status: t(projectStatusLabel(view.projectStatus)) })} action={badge}>
         {view.readsProject ? (
-          <p className="record-meta" aria-label="Tiến độ nhận lời theo vị trí">
+          <p className="record-meta" aria-label={t("Tiến độ nhận lời theo vị trí")}>
             {ACCEPTANCE_COUNCIL_ROLES.map((item, index) => {
               const rows = live.filter((row) => row.councilRole === item);
-              return <span key={item} title={`Đã mời ${rows.length}, đã nhận lời ${rows.filter((row) => row.invitationStatus === "accepted").length}`}>{index ? " · " : ""}{ACCEPTANCE_COUNCIL_ROLE_LABELS[item]} {rows.filter((row) => row.invitationStatus === "accepted").length}/{view.config.structure[item]}</span>;
+              return <span key={item} title={tf("Đã mời {invited}, đã nhận lời {accepted}", { invited: rows.length, accepted: rows.filter((row) => row.invitationStatus === "accepted").length })}>{index ? " · " : ""}{t(ACCEPTANCE_COUNCIL_ROLE_LABELS[item])} {rows.filter((row) => row.invitationStatus === "accepted").length}/{view.config.structure[item]}</span>;
             })}
-            {` · Tổng số thành viên cấu hình: ${view.config.memberCount}`}
+            {tf(" · Tổng số thành viên cấu hình: {count}", { count: view.config.memberCount })}
           </p>
         ) : null}
 
-        <p className="form-error" role="alert" aria-live="polite">{error}{stale ? <> <button className="button" type="button" disabled={busy} onClick={() => { setError(""); setStale(false); void refresh(); }}>Tải lại</button></> : null}</p>
+        <p className="form-error" role="alert" aria-live="polite">{error}{stale ? <> <button className="button" type="button" disabled={busy} onClick={() => { setError(""); setStale(false); void refresh(); }}>{t("Tải lại")}</button></> : null}</p>
         {details.length ? <ul className="plain-list form-error">{details.map((item) => <li key={item}>{item}</li>)}</ul> : null}
         {message ? <p className="state-message success" role="status" ref={statusRef} tabIndex={-1}>{message}</p> : null}
 
         {ownInvitation ? (
           <div className="form-section-inline">
-            <div className="section-mini-heading">Lời mời của bạn</div>
-            <p>Bạn được mời làm <strong>{ownInvitation.councilRoleLabel}</strong> hội đồng nghiệm thu đề tài này (mời ngày {date(ownInvitation.invitedAt)}).</p>
+            <div className="section-mini-heading">{t("Lời mời của bạn")}</div>
+            <p>{tf("Bạn được mời làm {role} hội đồng nghiệm thu đề tài này (mời ngày {date}).", { role: t(ownInvitation.councilRoleLabel), date: date(ownInvitation.invitedAt) })}</p>
             <div className="button-row">
-              <button className="button primary" type="button" disabled={busy} onClick={() => void run(() => respondAcceptanceInvitation(projectId, ownInvitation.id, "accept"), "Đã nhận lời tham gia hội đồng nghiệm thu.")}>Nhận lời</button>
-              <button className="button danger" type="button" disabled={busy} onClick={() => setDialog({ type: "decline", memberId: ownInvitation.id })}>Từ chối</button>
+              <button className="button primary" type="button" disabled={busy} onClick={() => void run(() => respondAcceptanceInvitation(projectId, ownInvitation.id, "accept"), t("Đã nhận lời tham gia hội đồng nghiệm thu."))}>{t("Nhận lời")}</button>
+              <button className="button danger" type="button" disabled={busy} onClick={() => setDialog({ type: "decline", memberId: ownInvitation.id })}>{t("Từ chối")}</button>
             </div>
           </div>
         ) : null}
 
         {view.members.length ? (
           <>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Danh sách thành viên hội đồng nghiệm thu">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách thành viên hội đồng nghiệm thu")}>
               <table className="data-table">
                 <thead>
-                  <tr><th>Họ tên</th><th>Đơn vị</th><th>Vị trí</th><th>Lời mời</th><th>Lý do</th><th>Ngày mời</th>{showRevoke ? <th>Thao tác</th> : null}</tr>
+                  <tr><th>{t("Họ tên")}</th><th>{t("Đơn vị")}</th><th>{t("Vị trí")}</th><th>{t("Lời mời")}</th><th>{t("Lý do")}</th><th>{t("Ngày mời")}</th>{showRevoke ? <th>{t("Thao tác")}</th> : null}</tr>
                 </thead>
                 <tbody>
                   {view.members.map((member) => (
                     <tr key={member.id}>
                       <td><span className="record-title">{member.displayName}</span><span className="record-meta">{member.username}</span></td>
                       <td>{member.unit || "—"}</td>
-                      <td>{member.councilRoleLabel}</td>
-                      <td><span className={`status-badge ${INVITATION_TONE[member.invitationStatus]}`}>{INVITATION_STATUS_LABELS[member.invitationStatus] ?? member.invitationStatus}</span></td>
+                      <td>{t(member.councilRoleLabel)}</td>
+                      <td><span className={`status-badge ${INVITATION_TONE[member.invitationStatus]}`}>{t(INVITATION_STATUS_LABELS[member.invitationStatus] ?? member.invitationStatus)}</span></td>
                       <td>{reasonText(member) || "—"}</td>
                       <td>{date(member.invitedAt)}</td>
                       {showRevoke ? <td>{revokeButton(member)}</td> : null}
@@ -360,63 +362,63 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
                 <article className="list-card" key={member.id}>
                   <div className="list-card-header">
                     <span className="record-title">{member.displayName}</span>
-                    <span className={`status-badge ${INVITATION_TONE[member.invitationStatus]}`}>{INVITATION_STATUS_LABELS[member.invitationStatus] ?? member.invitationStatus}</span>
+                    <span className={`status-badge ${INVITATION_TONE[member.invitationStatus]}`}>{t(INVITATION_STATUS_LABELS[member.invitationStatus] ?? member.invitationStatus)}</span>
                   </div>
-                  <span className="record-meta">{member.councilRoleLabel} · {member.unit || "—"} · Mời ngày {date(member.invitedAt)}</span>
-                  {reasonText(member) ? <span className="record-meta">Lý do: {reasonText(member)}</span> : null}
+                  <span className="record-meta">{t(member.councilRoleLabel)} · {member.unit || "—"} · {tf("Mời ngày {date}", { date: date(member.invitedAt) })}</span>
+                  {reasonText(member) ? <span className="record-meta">{tf("Lý do: {reason}", { reason: reasonText(member) ?? "" })}</span> : null}
                   {showRevoke ? revokeButton(member, true) : null}
                 </article>
               ))}
             </div>
           </>
         ) : (
-          <EmptyState title="Chưa có thành viên được mời" message={canInvite ? "Chọn vị trí và mời người đầu tiên để lập hội đồng." : "Danh sách thành viên chưa có hoặc không được hiển thị cho tài khoản này."} />
+          <EmptyState title="Chưa có thành viên được mời" message={canInvite ? t("Chọn vị trí và mời người đầu tiên để lập hội đồng.") : t("Danh sách thành viên chưa có hoặc không được hiển thị cho tài khoản này.")} />
         )}
 
         {pending && view.readsProject ? (
-          <p className="state-message warning" role="status">Danh sách bị khóa khi trình ký ({approval!.stageLabel}). Trưởng ban, Trưởng phòng chuyển bước ở mục &quot;Tờ trình qua Phòng KHQS&quot; bên dưới.</p>
+          <p className="state-message warning" role="status">{tf("Danh sách bị khóa khi trình ký ({stage}). Trưởng ban, Trưởng phòng chuyển bước ở mục \"Tờ trình qua Phòng KHQS\" bên dưới.", { stage: t(approval!.stageLabel) })}</p>
         ) : null}
 
         {canInvite ? (
-          <form className="admin-form compact-form" onSubmit={invite} aria-label="Mời thành viên hội đồng nghiệm thu">
-            <div className="section-mini-heading">Mời thành viên</div>
+          <form className="admin-form compact-form" onSubmit={invite} aria-label={t("Mời thành viên hội đồng nghiệm thu")}>
+            <div className="section-mini-heading">{t("Mời thành viên")}</div>
             {openRoles.length ? (
               <>
                 <label className="field">
-                  <span>Vị trí *</span>
+                  <span>{t("Vị trí *")}</span>
                   <select required value={activeRole} onChange={(event) => { setRole(event.target.value as AcceptanceCouncilRole); setUserId(""); }}>
-                    <option value="">Chọn vị trí còn trống</option>
-                    {openRoles.map((item) => <option key={item} value={item}>{ACCEPTANCE_COUNCIL_ROLE_LABELS[item]} (còn {view.config.structure[item] - live.filter((row) => row.councilRole === item).length})</option>)}
+                    <option value="">{t("Chọn vị trí còn trống")}</option>
+                    {openRoles.map((item) => <option key={item} value={item}>{tf("{role} (còn {left})", { role: t(ACCEPTANCE_COUNCIL_ROLE_LABELS[item]), left: view.config.structure[item] - live.filter((row) => row.councilRole === item).length })}</option>)}
                   </select>
                 </label>
                 <label className="field">
-                  <span>Tìm người được mời (tên hoặc tài khoản)</span>
+                  <span>{t("Tìm người được mời (tên hoặc tài khoản)")}</span>
                   <input value={query} disabled={!activeRole} onChange={(event) => setQuery(event.target.value)} />
                 </label>
                 <label className="field">
-                  <span>Người được mời *</span>
+                  <span>{t("Người được mời *")}</span>
                   <select required disabled={!activeRole} value={userId} onChange={(event) => setUserId(event.target.value)}>
-                    <option value="">{candidateState === "loading" ? "Đang tìm..." : "Chọn người đủ điều kiện"}</option>
+                    <option value="">{candidateState === "loading" ? t("Đang tìm...") : t("Chọn người đủ điều kiện")}</option>
                     {candidates.map((user) => <option key={user.id} value={user.id}>{user.displayName} ({user.username}){user.unit ? ` · ${user.unit}` : ""}</option>)}
                   </select>
                 </label>
-                {activeRole && candidateState === "error" ? <p className="form-error" role="alert">Không tải được danh sách người được mời.</p> : null}
-                {activeRole && candidateState === "idle" && candidates.length >= 50 ? <p className="record-meta">Chỉ hiện 50 người đầu tiên. Nhập thêm tên hoặc tài khoản để thu hẹp.</p> : null}
-                {activeRole && candidateState === "idle" && !candidates.length ? <p className="record-meta">Không có tài khoản phù hợp. Thành viên đề tài, Quản trị hệ thống, người chưa có lý lịch khoa học và người đã có vị trí không xuất hiện.</p> : null}
+                {activeRole && candidateState === "error" ? <p className="form-error" role="alert">{t("Không tải được danh sách người được mời.")}</p> : null}
+                {activeRole && candidateState === "idle" && candidates.length >= 50 ? <p className="record-meta">{t("Chỉ hiện 50 người đầu tiên. Nhập thêm tên hoặc tài khoản để thu hẹp.")}</p> : null}
+                {activeRole && candidateState === "idle" && !candidates.length ? <p className="record-meta">{t("Không có tài khoản phù hợp. Thành viên đề tài, Quản trị hệ thống, người chưa có lý lịch khoa học và người đã có vị trí không xuất hiện.")}</p> : null}
                 <button className="button primary" type="submit" disabled={busy || !activeRole || !userId} title={inviteBlocked || undefined} aria-describedby={inviteBlocked ? "acceptance-invite-blocked" : undefined}>
                   <UserPlus size={16} aria-hidden="true" />
-                  {busy ? "Đang gửi" : "Gửi lời mời"}
+                  {busy ? t("Đang gửi") : t("Gửi lời mời")}
                 </button>
                 {inviteBlocked ? <p className="record-meta" id="acceptance-invite-blocked">{inviteBlocked}</p> : null}
               </>
-            ) : <p className="record-meta">Đã đủ thành viên cho mọi vị trí theo cấu hình ({view.config.memberCount} người).</p>}
+            ) : <p className="record-meta">{tf("Đã đủ thành viên cho mọi vị trí theo cấu hình ({count} người).", { count: view.config.memberCount })}</p>}
           </form>
         ) : forming && lockedReason("invite") ? <p className="record-meta">{lockedReason("invite")}</p> : null}
 
         {forming && view.readsProject && (canInvite || submitVisible) ? (
           <div className="form-section-inline">
-            <div className="section-mini-heading">Điều kiện trình</div>
-            {view.blockers.length ? <ul className="plain-list">{view.blockers.map((item) => <li key={item} className="record-meta">{item}</li>)}</ul> : <p className="record-meta">Đủ cơ cấu, mọi thành viên đã nhận lời.</p>}
+            <div className="section-mini-heading">{t("Điều kiện trình")}</div>
+            {view.blockers.length ? <ul className="plain-list">{view.blockers.map((item) => <li key={item} className="record-meta">{item}</li>)}</ul> : <p className="record-meta">{t("Đủ cơ cấu, mọi thành viên đã nhận lời.")}</p>}
           </div>
         ) : null}
 
@@ -424,26 +426,26 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
           <div className="admin-form compact-form">
             {can("submit") ? (
               <label className="field">
-                <span>Ghi chú trình (tùy chọn)</span>
+                <span>{t("Ghi chú trình (tùy chọn)")}</span>
                 <textarea rows={2} maxLength={2000} value={submitNote} onChange={(event) => setSubmitNote(event.target.value)} />
               </label>
             ) : null}
             <button className="button primary" type="button" disabled={busy || !!submitBlocked} title={submitBlocked || undefined}
-              onClick={() => void run(async () => { await submitAcceptanceCouncil(projectId, submitNote.trim(), view.contextVersion); setSubmitNote(""); }, "Đã lập tờ trình thành lập hội đồng nghiệm thu.")}>
+              onClick={() => void run(async () => { await submitAcceptanceCouncil(projectId, submitNote.trim(), view.contextVersion); setSubmitNote(""); }, t("Đã lập tờ trình thành lập hội đồng nghiệm thu."))}>
               <Send size={16} aria-hidden="true" />
-              Lập tờ trình thành lập hội đồng
+              {t("Lập tờ trình thành lập hội đồng")}
             </button>
             {submitBlocked ? <p className="record-meta">{submitBlocked}</p> : null}
           </div>
         ) : null}
 
-        {approval?.lastNote && !view.establishedAt ? <p className="record-meta">Ghi chú gần nhất ({approval.stageLabel} · {approval.statusLabel}): {approval.lastNote}</p> : null}
+        {approval?.lastNote && !view.establishedAt ? <p className="record-meta">{tf("Ghi chú gần nhất ({stage} · {status}): {note}", { stage: t(approval.stageLabel), status: t(approval.statusLabel), note: approval.lastNote })}</p> : null}
 
         {signVisible ? (
           <>
             <div className="button-row">
-              <button className="button primary" type="button" disabled={busy || !can("sign")} title={can("sign") ? undefined : lockedReason("sign")} onClick={() => setDialog({ type: "sign" })}>Ký thành lập</button>
-              <button className="button danger" type="button" disabled={busy || !can("sign")} onClick={() => setDialog({ type: "reject" })}>Từ chối</button>
+              <button className="button primary" type="button" disabled={busy || !can("sign")} title={can("sign") ? undefined : lockedReason("sign")} onClick={() => setDialog({ type: "sign" })}>{t("Ký thành lập")}</button>
+              <button className="button danger" type="button" disabled={busy || !can("sign")} onClick={() => setDialog({ type: "reject" })}>{t("Từ chối")}</button>
             </div>
             {!can("sign") ? <p className="record-meta">{lockedReason("sign")}</p> : null}
           </>
@@ -454,31 +456,31 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
         <SectionCard title="Ghi kết quả nghiệm thu" subtitle="Chủ tịch hội đồng tải biên bản họp, nhập nhận xét và chọn kết quả.">
           {can("record-result") ? (
             <div className="admin-form compact-form">
-              <div className="section-mini-heading">Biên bản họp hội đồng *</div>
+              <div className="section-mini-heading">{t("Biên bản họp hội đồng *")}</div>
               {minutesError ? <p className="form-error" role="alert">{minutesError}</p> : null}
               {minutes.length ? <ul className="plain-list">{minutes.map((file) => (
                 <li key={file.id}>
                   <a href={projectFileUrl(file.id)}>{file.fileName}</a> <span className="record-meta">· {date(file.createdAt)}</span>
-                  {file.canDelete ? <> <button className="button" type="button" disabled={busy} onClick={() => { if (window.confirm(`Xóa tệp ${file.fileName}?`)) void run(() => deleteEthicsFile(file.id, view.contextVersion), "Đã xóa biên bản."); }}>Xóa</button></> : null}
+                  {file.canDelete ? <> <button className="button" type="button" disabled={busy} onClick={() => { if (window.confirm(tf("Xóa tệp {name}?", { name: file.fileName }))) void run(() => deleteEthicsFile(file.id, view.contextVersion), t("Đã xóa biên bản.")); }}>{t("Xóa")}</button></> : null}
                 </li>
-              ))}</ul> : <p className="record-meta">Chưa có biên bản.</p>}
+              ))}</ul> : <p className="record-meta">{t("Chưa có biên bản.")}</p>}
               <label className="field">
-                <span>Tải biên bản họp hội đồng</span>
+                <span>{t("Tải biên bản họp hội đồng")}</span>
                 <input type="file" accept=".pdf,.doc,.docx" disabled={busy || !view.dossierId} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadMinutes(file); }} />
               </label>
               <label className="field">
-                <span>Nhận xét của hội đồng *</span>
+                <span>{t("Nhận xét của hội đồng *")}</span>
                 <textarea rows={4} maxLength={10000} value={comment} onChange={(event) => setComment(event.target.value)} />
               </label>
               <label className="field">
-                <span>Kết quả *</span>
+                <span>{t("Kết quả *")}</span>
                 <select value={outcome} onChange={(event) => setOutcome(event.target.value as "accepted" | "failed" | "")}>
-                  <option value="">Chọn kết quả</option>
-                  <option value="accepted">Đạt</option>
-                  <option value="failed">Không đạt</option>
+                  <option value="">{t("Chọn kết quả")}</option>
+                  <option value="accepted">{t("Đạt")}</option>
+                  <option value="failed">{t("Không đạt")}</option>
                 </select>
               </label>
-              <button className="button primary" type="button" disabled={busy || !!resultBlocked} title={resultBlocked || undefined} onClick={() => setDialog({ type: "result" })}>Ghi kết quả nghiệm thu</button>
+              <button className="button primary" type="button" disabled={busy || !!resultBlocked} title={resultBlocked || undefined} onClick={() => setDialog({ type: "result" })}>{t("Ghi kết quả nghiệm thu")}</button>
               {resultBlocked ? <p className="record-meta">{resultBlocked}</p> : null}
             </div>
           ) : <p className="record-meta">{lockedReason("record-result")}</p>}
@@ -486,33 +488,33 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
       ) : null}
 
       {result ? (
-        <SectionCard title="Kết quả nghiệm thu" action={<span className={`status-badge ${result.outcome === "accepted" ? "success" : "danger"}`}>{ACCEPTANCE_RESULT_LABELS[result.outcome] ?? result.outcome}</span>}>
-          <p>Kết quả: <strong>{ACCEPTANCE_RESULT_LABELS[result.outcome] ?? result.outcome}</strong> · Ngày ghi: {date(result.recordedAt)}</p>
-          <p>Nhận xét của hội đồng: {result.comment || "—"}</p>
-          {result.minutesFileId ? <p><a href={projectFileUrl(result.minutesFileId)}>Tải biên bản họp hội đồng</a></p> : null}
+        <SectionCard title="Kết quả nghiệm thu" action={<span className={`status-badge ${result.outcome === "accepted" ? "success" : "danger"}`}>{t(ACCEPTANCE_RESULT_LABELS[result.outcome] ?? result.outcome)}</span>}>
+          <p>{t("Kết quả:")} <strong>{t(ACCEPTANCE_RESULT_LABELS[result.outcome] ?? result.outcome)}</strong> · {tf("Ngày ghi: {date}", { date: date(result.recordedAt) })}</p>
+          <p>{tf("Nhận xét của hội đồng: {comment}", { comment: result.comment || "—" })}</p>
+          {result.minutesFileId ? <p><a href={projectFileUrl(result.minutesFileId)}>{t("Tải biên bản họp hội đồng")}</a></p> : null}
         </SectionCard>
       ) : null}
 
       {approval && view.readsApproval ? <RoutingStatus subjectType="project" subjectId={projectId} refreshKey={`${approval.id}:${approval.stage}:${approval.status}`} onChanged={() => void refresh()} /> : null}
 
-      {dialog?.type === "revoke" ? <ReasonDialog title={`Thu hồi lời mời của ${dialog.name}`} description="Lịch sử lời mời vẫn được giữ lại." reasonLabel="Lý do thu hồi" confirmLabel="Thu hồi" onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
-      {dialog?.type === "decline" ? <ReasonDialog title="Từ chối lời mời hội đồng nghiệm thu" description="Sau khi từ chối, bạn không còn xem được hội đồng này." reasonLabel="Lý do từ chối" confirmLabel="Từ chối lời mời" onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
-      {dialog?.type === "sign" ? <ReasonDialog title="Ký thành lập hội đồng nghiệm thu" description="Sau khi ký, hội đồng được thành lập và thành viên được đọc hồ sơ nghiệm thu. Không hoàn tác." decisionNumberLabel="Số quyết định (tùy chọn)" confirmLabel="Ký thành lập" onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
-      {dialog?.type === "reject" ? <ReasonDialog title="Từ chối tờ trình hội đồng nghiệm thu" description="Danh sách thành viên được giữ; người lập thu hồi/mời thêm rồi trình lại." reasonLabel="Lý do từ chối" confirmLabel="Từ chối" onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
-      {dialog?.type === "result" ? <ReasonDialog title={`Ghi kết quả: ${ACCEPTANCE_RESULT_LABELS[outcome] ?? ""}`} description={`Đề tài sẽ chuyển sang "${outcome === "accepted" ? "Đã nghiệm thu" : "Không đạt"}" kèm nhận xét và biên bản mới nhất. Không hoàn tác.`} confirmLabel="Ghi kết quả" onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
+      {dialog?.type === "revoke" ? <ReasonDialog title={tf("Thu hồi lời mời của {name}", { name: dialog.name })} description={t("Lịch sử lời mời vẫn được giữ lại.")} reasonLabel={t("Lý do thu hồi")} confirmLabel={t("Thu hồi")} onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
+      {dialog?.type === "decline" ? <ReasonDialog title={t("Từ chối lời mời hội đồng nghiệm thu")} description={t("Sau khi từ chối, bạn không còn xem được hội đồng này.")} reasonLabel={t("Lý do từ chối")} confirmLabel={t("Từ chối lời mời")} onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
+      {dialog?.type === "sign" ? <ReasonDialog title={t("Ký thành lập hội đồng nghiệm thu")} description={t("Sau khi ký, hội đồng được thành lập và thành viên được đọc hồ sơ nghiệm thu. Không hoàn tác.")} decisionNumberLabel={t("Số quyết định (tùy chọn)")} confirmLabel={t("Ký thành lập")} onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
+      {dialog?.type === "reject" ? <ReasonDialog title={t("Từ chối tờ trình hội đồng nghiệm thu")} description={t("Danh sách thành viên được giữ; người lập thu hồi/mời thêm rồi trình lại.")} reasonLabel={t("Lý do từ chối")} confirmLabel={t("Từ chối")} onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
+      {dialog?.type === "result" ? <ReasonDialog title={tf("Ghi kết quả: {result}", { result: t(ACCEPTANCE_RESULT_LABELS[outcome] ?? "") })} description={tf("Đề tài sẽ chuyển sang \"{status}\" kèm nhận xét và biên bản mới nhất. Không hoàn tác.", { status: outcome === "accepted" ? t("Đã nghiệm thu") : t("Không đạt") })} confirmLabel={t("Ghi kết quả")} onConfirm={dialogAction} onClose={() => setDialog(null)} /> : null}
       <OfficialDocumentDialog
         isOpen={docModal === "council"}
         onClose={() => setDocModal(null)}
-        title="Quyết định thành lập Hội đồng đánh giá, nghiệm thu đề tài"
-        subtitle="Mẫu QĐ 4626/QĐ-HVQY — Học viện Quân y"
+        title={t("Quyết định thành lập Hội đồng đánh giá, nghiệm thu đề tài")}
+        subtitle={t("Mẫu QĐ 4626/QĐ-HVQY — Học viện Quân y")}
         html={docModal === "council" ? buildDecisionHtml(acceptanceCouncilDecisionDocument(acceptanceCouncilInput)) : ""}
         onDownloadWord={() => exportAcceptanceCouncilDecisionWord(acceptanceCouncilInput)}
       />
       <OfficialDocumentDialog
         isOpen={docModal === "product"}
         onClose={() => setDocModal(null)}
-        title="Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN"
-        subtitle="Mẫu QĐ 4626/QĐ-HVQY — Học viện Quân y"
+        title={t("Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN")}
+        subtitle={t("Mẫu QĐ 4626/QĐ-HVQY — Học viện Quân y")}
         html={docModal === "product" ? buildDecisionHtml(productPanelDecisionDocument(productPanelInput)) : ""}
         onDownloadWord={() => exportProductPanelDecisionWord(productPanelInput)}
       />

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ResearcherProfile } from "@/lib/researcher-profiles-api";
 import { PORTRAIT_PREVIEW } from "./cv-general-tab";
 import { levels } from "./cv-research-tab";
+import { useI18n } from "@/lib/i18n";
 
 type Lang = "VI" | "EN";
 
@@ -81,9 +82,10 @@ function Table({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][
 type CvPrintTabProps = { profile: ResearcherProfile; dirty: boolean };
 
 export function CvPrintTab({ profile, dirty }: CvPrintTabProps) {
+  const { t } = useI18n();
   const [lang, setLang] = useState<Lang>("VI");
   const cv = profile.curriculumVitae;
-  if (!cv) return <section className="section-card cv-tab-panel"><p className="record-meta" role="status">Bạn không có quyền xem lý lịch khoa học này.</p></section>;
+  if (!cv) return <section className="section-card cv-tab-panel"><p className="record-meta" role="status">{t("Bạn không có quyền xem lý lịch khoa học này.")}</p></section>;
 
   const L = labels[lang];
   const personal = cv.personalInfo;
@@ -94,14 +96,14 @@ export function CvPrintTab({ profile, dirty }: CvPrintTabProps) {
 
   return <div className="cv-print cv-tab-panel">
     <div className="cv-print-toolbar">
-      <div className="button-row" role="group" aria-label="Ngôn ngữ bản in">
-        <button type="button" className={`button ${lang === "VI" ? "primary" : ""}`} aria-pressed={lang === "VI"} onClick={() => setLang("VI")}>Tiếng Việt (Mẫu BM-06)</button>
+      <div className="button-row" role="group" aria-label={t("Ngôn ngữ bản in")}>
+        <button type="button" className={`button ${lang === "VI" ? "primary" : ""}`} aria-pressed={lang === "VI"} onClick={() => setLang("VI")}>{t("Tiếng Việt (Mẫu BM-06)")}</button>
         <button type="button" className={`button ${lang === "EN" ? "primary" : ""}`} aria-pressed={lang === "EN"} onClick={() => setLang("EN")}>English (Curriculum Vitae)</button>
       </div>
-      <button type="button" className="button primary" onClick={() => window.print()}>In lý lịch khoa học (A4)</button>
+      <button type="button" className="button primary" onClick={() => window.print()}>{t("In lý lịch khoa học (A4)")}</button>
     </div>
-    <p className="record-meta">Bản xem hiển thị dữ liệu lý lịch khoa học đã lưu.{dirty ? " Các thay đổi chưa lưu không được hiển thị; hãy lưu trước khi in." : ""}</p>
-    <div className="cv-print-frame" tabIndex={0} role="region" aria-label="Bản in lý lịch khoa học">
+    <p className="record-meta">{t("Bản xem hiển thị dữ liệu lý lịch khoa học đã lưu.")}{dirty ? ` ${t("Các thay đổi chưa lưu không được hiển thị; hãy lưu trước khi in.")}` : ""}</p>
+    <div className="cv-print-frame" tabIndex={0} role="region" aria-label={t("Bản in lý lịch khoa học")}>
       <article className="cv-paper" lang={lang === "VI" ? "vi" : "en"} aria-label={L.title}>
         <header className="cv-paper-header">
           <div><div className="cv-paper-form">{L.form}</div><div className="cv-paper-annex">{L.annex}</div></div>

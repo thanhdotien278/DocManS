@@ -1,4 +1,7 @@
+"use client";
+
 import { ClipboardCheck } from "lucide-react";
+import { T, useI18n } from "@/lib/i18n";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
@@ -7,6 +10,7 @@ import { PriorityBadge, StatusBadge } from "@/components/ui/status-badge";
 import { tasks } from "@/fixtures/showcase-data";
 
 export default function TasksPage() {
+  const { t } = useI18n();
   return (
     <>
       <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Giao việc" }]} />
@@ -17,7 +21,7 @@ export default function TasksPage() {
         actions={
           <button className="button primary" type="button">
             <ClipboardCheck size={17} aria-hidden="true" />
-            Tạo nhiệm vụ mới
+            <T>{"Tạo nhiệm vụ mới"}</T>
           </button>
         }
       />
@@ -32,17 +36,17 @@ export default function TasksPage() {
           ]}
         />
 
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Danh sách nhiệm vụ">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách nhiệm vụ")}>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Mã</th>
-                <th>Nhiệm vụ</th>
-                <th>Bản ghi liên quan</th>
-                <th>Người phụ trách</th>
-                <th>Ưu tiên</th>
-                <th>Hạn xử lý</th>
-                <th>Trạng thái</th>
+                <th><T>{"Mã"}</T></th>
+                <th><T>{"Nhiệm vụ"}</T></th>
+                <th><T>{"Bản ghi liên quan"}</T></th>
+                <th><T>{"Người phụ trách"}</T></th>
+                <th><T>{"Ưu tiên"}</T></th>
+                <th><T>{"Hạn xử lý"}</T></th>
+                <th><T>{"Trạng thái"}</T></th>
               </tr>
             </thead>
             <tbody>
@@ -82,7 +86,7 @@ export default function TasksPage() {
                 <StatusBadge status={task.status} />
               </div>
               <span className="record-meta">
-                {task.assignee} - hạn {task.dueDate}
+                {task.assignee} - <T>{"hạn"}</T> {task.dueDate}
               </span>
               <PriorityBadge priority={task.priority} />
             </article>

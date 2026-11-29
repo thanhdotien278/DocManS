@@ -5,6 +5,7 @@ import { Save } from "lucide-react";
 import { loadAdminConfig, updateSystemParameter, type SystemParameter } from "@/lib/admin-api";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 
 const UI_THEME_KEY = "ui_theme";
 const UI_THEMES = [
@@ -15,6 +16,7 @@ const UI_THEMES = [
 ];
 
 export function AdminConfigPanel() {
+  const { t, tf } = useI18n();
   const [parameters, setParameters] = useState<SystemParameter[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
@@ -50,7 +52,7 @@ export function AdminConfigPanel() {
       }
       await refresh();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể cập nhật tham số.");
+      setFormError(error instanceof Error ? error.message : t("Không thể cập nhật tham số."));
     } finally {
       setIsSubmitting(false);
     }
@@ -64,24 +66,24 @@ export function AdminConfigPanel() {
     <div>
       {message ? <p className="state-message success" role="status">{message}</p> : null}
       {formError ? <p className="form-error" role="alert">{formError}</p> : null}
-      {isSubmitting ? <p className="state-message" role="status">Đang lưu...</p> : null}
+      {isSubmitting ? <p className="state-message" role="status">{t("Đang lưu...")}</p> : null}
       {state === "ready" ? (
-        <SectionCard title="Giao diện hệ thống" subtitle="Áp dụng cho toàn bộ hệ thống. Bạn thấy thay đổi ngay sau khi lưu; người dùng khác nhận giao diện mới khi tải lại trang.">
+        <SectionCard title={t("Giao diện hệ thống")} subtitle={t("Áp dụng cho toàn bộ hệ thống. Bạn thấy thay đổi ngay sau khi lưu; người dùng khác nhận giao diện mới khi tải lại trang.")}>
           <fieldset className="choice-group" disabled={isSubmitting}>
-            <legend>Chọn giao diện</legend>
+            <legend>{t("Chọn giao diện")}</legend>
             <div className="choice-grid">
               {UI_THEMES.map((theme) => (
                 <label className="choice-card" key={theme.value}>
                   <input
                     checked={uiTheme === theme.value}
                     name="ui-theme"
-                    onChange={() => void saveParameter({ key: UI_THEME_KEY, label: "Giao diện hệ thống" }, theme.value, `Đã chuyển sang giao diện "${theme.title}".`)}
+                    onChange={() => void saveParameter({ key: UI_THEME_KEY, label: "Giao diện hệ thống" }, theme.value, tf("Đã chuyển sang giao diện \"{title}\".", { title: t(theme.title) }))}
                     type="radio"
                     value={theme.value}
                   />
                   <span>
-                    <strong>{theme.title}{uiTheme === theme.value ? " (đang dùng)" : ""}</strong>
-                    <small>{theme.note}</small>
+                    <strong>{t(theme.title)}{uiTheme === theme.value ? t(" (đang dùng)") : ""}</strong>
+                    <small>{t(theme.note)}</small>
                   </span>
                 </label>
               ))}
@@ -89,11 +91,11 @@ export function AdminConfigPanel() {
           </fieldset>
         </SectionCard>
       ) : null}
-      <SectionCard title="Tham số hệ thống" subtitle="Các tham số nền dùng cho vận hành hệ thống">
-        {state === "loading" ? <p className="state-message">Đang tải cấu hình...</p> : null}
-        {state === "error" ? <p className="state-message error">Không thể tải cấu hình hệ thống.</p> : null}
+      <SectionCard title={t("Tham số hệ thống")} subtitle={t("Các tham số nền dùng cho vận hành hệ thống")}>
+        {state === "loading" ? <p className="state-message">{t("Đang tải cấu hình...")}</p> : null}
+        {state === "error" ? <p className="state-message error">{t("Không thể tải cấu hình hệ thống.")}</p> : null}
         {state === "ready" && listedParameters.length === 0 ? (
-          <EmptyState title="Chưa có tham số" message="Thêm tham số nền để điều chỉnh vận hành hệ thống." />
+          <EmptyState title={t("Chưa có tham số")} message={t("Thêm tham số nền để điều chỉnh vận hành hệ thống.")} />
         ) : null}
         {state === "ready" && listedParameters.length > 0 ? (
           <div className="settings-list">
@@ -109,11 +111,11 @@ export function AdminConfigPanel() {
                     aria-label={parameter.label}
                     className="toggle-switch"
                     disabled={isSubmitting}
-                    onClick={() => void saveParameter(parameter, parameter.value === "true" ? "false" : "true", `Đã ${parameter.value === "true" ? "tắt" : "bật"} "${parameter.label}".`)}
+                    onClick={() => void saveParameter(parameter, parameter.value === "true" ? "false" : "true", tf(parameter.value === "true" ? "Đã tắt \"{label}\"." : "Đã bật \"{label}\".", { label: parameter.label }))}
                     role="switch"
                     type="button"
                   >
-                    <span className="toggle-switch-label">{parameter.value === "true" ? "Bật" : "Tắt"}</span>
+                    <span className="toggle-switch-label">{parameter.value === "true" ? t("Bật") : t("Tắt")}</span>
                     <span className="toggle-switch-track" aria-hidden="true" />
                   </button>
                 ) : (
@@ -123,14 +125,14 @@ export function AdminConfigPanel() {
                     onSubmit={(event) => {
                       event.preventDefault();
                       const value = String(new FormData(event.currentTarget).get("value") ?? "").trim();
-                      if (!value) return setFormError("Giá trị không được để trống.");
-                      void saveParameter(parameter, value, `Đã cập nhật "${parameter.label}".`);
+                      if (!value) return setFormError(t("Giá trị không được để trống."));
+                      void saveParameter(parameter, value, tf("Đã cập nhật \"{label}\".", { label: parameter.label }));
                     }}
                   >
                     <input aria-label={parameter.label} defaultValue={parameter.value} inputMode={/^\d+$/.test(parameter.value) ? "numeric" : undefined} name="value" />
                     <button className="button" disabled={isSubmitting} type="submit">
                       <Save size={14} aria-hidden="true" />
-                      Lưu
+                      {t("Lưu")}
                     </button>
                   </form>
                 )}

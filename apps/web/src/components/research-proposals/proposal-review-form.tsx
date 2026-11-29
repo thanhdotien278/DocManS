@@ -4,6 +4,7 @@ import type { ViewerAuthorizationV1 } from "@rtms/permissions";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Save, Send } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 import {
   isNotEntitled,
   loadMyProposalReview,
@@ -26,6 +27,7 @@ function formatDate(value: string) {
  * than disappearing, so the reviewer can still see what they sent.
  */
 export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitReview, blockedReason, contextVersion: loadedContextVersion }: { proposalId: string; onReviewSubmitted: () => void; canSubmitReview: boolean; blockedReason: string; contextVersion?: ViewerAuthorizationV1["contextVersion"] }) {
+  const { t, tf } = useI18n();
   // Token trả về sau lần lưu gần nhất; bỏ khi trang chi tiết nạp lại token mới.
   const [savedContextVersion, setSavedContextVersion] = useState<ViewerAuthorizationV1["contextVersion"]>();
   useEffect(() => setSavedContextVersion(undefined), [loadedContextVersion]);
@@ -72,7 +74,7 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
           setState("forbidden");
           return;
         }
-        setLoadError(error instanceof Error ? error.message : "Không tải được phiếu đánh giá.");
+        setLoadError(error instanceof Error ? error.message : t("Không tải được phiếu đánh giá."));
         setState("error");
       }
     }
@@ -93,7 +95,7 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
   );
 
   if (state === "loading") {
-    return <p className="state-message">Đang tải phiếu đánh giá...</p>;
+    return <p className="state-message">{t("Đang tải phiếu đánh giá...")}</p>;
   }
 
   if (state === "error") {
@@ -101,7 +103,7 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
   }
 
   if (state === "forbidden" || !review) {
-    return <SectionCard title="Phiếu đánh giá của tôi" subtitle="Chấm điểm và nhận xét theo phân công"><button className="button" type="button" disabled title={blockedReason}>Lưu nháp</button><p className="record-meta">{blockedReason}</p></SectionCard>;
+    return <SectionCard title={t("Phiếu đánh giá của tôi")} subtitle={t("Chấm điểm và nhận xét theo phân công")}><button className="button" type="button" disabled title={blockedReason}>{t("Lưu nháp")}</button><p className="record-meta">{blockedReason}</p></SectionCard>;
   }
 
   const isSubmitted = review.status === "submitted";
@@ -118,7 +120,7 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
   function handleError(error: unknown) {
     const evaluationError = error as EvaluationApiError;
     setFieldErrors(evaluationError.fieldErrors ?? {});
-    setFormError(evaluationError.message ?? "Không thể lưu phiếu đánh giá.");
+    setFormError(evaluationError.message ?? t("Không thể lưu phiếu đánh giá."));
   }
 
   async function handleSaveDraft() {
@@ -126,14 +128,14 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
     setFormError("");
     setMessage("");
     if (!contextVersion) {
-      setFormError("Không xác định được phiên bản hồ sơ hiện tại.");
+      setFormError(t("Không xác định được phiên bản hồ sơ hiện tại."));
       return;
     }
     setBusyMode("draft");
     try {
       applyReview(await saveMyProposalReview(proposalId, { scoreData: collectScores(), comment, recommendation, contextVersion }));
       onReviewSubmitted();
-      setMessage("Đã lưu nháp phiếu đánh giá.");
+      setMessage(t("Đã lưu nháp phiếu đánh giá."));
     } catch (error) {
       handleError(error);
     } finally {
@@ -147,18 +149,18 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
     setFormError("");
     setMessage("");
 
-    if (!window.confirm("Gửi phiếu đánh giá? Sau khi gửi, phiếu không còn được chỉnh sửa.")) {
+    if (!window.confirm(t("Gửi phiếu đánh giá? Sau khi gửi, phiếu không còn được chỉnh sửa."))) {
       return;
     }
     if (!contextVersion) {
-      setFormError("Không xác định được phiên bản hồ sơ hiện tại.");
+      setFormError(t("Không xác định được phiên bản hồ sơ hiện tại."));
       return;
     }
 
     setBusyMode("submit");
     try {
       applyReview(await submitMyProposalReview(proposalId, { scoreData: collectScores(), comment, recommendation, contextVersion }));
-      setMessage("Đã gửi phiếu đánh giá.");
+      setMessage(t("Đã gửi phiếu đánh giá."));
       onReviewSubmitted();
     } catch (error) {
       handleError(error);
@@ -169,26 +171,26 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
 
   return (
     <SectionCard
-      title={reviewPackage?.assignmentRoleLabel ? `Phiếu đánh giá — ${reviewPackage.assignmentRoleLabel}` : "Phiếu đánh giá của tôi"}
+      title={reviewPackage?.assignmentRoleLabel ? tf("Phiếu đánh giá — {role}", { role: reviewPackage.assignmentRoleLabel }) : t("Phiếu đánh giá của tôi")}
       subtitle={isSubmitted
-        ? `Phiếu đã gửi và ở chế độ chỉ đọc · ${reviewPackage?.assignmentRoleLabel ?? "Phân công"}`
-        : `Chấm điểm theo từng tiêu chí, nhận xét và chọn kết luận đề nghị · ${reviewPackage?.assignmentRoleLabel ?? "Phân công"}`}
+        ? tf("Phiếu đã gửi và ở chế độ chỉ đọc · {role}", { role: reviewPackage?.assignmentRoleLabel ?? t("Phân công") })
+        : tf("Chấm điểm theo từng tiêu chí, nhận xét và chọn kết luận đề nghị · {role}", { role: reviewPackage?.assignmentRoleLabel ?? t("Phân công") })}
     >
       {reviewPackage ? <div className="form-section-inline">
         <h3>{reviewPackage.proposal.title}</h3>
-        <p className="record-meta">Phiên bản nộp lúc {formatDate(reviewPackage.submissionEvidence?.submittedAt ?? reviewPackage.proposal.submittedAt)}</p>
-        <div className="section-mini-heading">Mục tiêu</div>
+        <p className="record-meta">{tf("Phiên bản nộp lúc {time}", { time: formatDate(reviewPackage.submissionEvidence?.submittedAt ?? reviewPackage.proposal.submittedAt) })}</p>
+        <div className="section-mini-heading">{t("Mục tiêu")}</div>
         <p>{reviewPackage.proposal.objectives}</p>
-        <div className="section-mini-heading">Tóm tắt</div>
+        <div className="section-mini-heading">{t("Tóm tắt")}</div>
         <p>{reviewPackage.proposal.summary}</p>
       </div> : null}
       <form className="admin-form" onSubmit={(event) => void handleSubmit(event)}>
         <div className="form-section-inline">
-          <div className="section-mini-heading">Điểm theo tiêu chí</div>
+          <div className="section-mini-heading">{t("Điểm theo tiêu chí")}</div>
           {review.criteria.map((criterion) => (
             <label className="field" key={criterion.code}>
               <span>
-                {criterion.label} (tối đa {criterion.maxScore})
+                {tf("{label} (tối đa {max})", { label: criterion.label, max: criterion.maxScore })}
               </span>
               <input
                 type="number"
@@ -210,14 +212,14 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
             </span>
           ) : null}
           <p className="record-meta">
-            Tổng điểm hiện tại: {runningTotal}/{review.maxTotalScore}
+            {tf("Tổng điểm hiện tại: {total}/{max}", { total: runningTotal, max: review.maxTotalScore })}
           </p>
         </div>
 
         <div className="form-section-inline">
-          <div className="section-mini-heading">Nhận xét và kết luận</div>
+          <div className="section-mini-heading">{t("Nhận xét và kết luận")}</div>
           <label className="field">
-            <span>Nhận xét đánh giá</span>
+            <span>{t("Nhận xét đánh giá")}</span>
             <textarea
               rows={5}
               maxLength={5000}
@@ -234,7 +236,7 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
             ) : null}
           </label>
           <label className="field">
-            <span>Kết luận đề nghị</span>
+            <span>{t("Kết luận đề nghị")}</span>
             <select
               disabled={!canEdit}
               aria-invalid={fieldErrors.recommendation ? true : undefined}
@@ -242,10 +244,10 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
               value={recommendation}
               onChange={(event) => setRecommendation(event.target.value)}
             >
-              <option value="">-- Chọn kết luận --</option>
+              <option value="">{t("-- Chọn kết luận --")}</option>
               {review.recommendations.map((option) => (
                 <option key={option.code} value={option.code}>
-                  {option.label}
+                  {t(option.label)}
                 </option>
               ))}
             </select>
@@ -269,23 +271,22 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
         ) : null}
         {isSubmitted ? (
           <p className="state-message success compact-state">
-            <CheckCircle2 size={16} aria-hidden="true" /> Đã gửi lúc {formatDate(review.submittedAt)} · Tổng {review.totalScore}/
-            {review.maxTotalScore} · {review.recommendationLabel}
+            <CheckCircle2 size={16} aria-hidden="true" /> {tf("Đã gửi lúc {time} · Tổng {total}/{max} · {recommendation}", { time: formatDate(review.submittedAt), total: review.totalScore ?? "", max: review.maxTotalScore, recommendation: review.recommendationLabel })}
           </p>
         ) : null}
 
         <div className="button-row">
           <button className="button" type="button" disabled={!canEdit || busyMode !== ""} onClick={() => void handleSaveDraft()}>
             <Save size={16} aria-hidden="true" />
-            {busyMode === "draft" ? "Đang lưu" : "Lưu nháp"}
+            {busyMode === "draft" ? t("Đang lưu") : t("Lưu nháp")}
           </button>
           <button className="button primary" type="submit" disabled={!canEdit || busyMode !== ""}>
             <Send size={16} aria-hidden="true" />
-            {busyMode === "submit" ? "Đang gửi" : "Gửi phiếu đánh giá"}
+            {busyMode === "submit" ? t("Đang gửi") : t("Gửi phiếu đánh giá")}
           </button>
         </div>
         {!canEdit && !isSubmitted ? (
-          <p className="record-meta">{blockedReason || "Hồ sơ không ở trạng thái cho phép nhập kết quả đánh giá."}</p>
+          <p className="record-meta">{blockedReason || t("Hồ sơ không ở trạng thái cho phép nhập kết quả đánh giá.")}</p>
         ) : null}
       </form>
     </SectionCard>

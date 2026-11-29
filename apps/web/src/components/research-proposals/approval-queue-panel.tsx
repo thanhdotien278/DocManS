@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/lib/i18n";
 import { loadApprovalQueue, type ApprovalSubmission } from "@/lib/approval-routing-api";
 import { loadDecisionQueue, type ResearchProposal } from "@/lib/research-proposals-api";
 
 const DECIDED_STATUSES = ["approved", "rejected"];
 
-function formatDate(value: string) {
-  return value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(new Date(value)) : "Chưa có";
+function formatDate(value: string, none: string) {
+  return value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(new Date(value)) : none;
 }
 
 /**
@@ -21,6 +22,7 @@ function formatDate(value: string) {
  * that server-filtered projection into waiting and decided sections.
  */
 export function ApprovalQueuePanel() {
+  const { t, tf } = useI18n();
   const [proposals, setProposals] = useState<ResearchProposal[] | null>(null);
   const [submissions, setSubmissions] = useState<ApprovalSubmission[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -45,21 +47,21 @@ export function ApprovalQueuePanel() {
   const documents = submissions.filter((item) => !(item.subjectType === "proposal" && waiting.some((proposal) => proposal.id === item.subjectId)));
 
   if (state === "loading") {
-    return <p className="state-message">Đang tải việc chờ bạn xử lý...</p>;
+    return <p className="state-message">{t("Đang tải việc chờ bạn xử lý...")}</p>;
   }
 
   if (state === "error") {
-    return <p className="state-message error">Không thể tải danh sách tờ trình chờ xử lý.</p>;
+    return <p className="state-message error">{t("Không thể tải danh sách tờ trình chờ xử lý.")}</p>;
   }
 
   return (
     <>
       {proposals ? (
-        <SectionCard title="Chờ quyết định" subtitle={`${waiting.length} hồ sơ đã được tổng hợp kết quả và đang chờ phê duyệt`}>
+        <SectionCard title={t("Chờ quyết định")} subtitle={tf("{count} hồ sơ đã được tổng hợp kết quả và đang chờ phê duyệt", { count: waiting.length })}>
           {waiting.length === 0 ? (
             <EmptyState
-              title="Chưa có hồ sơ chờ phê duyệt"
-              message="Hồ sơ xuất hiện tại đây sau khi tờ trình đã qua Trưởng ban và Trưởng phòng."
+              title={t("Chưa có hồ sơ chờ phê duyệt")}
+              message={t("Hồ sơ xuất hiện tại đây sau khi tờ trình đã qua Trưởng ban và Trưởng phòng.")}
             />
           ) : (
             <ProposalRows proposals={waiting} />
@@ -67,26 +69,26 @@ export function ApprovalQueuePanel() {
         </SectionCard>
       ) : null}
 
-      <SectionCard title="Tờ trình chờ tôi xử lý" subtitle={`${documents.length} tờ trình đang ở bước của bạn`}>
+      <SectionCard title={t("Tờ trình chờ tôi xử lý")} subtitle={tf("{count} tờ trình đang ở bước của bạn", { count: documents.length })}>
         {documents.length === 0 ? (
-          <EmptyState title="Không có tờ trình chờ bạn" message="Tờ trình xuất hiện tại đây khi đến bước thuộc thẩm quyền của bạn." />
+          <EmptyState title={t("Không có tờ trình chờ bạn")} message={t("Tờ trình xuất hiện tại đây khi đến bước thuộc thẩm quyền của bạn.")} />
         ) : (
           <ul className="work-list">
             {documents.map((item) => (
               <li className="work-item" key={item.id}>
                 <div className="work-item-record">
                   <Link className="record-title" href={`/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`}>{item.title}</Link>
-                  <span className="record-meta">{item.kindLabel} · {item.submittedByName} trình ngày {formatDate(item.createdAt)}</span>
+                  <span className="record-meta">{tf("{kind} · {name} trình ngày {date}", { kind: item.kindLabel, name: item.submittedByName, date: formatDate(item.createdAt, t("Chưa có")) })}</span>
                 </div>
                 <div className="work-item-step">
-                  <span className="work-item-label">Bước hiện tại</span>
+                  <span className="work-item-label">{t("Bước hiện tại")}</span>
                   <strong>{item.stageLabel}</strong>
                 </div>
                 <div className="work-item-step">
-                  <span className="work-item-label">Người ký</span>
+                  <span className="work-item-label">{t("Người ký")}</span>
                   <span>{item.signerLabel}</span>
                 </div>
-                <Link className="button primary" href={`/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`}>Mở hồ sơ</Link>
+                <Link className="button primary" href={`/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`}>{t("Mở hồ sơ")}</Link>
               </li>
             ))}
           </ul>
@@ -94,9 +96,9 @@ export function ApprovalQueuePanel() {
       </SectionCard>
 
       {proposals ? (
-        <SectionCard title="Đã quyết định" subtitle={`${decided.length} hồ sơ đã có quyết định phê duyệt hoặc từ chối`}>
+        <SectionCard title={t("Đã quyết định")} subtitle={tf("{count} hồ sơ đã có quyết định phê duyệt hoặc từ chối", { count: decided.length })}>
           {decided.length === 0 ? (
-            <EmptyState title="Chưa có quyết định" message="Các hồ sơ đã phê duyệt hoặc từ chối sẽ được lưu lại ở đây." />
+            <EmptyState title={t("Chưa có quyết định")} message={t("Các hồ sơ đã phê duyệt hoặc từ chối sẽ được lưu lại ở đây.")} />
           ) : (
             <ProposalRows proposals={decided} />
           )}
@@ -107,16 +109,17 @@ export function ApprovalQueuePanel() {
 }
 
 function ProposalRows({ proposals }: { proposals: ResearchProposal[] }) {
+  const { t, tf } = useI18n();
   return (
     <>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Danh sách hồ sơ chờ quyết định">
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách hồ sơ chờ quyết định")}>
         <table className="data-table">
           <thead>
             <tr>
-              <th>Hồ sơ</th>
-              <th>Đơn vị chủ trì</th>
-              <th>Ngày nộp</th>
-              <th>Trạng thái</th>
+              <th>{t("Hồ sơ")}</th>
+              <th>{t("Đơn vị chủ trì")}</th>
+              <th>{t("Ngày nộp")}</th>
+              <th>{t("Trạng thái")}</th>
             </tr>
           </thead>
           <tbody>
@@ -126,10 +129,10 @@ function ProposalRows({ proposals }: { proposals: ResearchProposal[] }) {
                   <Link className="record-title" href={`/proposals/${proposal.id}`}>
                     {proposal.title}
                   </Link>
-                  <span className="record-meta">{proposal.code || "Chưa cấp mã"}</span>
+                  <span className="record-meta">{proposal.code || t("Chưa cấp mã")}</span>
                 </td>
                 <td>{proposal.hostOrganizationUnitId}</td>
-                <td>{formatDate(proposal.submittedAt)}</td>
+                <td>{formatDate(proposal.submittedAt, t("Chưa có"))}</td>
                 <td>
                   <StatusBadge status={proposal.status} />
                 </td>
@@ -149,7 +152,7 @@ function ProposalRows({ proposals }: { proposals: ResearchProposal[] }) {
               <StatusBadge status={proposal.status} />
             </div>
             <span className="record-meta">
-              {proposal.hostOrganizationUnitId} · Nộp {formatDate(proposal.submittedAt)}
+              {tf("{unit} · Nộp {date}", { unit: proposal.hostOrganizationUnitId, date: formatDate(proposal.submittedAt, t("Chưa có")) })}
             </span>
           </article>
         ))}

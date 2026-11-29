@@ -1,6 +1,7 @@
 "use client";
 
 import { CvRowTable } from "./cv-row-table";
+import { useI18n } from "@/lib/i18n";
 import type { ScientificCurriculumVitaeEducation, ScientificCurriculumVitaeWorkItem } from "@/lib/researcher-profiles-api";
 
 export type CvHistoryDraft = {
@@ -22,6 +23,7 @@ const years = Array.from({ length: currentYear - 1949 }, (_, index) => String(cu
 const trainingModes = ["Chính quy", "Vừa làm vừa học", "Liên kết quốc tế", "Khác"].map((value) => ({ value, label: value }));
 
 export function CvEducationTab({ draft, editable, errors, onChange }: CvHistoryTabProps) {
+  const { t } = useI18n();
   return <section className="section-card cv-tab-panel">
     <CvRowTable name="educationHistory" title="2.1. Quá trình đào tạo" rows={draft.educationHistory}
       columns={[
@@ -32,7 +34,7 @@ export function CvEducationTab({ draft, editable, errors, onChange }: CvHistoryT
         { key: "graduationYear", label: "Năm tốt nghiệp", header: "Thời gian", type: "number", options: years, cell: (row) => row.startYear || row.graduationYear ? `${row.startYear ?? "—"} – ${row.graduationYear ?? "—"}` : "—" },
         { key: "trainingMode", label: "Hình thức đào tạo", options: trainingModes, cell: (row) => row.trainingMode || "—" }
       ]}
-      validate={(row) => row.startYear != null && row.graduationYear != null && row.startYear > row.graduationYear ? { graduationYear: "Năm tốt nghiệp không được trước Năm bắt đầu." } : {}}
+      validate={(row) => row.startYear != null && row.graduationYear != null && row.startYear > row.graduationYear ? { graduationYear: t("Năm tốt nghiệp không được trước Năm bắt đầu.") } : {}}
       editable={editable} error={errors.educationHistory}
       onChange={(rows) => onChange("educationHistory", rows)}
       newRow={() => ({ degreeLevel: "", major: "", institution: "" })}
@@ -42,11 +44,12 @@ export function CvEducationTab({ draft, editable, errors, onChange }: CvHistoryT
 }
 
 export function CvWorkTab({ draft, editable, errors, onChange }: CvHistoryTabProps) {
+  const { t } = useI18n();
   return <section className="section-card cv-tab-panel">
-    <h3>2.2. Quá trình công tác &amp; Kinh nghiệm chuyên môn</h3>
-    <label className="field">Tóm tắt chuyên môn
+    <h3>{t("2.2. Quá trình công tác & Kinh nghiệm chuyên môn")}</h3>
+    <label className="field">{t("Tóm tắt chuyên môn")}
       <textarea rows={4} value={draft.workSummary} disabled={!editable} onChange={(event) => onChange("workSummary", event.target.value)} />
-      <small className="record-meta">Tóm tắt về công việc chính, lĩnh vực chuyên môn, kinh nghiệm R&amp;D, chuyển giao công nghệ, quản lý nhiệm vụ KH&amp;CN hoặc đổi mới sáng tạo.</small>
+      <small className="record-meta">{t("Tóm tắt về công việc chính, lĩnh vực chuyên môn, kinh nghiệm R&D, chuyển giao công nghệ, quản lý nhiệm vụ KH&CN hoặc đổi mới sáng tạo.")}</small>
     </label>
     <CvRowTable name="workItems" title="Quá trình công tác" heading="h4" rows={draft.workItems}
       columns={[

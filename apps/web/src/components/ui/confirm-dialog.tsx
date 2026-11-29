@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { useI18n } from "@/lib/i18n";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 
 export type ConfirmOptions = {
@@ -31,6 +32,7 @@ const DialogContext = createContext<DialogApi | null>(null);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<Request | null>(null);
   const [text, setText] = useState("");
+  const { t } = useI18n();
 
   const confirm = useCallback<DialogApi["confirm"]>(
     (message, options = {}) => new Promise<boolean>((resolve) => setRequest({ kind: "confirm", message, options, resolve })),
@@ -70,7 +72,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <div className="button-row">
               {request.kind !== "notice" ? (
                 <button type="button" className="button" onClick={() => close(false)}>
-                  Hủy
+                  {t("Hủy")}
                 </button>
               ) : null}
               <button
@@ -79,15 +81,15 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 disabled={!canAccept}
                 onClick={() => close(true)}
               >
-                {request.kind === "notice" ? "Đã hiểu" : options.confirmLabel ?? "Đồng ý"}
+                {t(request.kind === "notice" ? "Đã hiểu" : options.confirmLabel ?? "Đồng ý")}
               </button>
             </div>
           }
         >
-          <p className="confirm-message">{request.message}</p>
+          <p className="confirm-message">{t(request.message)}</p>
           {request.kind === "ask" ? (
             <label className="field">
-              <span>{(request.options as AskReasonOptions).label ?? "Lý do"}</span>
+              <span>{t((request.options as AskReasonOptions).label ?? "Lý do")}</span>
               <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} />
             </label>
           ) : null}

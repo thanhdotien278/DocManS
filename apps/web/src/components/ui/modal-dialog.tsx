@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 
@@ -45,13 +46,14 @@ export function ModalDialog({ title, icon, onClose, footer, children }: { title:
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModalBehavior(panelRef, onClose);
+  const { t } = useI18n();
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={panelRef} className="modal-panel" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-header">
-          <h2 id={titleId}>{icon}{title}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Đóng">
+          <h2 id={titleId}>{icon}{t(title)}</h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t("Đóng")}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>

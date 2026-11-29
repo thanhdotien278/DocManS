@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
 import { RankedBars, dateTime, fullDate, number } from "@/components/ui/ops-dash";
+import { useI18n } from "@/lib/i18n";
 import { loadAdminDashboard, type AdminDashboardOverview } from "@/lib/admin-api";
 
 const accountStatuses = [
@@ -63,6 +64,7 @@ function shortDay(date: string) {
 }
 
 export function AdminDashboardPanel() {
+  const { t } = useI18n();
   const [data, setData] = useState<AdminDashboardOverview | null>(null);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -73,7 +75,7 @@ export function AdminDashboardPanel() {
     try {
       setData(await loadAdminDashboard());
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Không tải được số liệu quản trị.");
+      setError(caught instanceof Error ? caught.message : t("Không tải được số liệu quản trị."));
     } finally {
       setIsLoading(false);
     }
@@ -85,20 +87,20 @@ export function AdminDashboardPanel() {
 
   return (
     <>
-      <Breadcrumb items={[{ label: "Dashboard" }]} />
+      <Breadcrumb items={[{ label: t("Dashboard") }]} />
       <PageHeader
-        eyebrow="Quản trị hệ thống"
-        title="Dashboard quản trị hệ thống"
-        description="Tình trạng tài khoản, an ninh đăng nhập và các thay đổi cấu hình, lấy trực tiếp từ dữ liệu hệ thống."
+        eyebrow={t("Quản trị hệ thống")}
+        title={t("Dashboard quản trị hệ thống")}
+        description={t("Tình trạng tài khoản, an ninh đăng nhập và các thay đổi cấu hình, lấy trực tiếp từ dữ liệu hệ thống.")}
         actions={
           <>
             <button className="button" type="button" onClick={() => void refresh()} disabled={isLoading}>
               <RefreshCw size={16} aria-hidden="true" className={isLoading ? "spin" : undefined} />
-              {isLoading ? "Đang tải" : "Làm mới"}
+              {isLoading ? t("Đang tải") : t("Làm mới")}
             </button>
-            <Link className="button primary" href="/registration-requests">Duyệt tài khoản</Link>
-            <Link className="button" href="/units">Quản lý đơn vị</Link>
-            <Link className="button" href="/system-settings">Quyền lập hội đồng</Link>
+            <Link className="button primary" href="/registration-requests">{t("Duyệt tài khoản")}</Link>
+            <Link className="button" href="/units">{t("Quản lý đơn vị")}</Link>
+            <Link className="button" href="/system-settings">{t("Quyền lập hội đồng")}</Link>
           </>
         }
       />
@@ -107,12 +109,12 @@ export function AdminDashboardPanel() {
         <div className="ops-dash-error" role="alert">
           <p>{error}</p>
           <button className="button" type="button" onClick={() => void refresh()}>
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       ) : null}
 
-      {!data && isLoading ? <p className="record-meta" role="status">Đang tải số liệu quản trị…</p> : null}
+      {!data && isLoading ? <p className="record-meta" role="status">{t("Đang tải số liệu quản trị…")}</p> : null}
 
       {data ? <AdminDashboardBody data={data} /> : null}
     </>
@@ -120,31 +122,32 @@ export function AdminDashboardPanel() {
 }
 
 function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
+  const { t, tf } = useI18n();
   const { accounts, logins, sessions, units } = data;
   const pendingTotal = (accounts.byStatus.pending_approval ?? 0) + (accounts.byStatus.pending_email_verification ?? 0) + (accounts.byStatus.pending_activation ?? 0);
   const knownStatuses = new Set<string>(accountStatuses.map((status) => status.key));
   const otherStatuses = Object.entries(accounts.byStatus).filter(([key, count]) => !knownStatuses.has(key) && count > 0);
 
   const integrityFlags = [
-    accounts.roleIssues > 0 && { icon: ShieldAlert, title: `${accounts.roleIssues} tài khoản cần xác nhận vai trò sau chuyển đổi`, meta: "Vai trò cũ chưa được phân loại; chọn lại vai trò hệ thống tại Quản lý người dùng.", href: "/users" },
-    accounts.mustChangePassword > 0 && { icon: KeyRound, title: `${accounts.mustChangePassword} tài khoản phải đổi mật khẩu ở lần đăng nhập tới`, meta: "Chủ tài khoản chưa đặt mật khẩu mới.", href: "/users" },
-    units.noPrimaryUnit > 0 && { icon: UserCheck, title: `${units.noPrimaryUnit} tài khoản đang hoạt động chưa có đơn vị chính`, meta: "Phạm vi dữ liệu của các tài khoản này chưa xác định.", href: "/users" }
+    accounts.roleIssues > 0 && { icon: ShieldAlert, title: tf("{count} tài khoản cần xác nhận vai trò sau chuyển đổi", { count: accounts.roleIssues }), meta: t("Vai trò cũ chưa được phân loại; chọn lại vai trò hệ thống tại Quản lý người dùng."), href: "/users" },
+    accounts.mustChangePassword > 0 && { icon: KeyRound, title: tf("{count} tài khoản phải đổi mật khẩu ở lần đăng nhập tới", { count: accounts.mustChangePassword }), meta: t("Chủ tài khoản chưa đặt mật khẩu mới."), href: "/users" },
+    units.noPrimaryUnit > 0 && { icon: UserCheck, title: tf("{count} tài khoản đang hoạt động chưa có đơn vị chính", { count: units.noPrimaryUnit }), meta: t("Phạm vi dữ liệu của các tài khoản này chưa xác định."), href: "/users" }
   ].filter(Boolean) as Array<{ icon: typeof ShieldAlert; title: string; meta: string; href: string }>;
 
   return (
     <div className="ops-dash">
-      <p className="record-meta ops-dash-stamp">Số liệu lúc {dateTime.format(new Date(data.generatedAt)).slice(6)} ngày {fullDate.format(new Date(data.generatedAt))}.</p>
+      <p className="record-meta ops-dash-stamp">{tf("Số liệu lúc {time} ngày {date}.", { time: dateTime.format(new Date(data.generatedAt)).slice(6), date: fullDate.format(new Date(data.generatedAt)) })}</p>
 
-      <section className="section-card ops-dash-ledger" aria-label="Tình trạng tài khoản">
+      <section className="section-card ops-dash-ledger" aria-label={t("Tình trạng tài khoản")}>
         <div className="ops-dash-ledger-main">
           <div className="ops-dash-figure">
             <span className="ops-dash-figure-value">{number.format(accounts.total)}</span>
-            <span className="ops-dash-figure-label">tài khoản trong hệ thống</span>
+            <span className="ops-dash-figure-label">{t("tài khoản trong hệ thống")}</span>
           </div>
-          <div className="ops-dash-status-bar" role="img" aria-label={accountStatuses.map((status) => `${status.label}: ${accounts.byStatus[status.key] ?? 0}`).join(", ")}>
+          <div className="ops-dash-status-bar" role="img" aria-label={accountStatuses.map((status) => `${t(status.label)}: ${accounts.byStatus[status.key] ?? 0}`).join(", ")}>
             {accountStatuses.map((status) => {
               const count = accounts.byStatus[status.key] ?? 0;
-              return count ? <span key={status.key} className={`tone-${status.tone}`} style={{ flexGrow: count }} title={`${status.label}: ${count}`} /> : null;
+              return count ? <span key={status.key} className={`tone-${status.tone}`} style={{ flexGrow: count }} title={`${t(status.label)}: ${count}`} /> : null;
             })}
           </div>
           <ul className="ops-dash-legend">
@@ -154,7 +157,7 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
               return (
                 <li key={status.key} className={count ? undefined : "is-zero"}>
                   <span className={`ops-dash-swatch tone-${status.tone}`} aria-hidden="true" />
-                  {status.label} <strong>{count}</strong>
+                  {t(status.label)} <strong>{count}</strong>
                 </li>
               );
             })}
@@ -168,34 +171,34 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
         </div>
         <dl className="ops-dash-facts">
           <div>
-            <dt>Phiên đăng nhập hiệu lực</dt>
+            <dt>{t("Phiên đăng nhập hiệu lực")}</dt>
             <dd>{number.format(sessions.active)}</dd>
-            <p>của {sessions.users} người dùng</p>
+            <p>{tf("của {count} người dùng", { count: sessions.users })}</p>
           </div>
           <div>
-            <dt>Đăng nhập 24 giờ qua</dt>
+            <dt>{t("Đăng nhập 24 giờ qua")}</dt>
             <dd>{number.format(logins.success24h)}</dd>
-            <p className={logins.failure24h ? "is-alert" : undefined}>{logins.failure24h ? `${logins.failure24h} lượt thất bại` : "Không có lượt thất bại"}</p>
+            <p className={logins.failure24h ? "is-alert" : undefined}>{logins.failure24h ? tf("{count} lượt thất bại", { count: logins.failure24h }) : t("Không có lượt thất bại")}</p>
           </div>
           <div>
-            <dt>Đơn vị có tài khoản</dt>
+            <dt>{t("Đơn vị có tài khoản")}</dt>
             <dd>
               {units.withAccounts}
               <small>/{units.active}</small>
             </dd>
-            <p>đơn vị đang hoạt động</p>
+            <p>{t("đơn vị đang hoạt động")}</p>
           </div>
         </dl>
       </section>
 
       <div className="grid two-column">
         <SectionCard
-          title="Tài khoản cần xử lý"
-          subtitle={pendingTotal ? `${pendingTotal} tài khoản đang chờ, xếp theo thời gian chờ lâu nhất` : "Không có tài khoản nào đang chờ"}
+          title={t("Tài khoản cần xử lý")}
+          subtitle={pendingTotal ? tf("{count} tài khoản đang chờ, xếp theo thời gian chờ lâu nhất", { count: pendingTotal }) : t("Không có tài khoản nào đang chờ")}
           action={
             <Link className="button" href="/registration-requests">
               <UserPlus size={16} aria-hidden="true" />
-              Yêu cầu đăng ký
+              {t("Yêu cầu đăng ký")}
             </Link>
           }
         >
@@ -224,23 +227,23 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
                     <div className="ops-dash-queue-who">
                       <span className="record-title">{user.displayName}</span>
                       <span className="record-meta">
-                        {user.username ? `@${user.username}` : "Chưa có tên đăng nhập"} · {user.roleLabel ?? "Chưa gán vai trò"}
+                        {user.username ? `@${user.username}` : t("Chưa có tên đăng nhập")} · {user.roleLabel ?? t("Chưa gán vai trò")}
                         {user.unit ? ` · ${user.unit}` : ""}
                       </span>
                     </div>
                     <div className="ops-dash-queue-state">
-                      <span className={`ops-dash-pill tone-${status?.tone ?? "waiting"}`}>{status?.label ?? user.status}</span>
-                      <span className={waited >= 7 ? "ops-dash-wait is-late" : "ops-dash-wait"}>{waited === 0 ? "Hôm nay" : `Chờ ${waited} ngày`}</span>
+                      <span className={`ops-dash-pill tone-${status?.tone ?? "waiting"}`}>{status ? t(status.label) : user.status}</span>
+                      <span className={waited >= 7 ? "ops-dash-wait is-late" : "ops-dash-wait"}>{waited === 0 ? t("Hôm nay") : tf("Chờ {days} ngày", { days: waited })}</span>
                     </div>
                     <div className="ops-dash-queue-next">
-                      {next?.href ? <Link href={next.href}>{next.label}</Link> : <span className="record-meta">{next?.label ?? "Theo dõi"}</span>}
+                      {next?.href ? <Link href={next.href}>{t(next.label)}</Link> : <span className="record-meta">{next ? t(next.label) : t("Theo dõi")}</span>}
                     </div>
                   </li>
                 );
               })}
             </ol>
           ) : !integrityFlags.length ? (
-            <EmptyState title="Không có việc tồn đọng" message="Mọi tài khoản đã được duyệt, kích hoạt và gán vai trò hợp lệ." />
+            <EmptyState title={t("Không có việc tồn đọng")} message={t("Mọi tài khoản đã được duyệt, kích hoạt và gán vai trò hợp lệ.")} />
           ) : null}
         </SectionCard>
 
@@ -248,24 +251,24 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
       </div>
 
       <div className="grid two-column">
-        <SectionCard title="Phân bổ tài khoản đang hoạt động" subtitle="Theo vai trò hệ thống và theo đơn vị chính">
+        <SectionCard title={t("Phân bổ tài khoản đang hoạt động")} subtitle={t("Theo vai trò hệ thống và theo đơn vị chính")}>
           <div className="ops-dash-split">
-            <RankedBars title="Theo vai trò" rows={[...data.roles].sort((left, right) => right.active - left.active).map((role) => ({ key: role.code, label: role.label, value: role.active }))} />
+            <RankedBars title={t("Theo vai trò")} rows={[...data.roles].sort((left, right) => right.active - left.active).map((role) => ({ key: role.code, label: role.label, value: role.active }))} />
             <RankedBars
-              title="Đơn vị nhiều tài khoản nhất"
+              title={t("Đơn vị nhiều tài khoản nhất")}
               rows={units.top.map((unit) => ({ key: unit.id, label: unit.name, value: unit.active }))}
-              footer={units.withAccounts > units.top.length ? `và ${units.withAccounts - units.top.length} đơn vị khác` : undefined}
+              footer={units.withAccounts > units.top.length ? tf("và {count} đơn vị khác", { count: units.withAccounts - units.top.length }) : undefined}
             />
           </div>
           {data.catalogs.length ? (
             <div className="ops-dash-catalogs">
               <h3>
-                Danh mục đang dùng <Link href="/catalogs">Mở danh mục</Link>
+                {t("Danh mục đang dùng")} <Link href="/catalogs">{t("Mở danh mục")}</Link>
               </h3>
               <ul>
                 {data.catalogs.map((catalog) => (
                   <li key={catalog.type}>
-                    {catalogLabels[catalog.type] ?? catalog.type} <strong>{catalog.active}</strong>
+                    {catalogLabels[catalog.type] ? t(catalogLabels[catalog.type]) : catalog.type} <strong>{catalog.active}</strong>
                   </li>
                 ))}
               </ul>
@@ -273,7 +276,7 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
           ) : null}
         </SectionCard>
 
-        <SectionCard title="Thay đổi quản trị gần đây" subtitle="Tài khoản, đơn vị, danh mục và cấu hình">
+        <SectionCard title={t("Thay đổi quản trị gần đây")} subtitle={t("Tài khoản, đơn vị, danh mục và cấu hình")}>
           {data.recentAdminActions.length ? (
             <ol className="ops-dash-changes">
               {groupChanges(data.recentAdminActions, 8).map((entry) => (
@@ -286,18 +289,18 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
                     </span>
                     <span className="record-meta">
                       {entry.actor}
-                      {entry.count > 1 ? ` · từ ${dateTime.format(new Date(entry.firstAt))}` : ""}
+                      {entry.count > 1 ? ` · ${tf("từ {time}", { time: dateTime.format(new Date(entry.firstAt)) })}` : ""}
                     </span>
                   </div>
                 </li>
               ))}
             </ol>
           ) : (
-            <EmptyState title="Chưa có thay đổi" message="Các thao tác quản trị sẽ được ghi tại đây khi phát sinh." />
+            <EmptyState title={t("Chưa có thay đổi")} message={t("Các thao tác quản trị sẽ được ghi tại đây khi phát sinh.")} />
           )}
           <Link className="ops-dash-more" href="/system-settings">
             <History size={15} aria-hidden="true" />
-            Mở cấu hình hệ thống
+            {t("Mở cấu hình hệ thống")}
           </Link>
         </SectionCard>
       </div>
@@ -306,31 +309,32 @@ function AdminDashboardBody({ data }: { data: AdminDashboardOverview }) {
 }
 
 function LoginActivity({ logins }: { logins: AdminDashboardOverview["logins"] }) {
+  const { t, tf } = useI18n();
   const peak = Math.max(1, ...logins.days.map((day) => day.success + day.failure));
   const totals = logins.days.reduce((sum, day) => ({ success: sum.success + day.success, failure: sum.failure + day.failure }), { success: 0, failure: 0 });
   const peakDay = logins.days.reduce((best, day) => (day.success + day.failure > best.success + best.failure ? day : best), logins.days[0]);
 
   return (
-    <SectionCard title="An ninh đăng nhập" subtitle={`14 ngày: ${number.format(totals.success)} lượt thành công, ${number.format(totals.failure)} lượt thất bại`}>
+    <SectionCard title={t("An ninh đăng nhập")} subtitle={tf("14 ngày: {success} lượt thành công, {failure} lượt thất bại", { success: number.format(totals.success), failure: number.format(totals.failure) })}>
       <ul className="ops-dash-legend compact" aria-hidden="true">
         <li>
           <span className="ops-dash-swatch tone-active" />
-          Thành công
+          {t("Thành công")}
         </li>
         <li>
           <span className="ops-dash-swatch tone-blocked" />
-          Thất bại
+          {t("Thất bại")}
         </li>
       </ul>
-      <div className="ops-dash-columns" role="group" aria-label="Lượt đăng nhập theo ngày, 14 ngày gần nhất">
+      <div className="ops-dash-columns" role="group" aria-label={t("Lượt đăng nhập theo ngày, 14 ngày gần nhất")}>
         {logins.days.map((day) => {
           const total = day.success + day.failure;
-          const label = `${shortDay(day.date)}: ${day.success} thành công, ${day.failure} thất bại`;
+          const label = tf("{day}: {success} thành công, {failure} thất bại", { day: shortDay(day.date), success: day.success, failure: day.failure });
           return (
             <div className="ops-dash-column" key={day.date} tabIndex={0} aria-label={label}>
               <span className="ops-dash-tip" aria-hidden="true">
                 <strong>{shortDay(day.date)}</strong>
-                {day.success} thành công · {day.failure} thất bại
+                {tf("{success} thành công · {failure} thất bại", { success: day.success, failure: day.failure })}
               </span>
               <div className="ops-dash-stack" style={{ height: `${(total / peak) * 100}%` }}>
                 {day.failure ? <span className="tone-blocked" style={{ flexGrow: day.failure }} /> : null}
@@ -343,14 +347,14 @@ function LoginActivity({ logins }: { logins: AdminDashboardOverview["logins"] })
         })}
       </div>
       <details className="ops-dash-table-toggle">
-        <summary>Xem dạng bảng</summary>
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Bảng lượt đăng nhập theo ngày">
+        <summary>{t("Xem dạng bảng")}</summary>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Bảng lượt đăng nhập theo ngày")}>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Ngày</th>
-                <th>Thành công</th>
-                <th>Thất bại</th>
+                <th>{t("Ngày")}</th>
+                <th>{t("Thành công")}</th>
+                <th>{t("Thất bại")}</th>
               </tr>
             </thead>
             <tbody>
@@ -366,7 +370,7 @@ function LoginActivity({ logins }: { logins: AdminDashboardOverview["logins"] })
         </div>
       </details>
 
-      <h3 className="ops-dash-subhead">Đăng nhập thất bại trong 24 giờ</h3>
+      <h3 className="ops-dash-subhead">{t("Đăng nhập thất bại trong 24 giờ")}</h3>
       {logins.failedAccounts.length || logins.unknownAccountFailures ? (
         <ul className="ops-dash-failures">
           {logins.failedAccounts.map((entry) => (
@@ -374,24 +378,24 @@ function LoginActivity({ logins }: { logins: AdminDashboardOverview["logins"] })
               <span>
                 <span className="record-title">{entry.displayName}</span>
                 <span className="record-meta">
-                  @{entry.username} · lần cuối {dateTime.format(new Date(entry.lastAt))}
+                  @{entry.username} · {tf("lần cuối {time}", { time: dateTime.format(new Date(entry.lastAt)) })}
                 </span>
               </span>
-              <strong className={entry.failures >= 3 ? "is-alert" : undefined}>{entry.failures} lần</strong>
+              <strong className={entry.failures >= 3 ? "is-alert" : undefined}>{tf("{count} lần", { count: entry.failures })}</strong>
             </li>
           ))}
           {logins.unknownAccountFailures ? (
             <li>
               <span>
-                <span className="record-title">Không khớp tài khoản nào</span>
-                <span className="record-meta">Không hiển thị nội dung đã nhập để tránh lộ mật khẩu gõ nhầm.</span>
+                <span className="record-title">{t("Không khớp tài khoản nào")}</span>
+                <span className="record-meta">{t("Không hiển thị nội dung đã nhập để tránh lộ mật khẩu gõ nhầm.")}</span>
               </span>
-              <strong>{logins.unknownAccountFailures} lần</strong>
+              <strong>{tf("{count} lần", { count: logins.unknownAccountFailures })}</strong>
             </li>
           ) : null}
         </ul>
       ) : (
-        <p className="record-meta">Không có lượt đăng nhập thất bại.</p>
+        <p className="record-meta">{t("Không có lượt đăng nhập thất bại.")}</p>
       )}
     </SectionCard>
   );

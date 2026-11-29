@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
+import { useI18n } from "@/lib/i18n";
 
 const FRAME_WIDTH = 240;
 const FRAME_HEIGHT = 320;
@@ -14,6 +15,7 @@ type CvPortraitCropperProps = { file: File; onApply: (dataUrl: string) => void; 
 
 // Lets the researcher pan/zoom an uploaded photo inside a fixed 3:4 frame and exports a 300x400 JPEG data URL.
 export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropperProps) {
+  const { t } = useI18n();
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState("");
   const [zoom, setZoom] = useState(1);
@@ -28,7 +30,7 @@ export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropper
       setOffset({ x: (FRAME_WIDTH - next.naturalWidth * scale) / 2, y: (FRAME_HEIGHT - next.naturalHeight * scale) / 2 });
       setImage(next);
     };
-    next.onerror = () => setLoadError("Không đọc được ảnh. Vui lòng chọn ảnh khác.");
+    next.onerror = () => setLoadError(t("Không đọc được ảnh. Vui lòng chọn ảnh khác."));
     next.src = url;
     return () => { next.onload = next.onerror = null; URL.revokeObjectURL(url); };
   }, [file]);
@@ -68,11 +70,11 @@ export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropper
     onApply(canvas.toDataURL("image/jpeg", 0.85));
   }
 
-  return <Dialog label="Cắt ảnh chân dung 3x4" className="form-dialog cv-cropper-dialog" onClose={onCancel}>
+  return <Dialog label={t("Cắt ảnh chân dung 3x4")} className="form-dialog cv-cropper-dialog" onClose={onCancel}>
     <div className="section-card">
-      <h3>Cắt ảnh chân dung (3x4)</h3>
+      <h3>{t("Cắt ảnh chân dung (3x4)")}</h3>
       {loadError ? <p className="state-message error" role="alert">{loadError}</p> : null}
-      <div className="cv-cropper-frame" style={{ width: FRAME_WIDTH, height: FRAME_HEIGHT }} tabIndex={0} role="group" aria-label="Khung cắt ảnh 3x4. Dùng phím mũi tên để di chuyển ảnh."
+      <div className="cv-cropper-frame" style={{ width: FRAME_WIDTH, height: FRAME_HEIGHT }} tabIndex={0} role="group" aria-label={t("Khung cắt ảnh 3x4. Dùng phím mũi tên để di chuyển ảnh.")}
         onKeyDown={(event) => {
           const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[event.key];
           if (!step || !image) return;
@@ -83,13 +85,13 @@ export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropper
         onPointerMove={(event) => { const current = drag.current; if (current) setOffset(clamp({ x: current.start.x + event.clientX - current.pointerX, y: current.start.y + event.clientY - current.pointerY })); }}
         onPointerUp={() => { drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }}>
-        {image ? <img src={image.src} alt="Ảnh đang cắt" draggable={false} style={{ width, height, transform: `translate(${offset.x}px, ${offset.y}px)` }} /> : <span role="status">{loadError ? "" : "Đang tải ảnh…"}</span>}
+        {image ? <img src={image.src} alt={t("Ảnh đang cắt")} draggable={false} style={{ width, height, transform: `translate(${offset.x}px, ${offset.y}px)` }} /> : <span role="status">{loadError ? "" : t("Đang tải ảnh…")}</span>}
       </div>
-      <small className="field-hint">Kéo ảnh để chọn vị trí, dùng thanh trượt để phóng to.</small>
-      <label className="field" htmlFor="cv-cropper-zoom"><span>Phóng to</span><input id="cv-cropper-zoom" type="range" min={1} max={3} step={0.01} value={zoom} disabled={!image} onChange={(event) => changeZoom(Number(event.target.value))} /></label>
+      <small className="field-hint">{t("Kéo ảnh để chọn vị trí, dùng thanh trượt để phóng to.")}</small>
+      <label className="field" htmlFor="cv-cropper-zoom"><span>{t("Phóng to")}</span><input id="cv-cropper-zoom" type="range" min={1} max={3} step={0.01} value={zoom} disabled={!image} onChange={(event) => changeZoom(Number(event.target.value))} /></label>
       <div className="button-row">
-        <button type="button" className="button primary" disabled={!image} onClick={apply}>Áp dụng</button>
-        <button type="button" className="button" onClick={onCancel}>Hủy</button>
+        <button type="button" className="button primary" disabled={!image} onClick={apply}>{t("Áp dụng")}</button>
+        <button type="button" className="button" onClick={onCancel}>{t("Hủy")}</button>
       </div>
     </div>
   </Dialog>;

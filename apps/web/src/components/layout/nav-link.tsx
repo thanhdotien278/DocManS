@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 
 export function NavLink({
   href,
@@ -14,12 +15,13 @@ export function NavLink({
   icon: LucideIcon;
 }) {
   const pathname = usePathname();
+  const { t } = useI18n();
   const isActive = pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <Link className={`nav-link ${isActive ? "is-active" : ""}`} href={href} aria-current={isActive ? "page" : undefined}>
       <Icon size={18} aria-hidden="true" />
-      <span>{label}</span>
+      <span>{t(label)}</span>
     </Link>
   );
 }

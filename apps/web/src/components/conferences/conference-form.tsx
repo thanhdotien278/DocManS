@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { intakeDateToIso, toIntakeDateInput } from "@/lib/intake-dates";
 import { CONFERENCE_LEVEL_LABELS, type ConferenceInfo, type ConferenceLevel, type UnitOption } from "@/lib/conferences-api";
 
@@ -38,18 +39,19 @@ export function conferenceFormProblem(form: ConferenceFormState) {
 }
 
 export function ConferenceFields({ form, onChange, units, unitLocked }: { form: ConferenceFormState; onChange: (next: ConferenceFormState) => void; units: UnitOption[]; unitLocked?: boolean }) {
+  const { t } = useI18n();
   const set = (key: keyof ConferenceFormState) => (event: { target: { value: string } }) => onChange({ ...form, [key]: event.target.value });
   return <div className="form-grid two">
-    <label className="field"><span>Tên hội nghị</span><input value={form.title} maxLength={500} onChange={set("title")} /></label>
-    <label className="field"><span>Cấp hội nghị</span><select value={form.level} onChange={set("level")}>{(Object.keys(CONFERENCE_LEVEL_LABELS) as ConferenceLevel[]).map((level) => <option key={level} value={level}>{CONFERENCE_LEVEL_LABELS[level]}</option>)}</select></label>
-    <label className="field"><span>Đơn vị chủ trì</span><select value={form.hostOrganizationUnitId} disabled={unitLocked} onChange={set("hostOrganizationUnitId")}><option value="">Chọn đơn vị</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label>
-    <label className="field"><span>Địa điểm</span><input value={form.location} maxLength={500} onChange={set("location")} /></label>
-    <label className="field"><span>Ngày bắt đầu</span><input type="date" value={form.startsAt} onChange={set("startsAt")} /></label>
-    <label className="field"><span>Ngày kết thúc</span><input type="date" min={form.startsAt || undefined} value={form.endsAt} onChange={set("endsAt")} /></label>
-    <label className="field"><span>Hạn nộp tóm tắt</span><input type="date" value={form.abstractDeadline} onChange={set("abstractDeadline")} /></label>
-    <label className="field"><span>Hạn nộp toàn văn</span><input type="date" min={form.abstractDeadline || undefined} value={form.fullPaperDeadline} onChange={set("fullPaperDeadline")} /></label>
-    <label className="field"><span>Hạn trả lời thư mời (tuỳ chọn)</span><input type="date" value={form.responseDeadline} onChange={set("responseDeadline")} /></label>
-    <label className="field"><span>Mô tả (tuỳ chọn)</span><textarea rows={3} maxLength={5000} value={form.description} onChange={set("description")} /></label>
+    <label className="field"><span>{t("Tên hội nghị")}</span><input value={form.title} maxLength={500} onChange={set("title")} /></label>
+    <label className="field"><span>{t("Cấp hội nghị")}</span><select value={form.level} onChange={set("level")}>{(Object.keys(CONFERENCE_LEVEL_LABELS) as ConferenceLevel[]).map((level) => <option key={level} value={level}>{t(CONFERENCE_LEVEL_LABELS[level])}</option>)}</select></label>
+    <label className="field"><span>{t("Đơn vị chủ trì")}</span><select value={form.hostOrganizationUnitId} disabled={unitLocked} onChange={set("hostOrganizationUnitId")}><option value="">{t("Chọn đơn vị")}</option>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label>
+    <label className="field"><span>{t("Địa điểm")}</span><input value={form.location} maxLength={500} onChange={set("location")} /></label>
+    <label className="field"><span>{t("Ngày bắt đầu")}</span><input type="date" value={form.startsAt} onChange={set("startsAt")} /></label>
+    <label className="field"><span>{t("Ngày kết thúc")}</span><input type="date" min={form.startsAt || undefined} value={form.endsAt} onChange={set("endsAt")} /></label>
+    <label className="field"><span>{t("Hạn nộp tóm tắt")}</span><input type="date" value={form.abstractDeadline} onChange={set("abstractDeadline")} /></label>
+    <label className="field"><span>{t("Hạn nộp toàn văn")}</span><input type="date" min={form.abstractDeadline || undefined} value={form.fullPaperDeadline} onChange={set("fullPaperDeadline")} /></label>
+    <label className="field"><span>{t("Hạn trả lời thư mời (tuỳ chọn)")}</span><input type="date" value={form.responseDeadline} onChange={set("responseDeadline")} /></label>
+    <label className="field"><span>{t("Mô tả (tuỳ chọn)")}</span><textarea rows={3} maxLength={5000} value={form.description} onChange={set("description")} /></label>
   </div>;
 }
 

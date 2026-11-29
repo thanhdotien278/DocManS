@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useSession } from "@/components/auth/session-provider";
+import { useI18n } from "@/lib/i18n";
 import { AdminDashboardPanel } from "@/components/admin/admin-dashboard-panel";
 import { DashboardAnalytics } from "@/components/dashboard/dashboard-analytics";
 import { WorkspaceHome } from "@/components/layout/workspace-home";
@@ -12,6 +13,7 @@ type DashboardTab = "analytics" | "work";
 
 export default function DashboardPage() {
   const { account } = useSession();
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<DashboardTab>("analytics");
 
   if (!account) return null;
@@ -33,7 +35,7 @@ export default function DashboardPage() {
 
   return (
     <div className="dash-tabs-container">
-      <div className="dash-tabs" role="tablist" aria-label="Chế độ xem Dashboard">
+      <div className="dash-tabs" role="tablist" aria-label={t("Chế độ xem Dashboard")}>
         <button
           id="dash-tab-analytics"
           type="button"
@@ -43,7 +45,7 @@ export default function DashboardPage() {
           className={`dash-tab ${activeTab === "analytics" ? "is-active" : ""}`}
           onClick={() => setActiveTab("analytics")}
         >
-          Thống kê &amp; Phân tích
+          {t("Thống kê & Phân tích")}
         </button>
         <button
           id="dash-tab-work"
@@ -54,7 +56,7 @@ export default function DashboardPage() {
           className={`dash-tab ${activeTab === "work" ? "is-active" : ""}`}
           onClick={() => setActiveTab("work")}
         >
-          Việc cần xử lý
+          {t("Việc cần xử lý")}
         </button>
       </div>
 
@@ -64,7 +66,7 @@ export default function DashboardPage() {
         aria-labelledby={activeTab === "analytics" ? "dash-tab-analytics" : "dash-tab-work"}
       >
         {activeTab === "analytics" ? (
-          <Suspense fallback={<p className="record-meta" role="status">Đang tải thống kê...</p>}>
+          <Suspense fallback={<p className="record-meta" role="status">{t("Đang tải thống kê...")}</p>}>
             <DashboardAnalytics />
           </Suspense>
         ) : (

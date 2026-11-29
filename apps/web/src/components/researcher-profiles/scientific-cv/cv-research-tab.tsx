@@ -2,6 +2,7 @@
 
 import { CvPublicationsSection } from "./cv-publications-section";
 import { CvRowTable } from "./cv-row-table";
+import { useI18n } from "@/lib/i18n";
 import type { Participation, Publication, ScientificCurriculumVitaeIntellectualProperty, ScientificCurriculumVitaeAward, ScientificCurriculumVitaeProject } from "@/lib/researcher-profiles-api";
 
 export type CvResearchDraft = {
@@ -26,6 +27,7 @@ const statuses = ["Đang thực hiện", "Đã nghiệm thu", "Tạm dừng"].ma
 export const levels = { ACADEMY_INSTITUTIONAL: "Cấp Học viện / cơ sở", MINISTRY: "Cấp Bộ", OTHER: "Cấp khác" };
 
 export function CvResearchTab({ draft, participations, editable, errors, onChange }: CvResearchTabProps) {
+  const { t } = useI18n();
   const visibleParticipations = participations.filter((row) => row.status !== "SUPERSEDED");
   return <div className="grid cv-tab-panel">
     <CvPublicationsSection rows={draft.publications} editable={editable} error={errors.publications} onChange={(rows) => onChange("publications", rows)} />
@@ -69,12 +71,12 @@ export function CvResearchTab({ draft, participations, editable, errors, onChang
         onChange={(rows) => onChange("projects", rows)}
         newRow={() => ({ projectTitle: "", role: "" })}
         addLabel="Thêm nhiệm vụ / chương trình" />
-      <h4>Tham gia nhiệm vụ đã khai trong hồ sơ</h4>
-      <p className="record-meta">Các nhiệm vụ đã khai trong hồ sơ nhà khoa học. Không nhập lại vào bảng lý lịch khoa học.</p>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Tham gia nhiệm vụ trong hồ sơ">
+      <h4>{t("Tham gia nhiệm vụ đã khai trong hồ sơ")}</h4>
+      <p className="record-meta">{t("Các nhiệm vụ đã khai trong hồ sơ nhà khoa học. Không nhập lại vào bảng lý lịch khoa học.")}</p>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Tham gia nhiệm vụ trong hồ sơ")}>
         <table className="data-table">
-          <thead><tr><th>Tên nhiệm vụ</th><th>Vai trò</th><th>Cấp</th><th>Từ ngày</th><th>Đến ngày</th><th>Tình trạng</th></tr></thead>
-          <tbody>{visibleParticipations.length ? visibleParticipations.map((row, index) => <tr key={row.id ?? index}><td>{row.projectTitle}</td><td>{row.participationRole}</td><td>{levels[row.level]}</td><td>{row.startsOn ?? "—"}</td><td>{row.endsOn ?? "—"}</td><td>{row.status === "ACTIVE" ? "Đang tham gia" : row.status === "INACTIVE" ? "Đã kết thúc" : "—"}</td></tr>) : <tr><td colSpan={6}>Chưa có nhiệm vụ trong hồ sơ.</td></tr>}</tbody>
+          <thead><tr><th>{t("Tên nhiệm vụ")}</th><th>{t("Vai trò")}</th><th>{t("Cấp")}</th><th>{t("Từ ngày")}</th><th>{t("Đến ngày")}</th><th>{t("Tình trạng")}</th></tr></thead>
+          <tbody>{visibleParticipations.length ? visibleParticipations.map((row, index) => <tr key={row.id ?? index}><td>{row.projectTitle}</td><td>{row.participationRole}</td><td>{t(levels[row.level])}</td><td>{row.startsOn ?? "—"}</td><td>{row.endsOn ?? "—"}</td><td>{row.status === "ACTIVE" ? t("Đang tham gia") : row.status === "INACTIVE" ? t("Đã kết thúc") : "—"}</td></tr>) : <tr><td colSpan={6}>{t("Chưa có nhiệm vụ trong hồ sơ.")}</td></tr>}</tbody>
         </table>
       </div>
     </section>

@@ -9,6 +9,7 @@ import {
   type CouncilSelectableRole
 } from "@/lib/admin-api";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 
 type Draft = { allowedRoles: string[]; memberCount: string };
 
@@ -25,6 +26,7 @@ function CouncilCard({
   roles: CouncilSelectableRole[];
   onSaved: (config: CouncilFormationConfig) => void;
 }) {
+  const { t, tf } = useI18n();
   const [draft, setDraft] = useState<Draft>(() => toDraft(config));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -38,11 +40,11 @@ function CouncilCard({
     draft.allowedRoles.every((role) => config.allowedRoles.includes(role));
   const noRole = draft.allowedRoles.length === 0;
   const reason = noRole
-    ? "Chọn ít nhất một vai trò"
+    ? t("Chọn ít nhất một vai trò")
     : !countValid
-      ? `Số lượng thành viên phải là số nguyên từ ${config.minMemberCount} đến ${config.maxMemberCount}`
+      ? tf("Số lượng thành viên phải là số nguyên từ {min} đến {max}", { min: config.minMemberCount, max: config.maxMemberCount })
       : unchanged
-        ? "Chưa có thay đổi"
+        ? t("Chưa có thay đổi")
         : "";
 
   function toggleRole(code: string) {
@@ -61,9 +63,9 @@ function CouncilCard({
       const { config: saved } = await updateCouncilFormationConfig(config.councilType, { allowedRoles: draft.allowedRoles, memberCount: count });
       onSaved(saved);
       setDraft(toDraft(saved));
-      setSuccess("Đã lưu cấu hình");
+      setSuccess(t("Đã lưu cấu hình"));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Không thể lưu cấu hình hội đồng.");
+      setError(caught instanceof Error ? caught.message : t("Không thể lưu cấu hình hội đồng."));
     } finally {
       setSaving(false);
     }
@@ -72,7 +74,7 @@ function CouncilCard({
   const savedAt = config.updatedAt ? new Date(config.updatedAt).toLocaleString("vi-VN") : null;
 
   return (
-    <SectionCard title={config.councilTypeLabel} subtitle="Vai trò được thành lập hội đồng và số lượng thành viên">
+    <SectionCard title={config.councilTypeLabel} subtitle={t("Vai trò được thành lập hội đồng và số lượng thành viên")}>
       <form
         className="admin-form"
         onSubmit={(event) => {
@@ -83,21 +85,21 @@ function CouncilCard({
         }}
       >
         <div>
-          <span className={`status-badge ${config.enforced ? "success" : "neutral"}`}>{config.enforced ? "Đang áp dụng" : "Chưa áp dụng"}</span>{" "}
-          {config.isDefault ? <span className="status-badge info">Mặc định</span> : null}
+          <span className={`status-badge ${config.enforced ? "success" : "neutral"}`}>{config.enforced ? t("Đang áp dụng") : t("Chưa áp dụng")}</span>{" "}
+          {config.isDefault ? <span className="status-badge info">{t("Mặc định")}</span> : null}
         </div>
         <fieldset className="field" disabled={saving}>
-          <legend>Vai trò được thành lập hội đồng và mời thành viên</legend>
+          <legend>{t("Vai trò được thành lập hội đồng và mời thành viên")}</legend>
           {roles.map((role) => (
             <label key={role.code} className="multi-select-option">
               <input type="checkbox" checked={draft.allowedRoles.includes(role.code)} onChange={() => toggleRole(role.code)} />
               {role.label}
             </label>
           ))}
-          <p className="field-hint">Quản trị hệ thống chỉ cấu hình, không thành lập hay mời thành viên.</p>
+          <p className="field-hint">{t("Quản trị hệ thống chỉ cấu hình, không thành lập hay mời thành viên.")}</p>
         </fieldset>
         <label className="field">
-          <span>Số lượng thành viên (kể cả thư ký)</span>
+          <span>{t("Số lượng thành viên (kể cả thư ký)")}</span>
           <input
             type="number"
             inputMode="numeric"
@@ -112,8 +114,8 @@ function CouncilCard({
             }}
           />
           <span className="field-hint">
-            Từ {config.minMemberCount} đến {config.maxMemberCount} thành viên.
-            {config.councilType === "EVALUATION" && countValid ? ` 1 Chủ tịch · 2 Phản biện · ${count - 4} Ủy viên · 1 Thư ký` : ""}
+            {tf("Từ {min} đến {max} thành viên.", { min: config.minMemberCount, max: config.maxMemberCount })}
+            {config.councilType === "EVALUATION" && countValid ? ` ${tf("1 Chủ tịch · 2 Phản biện · {members} Ủy viên · 1 Thư ký", { members: count - 4 })}` : ""}
           </span>
         </label>
         <div aria-live="polite">
@@ -121,14 +123,14 @@ function CouncilCard({
           {success ? (
             <p className="state-message success">
               {success}
-              {savedAt ? ` (cập nhật ${savedAt})` : ""}
+              {savedAt ? ` ${tf("(cập nhật {time})", { time: savedAt })}` : ""}
             </p>
           ) : null}
-          {!success && savedAt ? <p className="record-meta">Cập nhật lần cuối: {savedAt}</p> : null}
+          {!success && savedAt ? <p className="record-meta">{tf("Cập nhật lần cuối: {time}", { time: savedAt })}</p> : null}
         </div>
         <button className="button primary" type="submit" disabled={saving || Boolean(reason)} title={reason || undefined}>
           <Save size={16} aria-hidden="true" />
-          {saving ? "Đang lưu" : "Lưu"}
+          {saving ? t("Đang lưu") : t("Lưu")}
         </button>
         {reason && !saving ? <span className="record-meta">{reason}</span> : null}
       </form>
@@ -137,6 +139,7 @@ function CouncilCard({
 }
 
 export function AdminCouncilConfigPanel() {
+  const { t } = useI18n();
   const [configs, setConfigs] = useState<CouncilFormationConfig[]>([]);
   const [roles, setRoles] = useState<CouncilSelectableRole[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -162,10 +165,10 @@ export function AdminCouncilConfigPanel() {
   }, []);
 
   return (
-    <section aria-label="Cấu hình thành lập hội đồng">
-      <h2>Cấu hình thành lập hội đồng</h2>
-      {state === "loading" ? <p className="state-message">Đang tải cấu hình hội đồng...</p> : null}
-      {state === "error" ? <p className="state-message error">{loadError || "Không thể tải cấu hình thành lập hội đồng."}</p> : null}
+    <section aria-label={t("Cấu hình thành lập hội đồng")}>
+      <h2>{t("Cấu hình thành lập hội đồng")}</h2>
+      {state === "loading" ? <p className="state-message">{t("Đang tải cấu hình hội đồng...")}</p> : null}
+      {state === "error" ? <p className="state-message error">{loadError || t("Không thể tải cấu hình thành lập hội đồng.")}</p> : null}
       {state === "ready" ? (
         <div className="grid two-column">
           {configs.map((config) => (

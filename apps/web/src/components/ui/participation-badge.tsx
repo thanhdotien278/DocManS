@@ -1,4 +1,7 @@
+"use client";
+
 import { HelpCircle, Minus, UserCheck, UserCog, Users } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import type { StatusTone } from "@/lib/status";
 import type { ProposalParticipationRole } from "@/lib/research-proposals-api";
 
@@ -15,13 +18,14 @@ const participationMeta: Record<ProposalParticipationRole, { label: string; tone
 };
 
 export function ParticipationBadge({ role, label }: { role?: ProposalParticipationRole; label?: string }) {
+  const { t } = useI18n();
   const meta = participationMeta[role ?? "unknown"] ?? participationMeta.unknown;
   const Icon = meta.Icon;
 
   return (
-    <span className={`status-badge ${meta.tone}`} title="Vai trò của bạn với hồ sơ này">
+    <span className={`status-badge ${meta.tone}`} title={t("Vai trò của bạn với hồ sơ này")}>
       <Icon size={13} aria-hidden="true" />
-      {label || meta.label}
+      {t(label || meta.label)}
     </span>
   );
 }

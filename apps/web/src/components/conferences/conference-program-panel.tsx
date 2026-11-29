@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useConfirm, useNotice } from "@/components/ui/confirm-dialog";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 import type { ApiError } from "@/lib/api-client";
 import { programTime } from "@/lib/conference-program-word";
 import { formatIntakeDate, toIntakeDateInput } from "@/lib/intake-dates";
@@ -57,6 +58,7 @@ function formToInput(form: SessionForm): SessionInput {
 }
 
 export function ConferenceProgramPanel({ conference, onConferenceChanged }: { conference: ManagedConference; onConferenceChanged: () => Promise<void> }) {
+  const { t, tf } = useI18n();
   const actions = conference.viewer.actions;
   const canManage = actions.includes("program.manage");
   const canProceedings = actions.includes("proceedings.manage");
@@ -100,15 +102,15 @@ export function ConferenceProgramPanel({ conference, onConferenceChanged }: { co
       catch (cause) {
         const apiError = cause as ApiError;
         if (apiError.code !== "PROGRAM_UNSCHEDULED") throw cause;
-        if (!(await confirm(`${apiError.message} Vẫn chốt chương trình?`, { confirmLabel: "Vẫn chốt" }))) return;
+        if (!(await confirm(`${apiError.message} ${t("Vẫn chốt chương trình?")}`, { confirmLabel: "Vẫn chốt" }))) return;
         result = await publishProgram(conference.id, true);
       }
       await onConferenceChanged();
       await load();
-      if (accepted.length && (await confirm(`Đã chốt chương trình bản ${result.versionNumber} (${result.papers} báo cáo). Gửi chương trình cho ${accepted.length} khách mời đã nhận lời ngay bây giờ?`, { confirmLabel: "Gửi chương trình" }))) {
+      if (accepted.length && (await confirm(tf("Đã chốt chương trình bản {version} ({papers} báo cáo). Gửi chương trình cho {n} khách mời đã nhận lời ngay bây giờ?", { version: result.versionNumber, papers: result.papers, n: accepted.length }), { confirmLabel: "Gửi chương trình" }))) {
         const sent = await sendMailing(conference.id, { kind: "program", invitationIds: accepted });
         await onConferenceChanged();
-        await notice(`Đã gửi chương trình cho ${sent.sent}/${sent.recipients} người.`);
+        await notice(tf("Đã gửi chương trình cho {sent}/{total} người.", { sent: sent.sent, total: sent.recipients }));
       }
     } catch (cause) { await notice(cause instanceof Error ? cause.message : "Không chốt được chương trình."); }
     finally { setBusy(false); }
@@ -116,8 +118,8 @@ export function ConferenceProgramPanel({ conference, onConferenceChanged }: { co
 
   async function sendKind(kind: "program" | "proceedings") {
     if (!accepted.length) { await notice("Chưa có khách mời nào nhận lời."); return; }
-    if (!(await confirm(`Gửi ${kind === "program" ? "chương trình" : "kỷ yếu"} cho ${accepted.length} khách mời đã nhận lời?`, { confirmLabel: "Gửi" }))) return;
-    await run(async () => { const sent = await sendMailing(conference.id, { kind, invitationIds: accepted }); await onConferenceChanged(); await notice(`Đã gửi cho ${sent.sent}/${sent.recipients} người.`); });
+    if (!(await confirm(tf("Gửi {kind} cho {n} khách mời đã nhận lời?", { kind: t(kind === "program" ? "chương trình" : "kỷ yếu"), n: accepted.length }), { confirmLabel: "Gửi" }))) return;
+    await run(async () => { const sent = await sendMailing(conference.id, { kind, invitationIds: accepted }); await onConferenceChanged(); await notice(tf("Đã gửi cho {sent}/{total} người.", { sent: sent.sent, total: sent.recipients })); });
   }
 
   async function moveSlot(session: ProgramSession, index: number, delta: number) {
@@ -128,111 +130,111 @@ export function ConferenceProgramPanel({ conference, onConferenceChanged }: { co
     await run(() => setSessionSlots(conference.id, session.id, ids));
   }
 
-  if (error) return <SectionCard title="Chương trình chi tiết"><p role="alert">{error}</p></SectionCard>;
-  if (!state) return <SectionCard title="Chương trình chi tiết"><p>Đang tải…</p></SectionCard>;
+  if (error) return <SectionCard title="Chương trình chi tiết"><p role="alert">{t(error)}</p></SectionCard>;
+  if (!state) return <SectionCard title="Chương trình chi tiết"><p>{t("Đang tải…")}</p></SectionCard>;
   const otherPapers = (session: ProgramSession) => [
-    ...state.unscheduled.map((paper) => ({ id: paper.id, label: `${paper.title ?? "(chưa có tên)"} · ${paper.speaker}`, from: "Chưa xếp" })),
+    ...state.unscheduled.map((paper) => ({ id: paper.id, label: `${paper.title ?? t("(chưa có tên)")} · ${paper.speaker}`, from: t("Chưa xếp") })),
     ...state.sessions.filter((item) => item.id !== session.id).flatMap((item) => item.slots.map((slot) => ({ id: slot.paperId, label: `${slot.title ?? ""} · ${slot.speaker}`, from: item.name })))
   ];
   const conferenceDay = toIntakeDateInput(conference.startsAt);
 
   return <SectionCard title="Chương trình chi tiết" subtitle={canManage ? "Nhập phiên toàn thể và các tiểu ban theo danh sách trưởng tiểu ban gửi; hệ thống xếp giờ theo thời lượng mỗi báo cáo." : conference.status === "inviting" || conference.status === "preparing" ? "Lập chương trình sau khi đóng nhận bài." : undefined}>
-    {state.changedSincePublish ? <p role="status"><span className="status-badge warning">Đã sửa sau lần chốt gần nhất</span> Chốt lại và gửi thông báo thay đổi để khách mời có bản mới.</p> : null}
+    {state.changedSincePublish ? <p role="status"><span className="status-badge warning">{t("Đã sửa sau lần chốt gần nhất")}</span> {t("Chốt lại và gửi thông báo thay đổi để khách mời có bản mới.")}</p> : null}
     {canManage ? <div className="button-row">
-      <label className="field"><span>Thời lượng mặc định mỗi báo cáo (phút)</span><input type="number" min={1} max={240} value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label>
-      <button className="button" type="button" disabled={busy || Number(minutes) === state.defaultSlotMinutes || !(Number(minutes) >= 1)} onClick={() => void run(() => updateProgramSettings(conference.id, Number(minutes)))}>Lưu thời lượng</button>
-      <button className="button" type="button" disabled={busy} onClick={() => setForm({ kind: state.sessions.some((item) => item.kind === "plenary") ? "track" : "plenary", name: "", room: "", chairName: "", secretaryName: "", day: conferenceDay, start: "08:00", end: "11:30", slotMinutes: "", sortOrder: state.sessions.length, breaks: [] })}>Thêm phiên</button>
-      <button className="button primary" type="button" disabled={busy || !state.sessions.length || state.issues.length > 0} onClick={() => void publish()}>Chốt chương trình</button>
+      <label className="field"><span>{t("Thời lượng mặc định mỗi báo cáo (phút)")}</span><input type="number" min={1} max={240} value={minutes} onChange={(event) => setMinutes(event.target.value)} /></label>
+      <button className="button" type="button" disabled={busy || Number(minutes) === state.defaultSlotMinutes || !(Number(minutes) >= 1)} onClick={() => void run(() => updateProgramSettings(conference.id, Number(minutes)))}>{t("Lưu thời lượng")}</button>
+      <button className="button" type="button" disabled={busy} onClick={() => setForm({ kind: state.sessions.some((item) => item.kind === "plenary") ? "track" : "plenary", name: "", room: "", chairName: "", secretaryName: "", day: conferenceDay, start: "08:00", end: "11:30", slotMinutes: "", sortOrder: state.sessions.length, breaks: [] })}>{t("Thêm phiên")}</button>
+      <button className="button primary" type="button" disabled={busy || !state.sessions.length || state.issues.length > 0} onClick={() => void publish()}>{t("Chốt chương trình")}</button>
     </div> : null}
 
-    {state.issues.length ? <div role="alert"><strong>Cần sửa trước khi chốt:</strong><ul>{state.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></div> : null}
-    {state.unscheduled.length ? <p className="field-hint">{state.unscheduled.length} báo cáo đã nộp toàn văn chưa được xếp: {state.unscheduled.map((paper) => paper.speaker).join(", ")}.</p> : null}
+    {state.issues.length ? <div role="alert"><strong>{t("Cần sửa trước khi chốt:")}</strong><ul>{state.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul></div> : null}
+    {state.unscheduled.length ? <p className="field-hint">{tf("{n} báo cáo đã nộp toàn văn chưa được xếp:", { n: state.unscheduled.length })} {state.unscheduled.map((paper) => paper.speaker).join(", ")}.</p> : null}
 
     {state.sessions.map((session) => <div key={session.id} className="form-section-inline">
       <div className="button-row">
-        <strong>{session.kind === "plenary" ? "Phiên toàn thể" : "Tiểu ban"}: {session.name}</strong>
-        <span>{formatIntakeDate(session.startsAt)} · {programTime(session.startsAt)} – {programTime(session.endsAt)}{session.room ? ` · ${session.room}` : ""} · {session.slotMinutes ?? state.defaultSlotMinutes} phút/báo cáo</span>
+        <strong>{t(session.kind === "plenary" ? "Phiên toàn thể" : "Tiểu ban")}: {session.name}</strong>
+        <span>{formatIntakeDate(session.startsAt)} · {programTime(session.startsAt)} – {programTime(session.endsAt)}{session.room ? ` · ${session.room}` : ""} · {tf("{n} phút/báo cáo", { n: session.slotMinutes ?? state.defaultSlotMinutes })}</span>
         {canManage ? <>
-          <button className="button" type="button" disabled={busy} onClick={() => setForm(sessionToForm(session))}>Sửa</button>
-          <button className="button danger" type="button" disabled={busy} onClick={() => void (async () => { if (await confirm(`Xoá phiên ${session.name}? Báo cáo trong phiên trở về danh sách chưa xếp.`, { confirmLabel: "Xoá phiên", tone: "danger" })) await run(() => deleteSession(conference.id, session.id)); })()}>Xoá</button>
+          <button className="button" type="button" disabled={busy} onClick={() => setForm(sessionToForm(session))}>{t("Sửa")}</button>
+          <button className="button danger" type="button" disabled={busy} onClick={() => void (async () => { if (await confirm(tf("Xoá phiên {name}? Báo cáo trong phiên trở về danh sách chưa xếp.", { name: session.name }), { confirmLabel: "Xoá phiên", tone: "danger" })) await run(() => deleteSession(conference.id, session.id)); })()}>{t("Xoá")}</button>
         </> : null}
       </div>
-      {session.chairName || session.secretaryName ? <p><small>{[session.chairName ? `Chủ toạ: ${session.chairName}` : "", session.secretaryName ? `Thư ký: ${session.secretaryName}` : ""].filter(Boolean).join(" · ")}</small></p> : null}
-      {session.breaks.length ? <p><small>Nghỉ: {session.breaks.map((item) => `${item.label} ${programTime(item.startsAt)}–${programTime(item.endsAt)}`).join("; ")}</small></p> : null}
+      {session.chairName || session.secretaryName ? <p><small>{[session.chairName ? `${t("Chủ toạ:")} ${session.chairName}` : "", session.secretaryName ? `${t("Thư ký:")} ${session.secretaryName}` : ""].filter(Boolean).join(" · ")}</small></p> : null}
+      {session.breaks.length ? <p><small>{t("Nghỉ:")} {session.breaks.map((item) => `${item.label} ${programTime(item.startsAt)}–${programTime(item.endsAt)}`).join("; ")}</small></p> : null}
       {session.slots.length ? <div className="table-wrap"><table className="data-table">
-        <thead><tr><th>#</th><th>Giờ</th><th>Báo cáo</th><th>Báo cáo viên</th>{canManage ? <th /> : null}</tr></thead>
+        <thead><tr><th>#</th><th>{t("Giờ")}</th><th>{t("Báo cáo")}</th><th>{t("Báo cáo viên")}</th>{canManage ? <th /> : null}</tr></thead>
         <tbody>{session.slots.map((slot, index) => <tr key={slot.id}>
           <td>{index + 1}</td>
-          <td>{slot.startsAt && slot.endsAt ? `${programTime(slot.startsAt)} – ${programTime(slot.endsAt)}` : "—"}{slot.manuallyAdjusted ? <><br /><span className="status-badge info">Đặt tay</span></> : null}{slot.overflowMinutes ? <><br /><span className="status-badge danger">Vượt {slot.overflowMinutes} phút</span></> : null}</td>
-          <td>{slot.title ?? "(chưa có tên)"}</td>
+          <td>{slot.startsAt && slot.endsAt ? `${programTime(slot.startsAt)} – ${programTime(slot.endsAt)}` : "—"}{slot.manuallyAdjusted ? <><br /><span className="status-badge info">{t("Đặt tay")}</span></> : null}{slot.overflowMinutes ? <><br /><span className="status-badge danger">{tf("Vượt {n} phút", { n: slot.overflowMinutes })}</span></> : null}</td>
+          <td>{slot.title ?? t("(chưa có tên)")}</td>
           <td>{slot.speaker}</td>
           {canManage ? <td><div className="button-row">
-            <button className="button" type="button" aria-label="Lên" disabled={busy || index === 0} onClick={() => void moveSlot(session, index, -1)}>↑</button>
-            <button className="button" type="button" aria-label="Xuống" disabled={busy || index === session.slots.length - 1} onClick={() => void moveSlot(session, index, 1)}>↓</button>
-            <button className="button" type="button" disabled={busy} onClick={() => setManual({ slot, day: toIntakeDateInput(session.startsAt), start: slot.startsAt ? programTime(slot.startsAt) : programTime(session.startsAt), end: slot.endsAt ? programTime(slot.endsAt) : programTime(session.startsAt) })}>Đặt giờ</button>
-            {slot.manuallyAdjusted ? <button className="button" type="button" disabled={busy} onClick={() => void run(() => setSlotTime(conference.id, slot.id, { clear: true }))}>Bỏ đặt tay</button> : null}
-            <button className="button" type="button" disabled={busy} onClick={() => void run(() => setSessionSlots(conference.id, session.id, session.slots.filter((item) => item.id !== slot.id).map((item) => item.paperId)))}>Bỏ khỏi phiên</button>
+            <button className="button" type="button" aria-label={t("Lên")} disabled={busy || index === 0} onClick={() => void moveSlot(session, index, -1)}>↑</button>
+            <button className="button" type="button" aria-label={t("Xuống")} disabled={busy || index === session.slots.length - 1} onClick={() => void moveSlot(session, index, 1)}>↓</button>
+            <button className="button" type="button" disabled={busy} onClick={() => setManual({ slot, day: toIntakeDateInput(session.startsAt), start: slot.startsAt ? programTime(slot.startsAt) : programTime(session.startsAt), end: slot.endsAt ? programTime(slot.endsAt) : programTime(session.startsAt) })}>{t("Đặt giờ")}</button>
+            {slot.manuallyAdjusted ? <button className="button" type="button" disabled={busy} onClick={() => void run(() => setSlotTime(conference.id, slot.id, { clear: true }))}>{t("Bỏ đặt tay")}</button> : null}
+            <button className="button" type="button" disabled={busy} onClick={() => void run(() => setSessionSlots(conference.id, session.id, session.slots.filter((item) => item.id !== slot.id).map((item) => item.paperId)))}>{t("Bỏ khỏi phiên")}</button>
           </div></td> : null}
         </tr>)}</tbody>
-      </table></div> : <p><small>Chưa có báo cáo trong phiên.</small></p>}
-      {canManage && otherPapers(session).length ? <label className="field"><span>Thêm báo cáo vào phiên</span><select value="" disabled={busy} onChange={(event) => { const paperId = event.target.value; if (paperId) void run(() => setSessionSlots(conference.id, session.id, [...session.slots.map((slot) => slot.paperId), paperId])); }}>
-        <option value="">Chọn báo cáo</option>
+      </table></div> : <p><small>{t("Chưa có báo cáo trong phiên.")}</small></p>}
+      {canManage && otherPapers(session).length ? <label className="field"><span>{t("Thêm báo cáo vào phiên")}</span><select value="" disabled={busy} onChange={(event) => { const paperId = event.target.value; if (paperId) void run(() => setSessionSlots(conference.id, session.id, [...session.slots.map((slot) => slot.paperId), paperId])); }}>
+        <option value="">{t("Chọn báo cáo")}</option>
         {otherPapers(session).map((paper) => <option key={paper.id} value={paper.id}>{paper.label} ({paper.from})</option>)}
       </select></label> : null}
     </div>)}
 
-    {state.versions.length ? <p><small>Các lần chốt: {state.versions.map((item) => `bản ${item.versionNumber} (${formatIntakeDate(item.publishedAt)}, ${item.publishedBy.displayName})`).join("; ")}</small></p> : null}
+    {state.versions.length ? <p><small>{t("Các lần chốt:")} {state.versions.map((item) => `${tf("bản {n}", { n: item.versionNumber })} (${formatIntakeDate(item.publishedAt)}, ${item.publishedBy.displayName})`).join("; ")}</small></p> : null}
     {published ? <>
-      <h3>Chương trình đã chốt</h3>
-      {actions.includes("mailing.send") ? <div className="button-row"><button className="button" type="button" disabled={busy} onClick={() => void sendKind("program")}>Gửi chương trình cho khách mời</button></div> : null}
+      <h3>{t("Chương trình đã chốt")}</h3>
+      {actions.includes("mailing.send") ? <div className="button-row"><button className="button" type="button" disabled={busy} onClick={() => void sendKind("program")}>{t("Gửi chương trình cho khách mời")}</button></div> : null}
       <PublishedProgramView program={published} />
     </> : null}
 
     {published || state.proceedings.length ? <>
-      <h3>Kỷ yếu</h3>
-      {state.proceedings[0] ? <ProceedingsLink conferenceId={conference.id} proceedings={state.proceedings[0]} /> : <p>Chưa tải kỷ yếu.</p>}
+      <h3>{t("Kỷ yếu")}</h3>
+      {state.proceedings[0] ? <ProceedingsLink conferenceId={conference.id} proceedings={state.proceedings[0]} /> : <p>{t("Chưa tải kỷ yếu.")}</p>}
       {canProceedings ? <div className="form-section-inline">
         <div className="form-grid two">
-          <label className="field"><span>Tệp kỷ yếu (.pdf hoặc .docx)</span><input type="file" accept=".pdf,.doc,.docx" onChange={(event) => setBook({ ...book, file: event.target.files?.[0] ?? null })} /></label>
-          <label className="field"><span>ISBN (tuỳ chọn)</span><input value={book.isbn} maxLength={40} onChange={(event) => setBook({ ...book, isbn: event.target.value })} /></label>
-          <label className="field"><span>Ghi chú (tuỳ chọn)</span><input value={book.note} maxLength={1000} onChange={(event) => setBook({ ...book, note: event.target.value })} /></label>
+          <label className="field"><span>{t("Tệp kỷ yếu (.pdf hoặc .docx)")}</span><input type="file" accept=".pdf,.doc,.docx" onChange={(event) => setBook({ ...book, file: event.target.files?.[0] ?? null })} /></label>
+          <label className="field"><span>{t("ISBN (tuỳ chọn)")}</span><input value={book.isbn} maxLength={40} onChange={(event) => setBook({ ...book, isbn: event.target.value })} /></label>
+          <label className="field"><span>{t("Ghi chú (tuỳ chọn)")}</span><input value={book.note} maxLength={1000} onChange={(event) => setBook({ ...book, note: event.target.value })} /></label>
         </div>
         <div className="button-row">
-          <button className="button primary" type="button" disabled={busy || !book.file} onClick={() => void run(async () => { const result = await uploadProceedings(conference.id, book.file!, { isbn: book.isbn.trim() || undefined, note: book.note.trim() || undefined }); setBook({ file: null, isbn: "", note: "" }); return result; }, "Đã tải kỷ yếu lên.")}>{state.proceedings.length ? "Tải bản kỷ yếu mới" : "Tải kỷ yếu lên"}</button>
-          {state.proceedings.length ? <button className="button" type="button" disabled={busy} onClick={() => void sendKind("proceedings")}>Gửi kỷ yếu cho khách mời</button> : null}
+          <button className="button primary" type="button" disabled={busy || !book.file} onClick={() => void run(async () => { const result = await uploadProceedings(conference.id, book.file!, { isbn: book.isbn.trim() || undefined, note: book.note.trim() || undefined }); setBook({ file: null, isbn: "", note: "" }); return result; }, "Đã tải kỷ yếu lên.")}>{t(state.proceedings.length ? "Tải bản kỷ yếu mới" : "Tải kỷ yếu lên")}</button>
+          {state.proceedings.length ? <button className="button" type="button" disabled={busy} onClick={() => void sendKind("proceedings")}>{t("Gửi kỷ yếu cho khách mời")}</button> : null}
         </div>
       </div> : null}
     </> : null}
 
-    {form ? <ModalDialog title={form.id ? "Sửa phiên" : "Thêm phiên"} onClose={() => setForm(null)} footer={<div className="button-row"><button className="button" type="button" onClick={() => setForm(null)}>Hủy</button><button className="button primary" type="button" disabled={busy || !form.name.trim() || !form.day || !form.start || !form.end || form.end <= form.start} onClick={() => { const input = formToInput(form); const id = form.id; setForm(null); void run(() => (id ? updateSession(conference.id, id, input) : createSession(conference.id, input))); }}>Lưu</button></div>}>
+    {form ? <ModalDialog title={form.id ? "Sửa phiên" : "Thêm phiên"} onClose={() => setForm(null)} footer={<div className="button-row"><button className="button" type="button" onClick={() => setForm(null)}>{t("Hủy")}</button><button className="button primary" type="button" disabled={busy || !form.name.trim() || !form.day || !form.start || !form.end || form.end <= form.start} onClick={() => { const input = formToInput(form); const id = form.id; setForm(null); void run(() => (id ? updateSession(conference.id, id, input) : createSession(conference.id, input))); }}>{t("Lưu")}</button></div>}>
       <div className="form-grid two">
-        <label className="field"><span>Loại phiên</span><select value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value as "plenary" | "track" })}><option value="plenary">Phiên toàn thể (mọi người cùng dự)</option><option value="track">Tiểu ban (chạy song song)</option></select></label>
-        <label className="field"><span>Tên phiên</span><input value={form.name} maxLength={300} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-        <label className="field"><span>Phòng</span><input value={form.room} maxLength={200} onChange={(event) => setForm({ ...form, room: event.target.value })} /></label>
-        <label className="field"><span>Chủ toạ / trưởng tiểu ban</span><input value={form.chairName} maxLength={300} onChange={(event) => setForm({ ...form, chairName: event.target.value })} /></label>
-        <label className="field"><span>Thư ký</span><input value={form.secretaryName} maxLength={300} onChange={(event) => setForm({ ...form, secretaryName: event.target.value })} /></label>
-        <label className="field"><span>Ngày</span><input type="date" value={form.day} min={toIntakeDateInput(conference.startsAt)} max={toIntakeDateInput(conference.endsAt)} onChange={(event) => setForm({ ...form, day: event.target.value })} /></label>
-        <label className="field"><span>Giờ bắt đầu</span><input type="time" value={form.start} onChange={(event) => setForm({ ...form, start: event.target.value })} /></label>
-        <label className="field"><span>Giờ kết thúc</span><input type="time" value={form.end} onChange={(event) => setForm({ ...form, end: event.target.value })} /></label>
-        <label className="field"><span>Thời lượng mỗi báo cáo (phút, để trống = mặc định)</span><input type="number" min={1} max={240} value={form.slotMinutes} onChange={(event) => setForm({ ...form, slotMinutes: event.target.value })} /></label>
+        <label className="field"><span>{t("Loại phiên")}</span><select value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value as "plenary" | "track" })}><option value="plenary">{t("Phiên toàn thể (mọi người cùng dự)")}</option><option value="track">{t("Tiểu ban (chạy song song)")}</option></select></label>
+        <label className="field"><span>{t("Tên phiên")}</span><input value={form.name} maxLength={300} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+        <label className="field"><span>{t("Phòng")}</span><input value={form.room} maxLength={200} onChange={(event) => setForm({ ...form, room: event.target.value })} /></label>
+        <label className="field"><span>{t("Chủ toạ / trưởng tiểu ban")}</span><input value={form.chairName} maxLength={300} onChange={(event) => setForm({ ...form, chairName: event.target.value })} /></label>
+        <label className="field"><span>{t("Thư ký")}</span><input value={form.secretaryName} maxLength={300} onChange={(event) => setForm({ ...form, secretaryName: event.target.value })} /></label>
+        <label className="field"><span>{t("Ngày")}</span><input type="date" value={form.day} min={toIntakeDateInput(conference.startsAt)} max={toIntakeDateInput(conference.endsAt)} onChange={(event) => setForm({ ...form, day: event.target.value })} /></label>
+        <label className="field"><span>{t("Giờ bắt đầu")}</span><input type="time" value={form.start} onChange={(event) => setForm({ ...form, start: event.target.value })} /></label>
+        <label className="field"><span>{t("Giờ kết thúc")}</span><input type="time" value={form.end} onChange={(event) => setForm({ ...form, end: event.target.value })} /></label>
+        <label className="field"><span>{t("Thời lượng mỗi báo cáo (phút, để trống = mặc định)")}</span><input type="number" min={1} max={240} value={form.slotMinutes} onChange={(event) => setForm({ ...form, slotMinutes: event.target.value })} /></label>
       </div>
-      <fieldset className="form-section-inline"><legend>Khoảng nghỉ</legend>
+      <fieldset className="form-section-inline"><legend>{t("Khoảng nghỉ")}</legend>
         {form.breaks.map((item, index) => <div className="form-grid two" key={index}>
-          <label className="field"><span>Tên</span><input value={item.label} maxLength={100} placeholder="Giải lao" onChange={(event) => setForm({ ...form, breaks: form.breaks.map((entry, i) => (i === index ? { ...entry, label: event.target.value } : entry)) })} /></label>
-          <label className="field"><span>Từ</span><input type="time" value={item.start} onChange={(event) => setForm({ ...form, breaks: form.breaks.map((entry, i) => (i === index ? { ...entry, start: event.target.value } : entry)) })} /></label>
-          <label className="field"><span>Đến</span><input type="time" value={item.end} onChange={(event) => setForm({ ...form, breaks: form.breaks.map((entry, i) => (i === index ? { ...entry, end: event.target.value } : entry)) })} /></label>
-          <div className="button-row"><button className="button" type="button" onClick={() => setForm({ ...form, breaks: form.breaks.filter((_, i) => i !== index) })}>Bỏ</button></div>
+          <label className="field"><span>{t("Tên")}</span><input value={item.label} maxLength={100} placeholder={t("Giải lao")} onChange={(event) => setForm({ ...form, breaks: form.breaks.map((entry, i) => (i === index ? { ...entry, label: event.target.value } : entry)) })} /></label>
+          <label className="field"><span>{t("Từ")}</span><input type="time" value={item.start} onChange={(event) => setForm({ ...form, breaks: form.breaks.map((entry, i) => (i === index ? { ...entry, start: event.target.value } : entry)) })} /></label>
+          <label className="field"><span>{t("Đến")}</span><input type="time" value={item.end} onChange={(event) => setForm({ ...form, breaks: form.breaks.map((entry, i) => (i === index ? { ...entry, end: event.target.value } : entry)) })} /></label>
+          <div className="button-row"><button className="button" type="button" onClick={() => setForm({ ...form, breaks: form.breaks.filter((_, i) => i !== index) })}>{t("Bỏ")}</button></div>
         </div>)}
-        <div className="button-row"><button className="button" type="button" onClick={() => setForm({ ...form, breaks: [...form.breaks, { label: "Giải lao", start: "", end: "" }] })}>Thêm khoảng nghỉ</button></div>
+        <div className="button-row"><button className="button" type="button" onClick={() => setForm({ ...form, breaks: [...form.breaks, { label: "Giải lao", start: "", end: "" }] })}>{t("Thêm khoảng nghỉ")}</button></div>
       </fieldset>
     </ModalDialog> : null}
 
-    {manual ? <ModalDialog title="Đặt giờ báo cáo" onClose={() => setManual(null)} footer={<div className="button-row"><button className="button" type="button" onClick={() => setManual(null)}>Hủy</button><button className="button primary" type="button" disabled={busy || !manual.start || !manual.end || manual.end <= manual.start} onClick={() => { const draft = manual; setManual(null); void run(() => setSlotTime(conference.id, draft.slot.id, { startsAt: vietnamInstant(draft.day, draft.start), endsAt: vietnamInstant(draft.day, draft.end) })); }}>Lưu</button></div>}>
+    {manual ? <ModalDialog title="Đặt giờ báo cáo" onClose={() => setManual(null)} footer={<div className="button-row"><button className="button" type="button" onClick={() => setManual(null)}>{t("Hủy")}</button><button className="button primary" type="button" disabled={busy || !manual.start || !manual.end || manual.end <= manual.start} onClick={() => { const draft = manual; setManual(null); void run(() => setSlotTime(conference.id, draft.slot.id, { startsAt: vietnamInstant(draft.day, draft.start), endsAt: vietnamInstant(draft.day, draft.end) })); }}>{t("Lưu")}</button></div>}>
       <p>{manual.slot.title ?? ""} · {manual.slot.speaker}</p>
-      <p className="field-hint">Giờ đặt tay được giữ nguyên khi hệ thống xếp lại; các báo cáo khác xếp vào chỗ trống quanh nó.</p>
+      <p className="field-hint">{t("Giờ đặt tay được giữ nguyên khi hệ thống xếp lại; các báo cáo khác xếp vào chỗ trống quanh nó.")}</p>
       <div className="form-grid two">
-        <label className="field"><span>Từ</span><input type="time" value={manual.start} onChange={(event) => setManual({ ...manual, start: event.target.value })} /></label>
-        <label className="field"><span>Đến</span><input type="time" value={manual.end} onChange={(event) => setManual({ ...manual, end: event.target.value })} /></label>
+        <label className="field"><span>{t("Từ")}</span><input type="time" value={manual.start} onChange={(event) => setManual({ ...manual, start: event.target.value })} /></label>
+        <label className="field"><span>{t("Đến")}</span><input type="time" value={manual.end} onChange={(event) => setManual({ ...manual, end: event.target.value })} /></label>
       </div>
     </ModalDialog> : null}
   </SectionCard>;
