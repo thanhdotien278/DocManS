@@ -10,6 +10,7 @@ import { ProgressReportPanel } from "@/components/reports/progress-report-panel"
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { useI18n } from "@/lib/i18n";
 import { INSTITUTION_NAME } from "@/lib/institution";
 
 type ReportTab = "budget" | "progress" | "khqs" | "conferences";
@@ -53,6 +54,7 @@ const TAB_TITLES: Record<ReportTab, { crumb: string; title: string; description:
 
 export default function ReportsPage() {
   const { account, isLoading } = useSession();
+  const { t } = useI18n();
   const role = account?.systemRole ?? "";
   const canAccess = ALLOWED_REPORT_ROLES.includes(role);
   const showKhqs = KHQS_REPORT_ROLES.includes(role);
@@ -93,14 +95,14 @@ export default function ReportsPage() {
           description={TAB_TITLES[activeTab].description}
         />
 
-        <nav className="tabs-nav" aria-label="Phân hệ Báo cáo đề tài" style={{ marginBottom: "20px" }}>
+        <nav className="tabs-nav" aria-label={t("Phân hệ Báo cáo đề tài")} style={{ marginBottom: "20px" }}>
           <button
             type="button"
             className={`tab-btn ${activeTab === "budget" ? "active" : ""}`}
             onClick={() => setActiveTab("budget")}
           >
             <Coins size={16} aria-hidden="true" />
-            <span>Báo cáo Kinh phí đề tài</span>
+            <span>{t("Báo cáo Kinh phí đề tài")}</span>
           </button>
           <button
             type="button"
@@ -108,7 +110,7 @@ export default function ReportsPage() {
             onClick={() => setActiveTab("progress")}
           >
             <Timer size={16} aria-hidden="true" />
-            <span>Báo cáo Tình hình Thực hiện &amp; Tiến độ</span>
+            <span>{t("Báo cáo Tình hình Thực hiện & Tiến độ")}</span>
           </button>
           {showKhqs ? (
             <button
@@ -117,7 +119,7 @@ export default function ReportsPage() {
               onClick={() => setActiveTab("khqs")}
             >
               <ClipboardList size={16} aria-hidden="true" />
-              <span>Báo cáo công tác KHQS</span>
+              <span>{t("Báo cáo công tác KHQS")}</span>
             </button>
           ) : null}
           <button
@@ -126,7 +128,7 @@ export default function ReportsPage() {
             onClick={() => setActiveTab("conferences")}
           >
             <Presentation size={16} aria-hidden="true" />
-            <span>Báo cáo Hội nghị khoa học</span>
+            <span>{t("Báo cáo Hội nghị khoa học")}</span>
           </button>
         </nav>
       </div>

@@ -18,6 +18,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/lib/i18n";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -33,6 +34,7 @@ function readUserFilters(formElement: HTMLFormElement): UserFilterInput {
 }
 
 export function AdminUsersPanel() {
+  const { t, tf } = useI18n();
   const [showCreate, setShowCreate] = useState(false);
   const [state, setState] = useState<LoadState>("loading");
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -119,12 +121,12 @@ export function AdminUsersPanel() {
       !input.systemRole ||
       !input.organizationUnitId
     ) {
-      setFormError("Vui lòng nhập đủ thông tin tài khoản, vai trò và đơn vị.");
+      setFormError(t("Vui lòng nhập đủ thông tin tài khoản, vai trò và đơn vị."));
       return;
     }
 
     if (input.password !== input.confirmPassword) {
-      setFormError("Mật khẩu xác nhận không khớp.");
+      setFormError(t("Mật khẩu xác nhận không khớp."));
       return;
     }
 
@@ -141,10 +143,10 @@ export function AdminUsersPanel() {
       if (formElement.isConnected) {
         formElement.reset();
       }
-      setMessage("Đã tạo tài khoản và gán phạm vi truy cập.");
+      setMessage(t("Đã tạo tài khoản và gán phạm vi truy cập."));
       await refresh();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể tạo tài khoản.");
+      setFormError(error instanceof Error ? error.message : t("Không thể tạo tài khoản."));
     } finally {
       setIsSubmitting(false);
     }
@@ -155,8 +157,8 @@ export function AdminUsersPanel() {
     setFormError("");
     const confirmed = window.confirm(
       status === "active"
-        ? "Mở khóa/kích hoạt lại tài khoản này?"
-        : "Khóa/vô hiệu hóa tài khoản này? Người dùng sẽ không thể đăng nhập hoặc tiếp tục phiên hiện tại."
+        ? t("Mở khóa/kích hoạt lại tài khoản này?")
+        : t("Khóa/vô hiệu hóa tài khoản này? Người dùng sẽ không thể đăng nhập hoặc tiếp tục phiên hiện tại.")
     );
     if (!confirmed) {
       return;
@@ -165,19 +167,19 @@ export function AdminUsersPanel() {
     try {
       const result = await updateAdminUserStatus(userId, status);
       setUsers((current) => current.map((user) => (user.id === userId ? result.user : user)));
-      setMessage(status === "active" ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.");
+      setMessage(status === "active" ? t("Đã mở khóa tài khoản.") : t("Đã khóa tài khoản."));
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể cập nhật trạng thái.");
+      setFormError(error instanceof Error ? error.message : t("Không thể cập nhật trạng thái."));
     }
   }
 
   async function handlePasswordReset(user: AdminUser) {
     if (isResetting) return;
-    if (!window.confirm(`Khởi tạo mã đặt lại mật khẩu một lần cho ${user.username}? Mã sẽ chỉ hiển thị sau khi tạo.`)) return;
+    if (!window.confirm(tf("Khởi tạo mã đặt lại mật khẩu một lần cho {username}? Mã sẽ chỉ hiển thị sau khi tạo.", { username: user.username }))) return;
     setFormError(""); setMessage("");
     setIsResetting(true);
     try { const result = await initiateAdminPasswordReset(user.id); setResetCredential({ username: user.username, ...result }); }
-    catch (error) { setFormError(error instanceof Error ? error.message : "Không thể khởi tạo đặt lại mật khẩu."); }
+    catch (error) { setFormError(error instanceof Error ? error.message : t("Không thể khởi tạo đặt lại mật khẩu.")); }
     finally { setIsResetting(false); }
   }
 
@@ -199,7 +201,7 @@ export function AdminUsersPanel() {
     };
 
     if (!input.displayName || !input.systemRole || !input.organizationUnitId) {
-      setFormError("Vui lòng nhập đủ họ tên hiển thị, vai trò và phạm vi đơn vị.");
+      setFormError(t("Vui lòng nhập đủ họ tên hiển thị, vai trò và phạm vi đơn vị."));
       return;
     }
 
@@ -208,9 +210,9 @@ export function AdminUsersPanel() {
       const result = await updateAdminUser(editingUser.id, input);
       setUsers((current) => current.map((user) => (user.id === editingUser.id ? result.user : user)));
       setEditingUser(result.user);
-      setMessage("Đã cập nhật tài khoản, vai trò và phạm vi đơn vị.");
+      setMessage(t("Đã cập nhật tài khoản, vai trò và phạm vi đơn vị."));
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể cập nhật tài khoản.");
+      setFormError(error instanceof Error ? error.message : t("Không thể cập nhật tài khoản."));
     } finally {
       setIsSubmitting(false);
     }
@@ -218,26 +220,26 @@ export function AdminUsersPanel() {
 
   return (
     <div className="grid">
-      <SectionCard action={<button className="button primary" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingUser(null); setShowCreate(true); }}>Tạo tài khoản</button>}
-        title="Tài khoản nội bộ"
-        subtitle={`${resultCount} kết quả, ${activeCount} đang hoạt động`}
+      <SectionCard action={<button className="button primary" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingUser(null); setShowCreate(true); }}>{t("Tạo tài khoản")}</button>}
+        title={t("Tài khoản nội bộ")}
+        subtitle={tf("{total} kết quả, {active} đang hoạt động", { total: resultCount, active: activeCount })}
       >
-        {state === "loading" ? <p className="state-message">Đang tải danh sách tài khoản...</p> : null}
-        {state === "error" ? <p className="state-message error">Không thể tải dữ liệu quản trị tài khoản.</p> : null}
-        {resetCredential ? <div className="state-message success"><p>Mã một lần cho <strong>{resetCredential.username}</strong>, hết hạn {new Date(resetCredential.expiresAt).toLocaleString("vi-VN")}:</p><code>{resetCredential.token}</code><p>Chuyển mã qua kênh được phê duyệt; mã sẽ không hiển thị lại sau khi rời trang.</p><button className="button" type="button" onClick={() => setResetCredential(null)}>Đã sao chép an toàn</button></div> : null}
+        {state === "loading" ? <p className="state-message">{t("Đang tải danh sách tài khoản...")}</p> : null}
+        {state === "error" ? <p className="state-message error">{t("Không thể tải dữ liệu quản trị tài khoản.")}</p> : null}
+        {resetCredential ? <div className="state-message success"><p>{t("Mã một lần cho")} <strong>{resetCredential.username}</strong>, {tf("hết hạn {time}", { time: new Date(resetCredential.expiresAt).toLocaleString("vi-VN") })}:</p><code>{resetCredential.token}</code><p>{t("Chuyển mã qua kênh được phê duyệt; mã sẽ không hiển thị lại sau khi rời trang.")}</p><button className="button" type="button" onClick={() => setResetCredential(null)}>{t("Đã sao chép an toàn")}</button></div> : null}
         <form className="filter-bar" onSubmit={(event) => void handleFilterSubmit(event)}>
           <label className="filter-field">
-            <span>Tìm kiếm</span>
-            <input name="keyword" defaultValue={filters.keyword ?? ""} placeholder="Tên đăng nhập hoặc họ tên" />
+            <span>{t("Tìm kiếm")}</span>
+            <input name="keyword" defaultValue={filters.keyword ?? ""} placeholder={t("Tên đăng nhập hoặc họ tên")} />
           </label>
           <label className="filter-field">
-            <span>Vai trò</span>
+            <span>{t("Vai trò")}</span>
             <select
               name="systemRole"
               defaultValue={filters.systemRole ?? ""}
               onChange={(event) => void handleFilterChange(event)}
             >
-              <option value="">Tất cả vai trò</option>
+              <option value="">{t("Tất cả vai trò")}</option>
               {roles.map((role) => (
                 <option value={role.code} key={role.id}>
                   {role.label}
@@ -246,13 +248,13 @@ export function AdminUsersPanel() {
             </select>
           </label>
           <label className="filter-field">
-            <span>Đơn vị</span>
+            <span>{t("Đơn vị")}</span>
             <select
               name="organizationId"
               defaultValue={filters.organizationId ?? ""}
               onChange={(event) => void handleFilterChange(event)}
             >
-              <option value="">Tất cả đơn vị</option>
+              <option value="">{t("Tất cả đơn vị")}</option>
               {organizationUnits.map((unit) => (
                 <option value={unit.id} key={unit.id}>
                   {unit.name}
@@ -261,51 +263,51 @@ export function AdminUsersPanel() {
             </select>
           </label>
           <label className="filter-field">
-            <span>Trạng thái</span>
+            <span>{t("Trạng thái")}</span>
             <select
               name="status"
               defaultValue={filters.status ?? ""}
               onChange={(event) => void handleFilterChange(event)}
             >
-              <option value="">Tất cả</option>
-              <option value="active">Đang hoạt động</option>
-              <option value="locked">Bị khóa</option>
-              <option value="disabled">Vô hiệu hóa</option>
+              <option value="">{t("Tất cả")}</option>
+              <option value="active">{t("Đang hoạt động")}</option>
+              <option value="locked">{t("Bị khóa")}</option>
+              <option value="disabled">{t("Vô hiệu hóa")}</option>
             </select>
           </label>
           <div className="button-row">
             <button className="button primary" type="submit">
               <Search size={16} aria-hidden="true" />
-              {state === "loading" ? "Đang lọc" : "Lọc"}
+              {state === "loading" ? t("Đang lọc") : t("Lọc")}
             </button>
             <button className="button" type="button" onClick={(event) => void clearFilters(event.currentTarget.form!)}>
               <X size={16} aria-hidden="true" />
-              Xóa lọc
+              {t("Xóa lọc")}
             </button>
           </div>
         </form>
         {state === "ready" && users.length === 0 ? (
           <EmptyState
-            title={hasAppliedFilters ? "Không có tài khoản phù hợp" : "Chưa có tài khoản"}
+            title={hasAppliedFilters ? t("Không có tài khoản phù hợp") : t("Chưa có tài khoản")}
             message={
               hasAppliedFilters
-                ? "Đổi điều kiện lọc hoặc xóa lọc để xem danh sách mặc định."
-                : "Tạo tài khoản đầu tiên để gán vai trò và phạm vi đơn vị."
+                ? t("Đổi điều kiện lọc hoặc xóa lọc để xem danh sách mặc định.")
+                : t("Tạo tài khoản đầu tiên để gán vai trò và phạm vi đơn vị.")
             }
           />
         ) : null}
         {state === "ready" && users.length > 0 ? (
           <>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Danh sách tài khoản">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách tài khoản")}>
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Tài khoản</th>
-                    <th>Vai trò</th>
-                    <th>Đơn vị</th>
-                    <th>Chức danh</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th>{t("Tài khoản")}</th>
+                    <th>{t("Vai trò")}</th>
+                    <th>{t("Đơn vị")}</th>
+                    <th>{t("Chức danh")}</th>
+                    <th>{t("Trạng thái")}</th>
+                    <th>{t("Thao tác")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -315,7 +317,7 @@ export function AdminUsersPanel() {
                         <span className="record-title">{user.displayName}</span>
                         <span className="record-meta">{user.username}</span>
                       </td>
-                      <td>{roles.find((role) => role.code === user.systemRole)?.label ?? "Chưa xác định"}</td>
+                      <td>{roles.find((role) => role.code === user.systemRole)?.label ?? t("Chưa xác định")}</td>
                       <td>{user.unit}</td>
                       <td>
                         {user.positions?.length ? user.positions.map((position) => (
@@ -324,22 +326,22 @@ export function AdminUsersPanel() {
                       </td>
                       <td>
                         <StatusBadge status={user.status === "active" ? "approved" : "blocked"} />
-                        <span className="record-meta">{user.status === "active" ? "Được truy cập" : "Bị chặn truy cập"}</span>
+                        <span className="record-meta">{user.status === "active" ? t("Được truy cập") : t("Bị chặn truy cập")}</span>
                       </td>
                       <td>
                         <div className="button-row">
                           <button className="button" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingUser(user); }}>
                             <Edit3 size={16} aria-hidden="true" />
-                            Sửa
+                            {t("Sửa")}
                           </button>
-                          <button className="button" type="button" onClick={() => void handlePasswordReset(user)}><KeyRound size={16} aria-hidden="true" />Đặt lại MK</button>
+                          <button className="button" type="button" onClick={() => void handlePasswordReset(user)}><KeyRound size={16} aria-hidden="true" />{t("Đặt lại MK")}</button>
                           <button
                             className={user.status === "active" ? "button danger" : "button"}
                             type="button"
                             onClick={() => void handleStatusChange(user.id, user.status === "active" ? "locked" : "active")}
                           >
                             {user.status === "active" ? <Lock size={16} aria-hidden="true" /> : <Unlock size={16} aria-hidden="true" />}
-                            {user.status === "active" ? "Khóa" : "Mở"}
+                            {user.status === "active" ? t("Khóa") : t("Mở")}
                           </button>
                         </div>
                       </td>
@@ -359,21 +361,21 @@ export function AdminUsersPanel() {
                     <StatusBadge status={user.status === "active" ? "approved" : "blocked"} />
                   </div>
                   <span className="record-meta">
-                    {roles.find((role) => role.code === user.systemRole)?.label ?? "Chưa xác định"} - {user.unit}
+                    {roles.find((role) => role.code === user.systemRole)?.label ?? t("Chưa xác định")} - {user.unit}
                   </span>
                   <div className="button-row">
                     <button className="button" type="button" onClick={() => { setFormError(""); setMessage(""); setEditingUser(user); }}>
                       <Edit3 size={16} aria-hidden="true" />
-                      Sửa
+                      {t("Sửa")}
                     </button>
-                    <button className="button" type="button" onClick={() => void handlePasswordReset(user)}><KeyRound size={16} aria-hidden="true" />Đặt lại mật khẩu</button>
+                    <button className="button" type="button" onClick={() => void handlePasswordReset(user)}><KeyRound size={16} aria-hidden="true" />{t("Đặt lại mật khẩu")}</button>
                     <button
                       className={user.status === "active" ? "button danger" : "button"}
                       type="button"
                       onClick={() => void handleStatusChange(user.id, user.status === "active" ? "locked" : "active")}
                     >
                       {user.status === "active" ? <Lock size={16} aria-hidden="true" /> : <Unlock size={16} aria-hidden="true" />}
-                      {user.status === "active" ? "Khóa tài khoản" : "Mở tài khoản"}
+                      {user.status === "active" ? t("Khóa tài khoản") : t("Mở tài khoản")}
                     </button>
                   </div>
                 </article>
@@ -383,29 +385,29 @@ export function AdminUsersPanel() {
         ) : null}
       </SectionCard>
 
-      {showCreate || editingUser ? <Dialog className="form-dialog" label={editingUser ? "Cập nhật tài khoản" : "Tạo tài khoản"} onClose={() => { setShowCreate(false); setEditingUser(null); }}>
-      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); setEditingUser(null); }}>Đóng</button>}
-        title={editingUser ? "Cập nhật tài khoản" : "Tạo tài khoản"}
-        subtitle={editingUser ? editingUser.username : "Gán vai trò chính và phạm vi đơn vị ngay khi tạo"}
+      {showCreate || editingUser ? <Dialog className="form-dialog" label={editingUser ? t("Cập nhật tài khoản") : t("Tạo tài khoản")} onClose={() => { setShowCreate(false); setEditingUser(null); }}>
+      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); setEditingUser(null); }}>{t("Đóng")}</button>}
+        title={editingUser ? t("Cập nhật tài khoản") : t("Tạo tài khoản")}
+        subtitle={editingUser ? editingUser.username : t("Gán vai trò chính và phạm vi đơn vị ngay khi tạo")}
       >
         {editingUser ? (
           <>
           <form className="admin-form" key={editingUser.id} onSubmit={(event) => void handleEditUser(event)}>
             <label className="field">
-              <span>Tên đăng nhập</span>
+              <span>{t("Tên đăng nhập")}</span>
               <input value={editingUser.username} disabled />
             </label>
             <label className="field">
-              <span>Họ tên hiển thị</span>
+              <span>{t("Họ tên hiển thị")}</span>
               <input name="displayName" defaultValue={editingUser.displayName} autoComplete="name" />
             </label>
             <label className="field">
-              <span>Thư công vụ</span>
+              <span>{t("Thư công vụ")}</span>
               <input name="credentialEmail" type="email" autoComplete="off" defaultValue={editingUser.credentialEmail ?? ""} />
-              <small className="record-meta">Nhận mã xác thực hai lớp khi đăng nhập; bắt buộc với lãnh đạo, Phòng KHQS và quản trị.</small>
+              <small className="record-meta">{t("Nhận mã xác thực hai lớp khi đăng nhập; bắt buộc với lãnh đạo, Phòng KHQS và quản trị.")}</small>
             </label>
             <label className="field">
-              <span>Vai trò</span>
+              <span>{t("Vai trò")}</span>
               <select name="systemRole" defaultValue={editingUser.systemRole ?? ""}>
                 {/* Tài khoản Sinh viên chỉ sinh ra từ tự đăng ký; không đổi vai trò qua lại. */}
                 {roles.filter((role) => role.code !== "STUDENT_USER" || editingUser.systemRole === "STUDENT_USER").map((role) => (
@@ -416,10 +418,10 @@ export function AdminUsersPanel() {
               </select>
             </label>
             <label className="field">
-              <span>Phạm vi đơn vị</span>
+              <span>{t("Phạm vi đơn vị")}</span>
               <select name="organizationUnitId" defaultValue={editingUser.organizationUnitId ?? ""}>
                 <option value="" disabled>
-                  Chọn đơn vị
+                  {t("Chọn đơn vị")}
                 </option>
                 {organizationUnits.map((unit) => (
                   <option value={unit.id} key={unit.id}>
@@ -433,11 +435,11 @@ export function AdminUsersPanel() {
             <div className="button-row">
               <button className="button primary" type="submit" disabled={isSubmitting}>
                 <Save size={16} aria-hidden="true" />
-                {isSubmitting ? "Đang lưu" : "Lưu thay đổi"}
+                {isSubmitting ? t("Đang lưu") : t("Lưu thay đổi")}
               </button>
               <button className="button" type="button" onClick={() => setEditingUser(null)}>
                 <X size={16} aria-hidden="true" />
-                Hủy
+                {t("Hủy")}
               </button>
             </div>
           </form>
@@ -454,31 +456,31 @@ export function AdminUsersPanel() {
         ) : (
           <form className="admin-form" key="create-user" onSubmit={(event) => void handleCreateUser(event)}>
             <label className="field">
-              <span>Tên đăng nhập</span>
+              <span>{t("Tên đăng nhập")}</span>
               <input name="username" autoComplete="username" />
             </label>
             <label className="field">
-              <span>Họ tên hiển thị</span>
+              <span>{t("Họ tên hiển thị")}</span>
               <input name="displayName" autoComplete="name" />
             </label>
             <label className="field">
-              <span>Thư công vụ</span>
+              <span>{t("Thư công vụ")}</span>
               <input name="credentialEmail" type="email" autoComplete="off" />
-              <small className="record-meta">Nhận mã xác thực hai lớp khi đăng nhập; bắt buộc với lãnh đạo, Phòng KHQS và quản trị.</small>
+              <small className="record-meta">{t("Nhận mã xác thực hai lớp khi đăng nhập; bắt buộc với lãnh đạo, Phòng KHQS và quản trị.")}</small>
             </label>
             <label className="field">
-              <span>Mật khẩu khởi tạo</span>
+              <span>{t("Mật khẩu khởi tạo")}</span>
               <input name="password" type="password" autoComplete="new-password" />
             </label>
             <label className="field">
-              <span>Xác nhận mật khẩu</span>
+              <span>{t("Xác nhận mật khẩu")}</span>
               <input name="confirmPassword" type="password" autoComplete="new-password" />
             </label>
             <label className="field">
-              <span>Vai trò</span>
+              <span>{t("Vai trò")}</span>
               <select name="systemRole" defaultValue="">
                 <option value="" disabled>
-                  Chọn vai trò
+                  {t("Chọn vai trò")}
                 </option>
                 {roles.map((role) => (
                   <option value={role.code} key={role.id}>
@@ -488,10 +490,10 @@ export function AdminUsersPanel() {
               </select>
             </label>
             <label className="field">
-              <span>Phạm vi đơn vị</span>
+              <span>{t("Phạm vi đơn vị")}</span>
               <select name="organizationUnitId" defaultValue="">
                 <option value="" disabled>
-                  Chọn đơn vị
+                  {t("Chọn đơn vị")}
                 </option>
                 {organizationUnits.map((unit) => (
                   <option value={unit.id} key={unit.id}>
@@ -504,7 +506,7 @@ export function AdminUsersPanel() {
             {message ? <p className="state-message success">{message}</p> : null}
             <button className="button primary" type="submit" disabled={isSubmitting}>
               {isSubmitting ? <Save size={16} aria-hidden="true" /> : <UserPlus size={16} aria-hidden="true" />}
-              {isSubmitting ? "Đang lưu" : "Tạo tài khoản"}
+              {isSubmitting ? t("Đang lưu") : t("Tạo tài khoản")}
             </button>
           </form>
         )}

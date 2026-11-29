@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { loadParticipantPolicy, updateParticipantPolicy, type ParticipantPolicyConfig, type ParticipantPolicyEntry } from "@/lib/admin-api";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 
 const COLUMNS: Array<{ key: keyof ParticipantPolicyEntry; label: string }> = [
   { key: "pi", label: "Được làm PI/thành viên" },
@@ -13,6 +14,7 @@ const COLUMNS: Array<{ key: keyof ParticipantPolicyEntry; label: string }> = [
 
 /** D-041: bảng TP/TB/CV × "Được làm PI/thành viên", "Xem dữ liệu quản lý", "Phụ trách" trên hồ sơ/đề tài mình tham gia. */
 export function AdminParticipantPolicyPanel() {
+  const { t, tf } = useI18n();
   const [config, setConfig] = useState<ParticipantPolicyConfig | null>(null);
   const [draft, setDraft] = useState<Record<string, ParticipantPolicyEntry>>({});
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -49,9 +51,9 @@ export function AdminParticipantPolicyPanel() {
       const saved = await updateParticipantPolicy(draft);
       setConfig(saved);
       setDraft(saved.policy);
-      setSuccess("Đã lưu cấu hình");
+      setSuccess(t("Đã lưu cấu hình"));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Không thể lưu cấu hình.");
+      setError(caught instanceof Error ? caught.message : t("Không thể lưu cấu hình."));
     } finally {
       setSaving(false);
     }
@@ -60,12 +62,12 @@ export function AdminParticipantPolicyPanel() {
   const savedAt = config?.updatedAt ? new Date(config.updatedAt).toLocaleString("vi-VN") : null;
 
   return (
-    <section aria-label="Cấu hình người tham gia hồ sơ">
-      <h2>Phòng KHQS tham gia hồ sơ</h2>
-      {state === "loading" ? <p className="state-message">Đang tải cấu hình...</p> : null}
-      {state === "error" ? <p className="state-message error">{error || "Không thể tải cấu hình người tham gia hồ sơ."}</p> : null}
+    <section aria-label={t("Cấu hình người tham gia hồ sơ")}>
+      <h2>{t("Phòng KHQS tham gia hồ sơ")}</h2>
+      {state === "loading" ? <p className="state-message">{t("Đang tải cấu hình...")}</p> : null}
+      {state === "error" ? <p className="state-message error">{error || t("Không thể tải cấu hình người tham gia hồ sơ.")}</p> : null}
       {state === "ready" && config ? (
-        <SectionCard title="TP, TB, CV làm PI/thành viên" subtitle="Tắt làm PI chỉ chặn tạo nháp mới và thêm thành viên mới. Xem chỉ mở đọc tiến độ, hội đồng, phiếu và tổng hợp. Phụ trách (kéo theo Xem) cho phép thao tác quản lý trên hồ sơ/đề tài mình tham gia, kể cả xử lý tờ trình; vẫn không chấm điểm, không tự rà soát tờ trình mình lập.">
+        <SectionCard title={t("TP, TB, CV làm PI/thành viên")} subtitle={t("Tắt làm PI chỉ chặn tạo nháp mới và thêm thành viên mới. Xem chỉ mở đọc tiến độ, hội đồng, phiếu và tổng hợp. Phụ trách (kéo theo Xem) cho phép thao tác quản lý trên hồ sơ/đề tài mình tham gia, kể cả xử lý tờ trình; vẫn không chấm điểm, không tự rà soát tờ trình mình lập.")}>
           <form
             className="admin-form"
             onSubmit={(event) => {
@@ -73,13 +75,13 @@ export function AdminParticipantPolicyPanel() {
               if (!unchanged && !saving) void save();
             }}
           >
-            {config.isDefault ? <div><span className="status-badge info">Mặc định</span></div> : null}
+            {config.isDefault ? <div><span className="status-badge info">{t("Mặc định")}</span></div> : null}
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th scope="col">Vai trò</th>
-                    {COLUMNS.map((column) => <th key={column.key} scope="col">{column.label}</th>)}
+                    <th scope="col">{t("Vai trò")}</th>
+                    {COLUMNS.map((column) => <th key={column.key} scope="col">{t(column.label)}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -93,7 +95,7 @@ export function AdminParticipantPolicyPanel() {
                         <td key={column.key}>
                           <input
                             type="checkbox"
-                            aria-label={`${role.label}: ${column.label}`}
+                            aria-label={`${role.label}: ${t(column.label)}`}
                             checked={impliedView || (draft[role.code]?.[column.key] ?? false)}
                             disabled={saving || impliedView}
                             aria-describedby={impliedView ? `implied-view-${role.code}` : undefined}
@@ -103,7 +105,7 @@ export function AdminParticipantPolicyPanel() {
                               setDraft((current) => ({ ...current, [role.code]: { ...current[role.code]!, [column.key]: checked } }));
                             }}
                           />
-                          {impliedView ? <span id={`implied-view-${role.code}`} className="record-meta"> Bật Phụ trách thì luôn được xem</span> : null}
+                          {impliedView ? <span id={`implied-view-${role.code}`} className="record-meta">{" "}{t("Bật Phụ trách thì luôn được xem")}</span> : null}
                         </td>
                         );
                       })}
@@ -114,12 +116,12 @@ export function AdminParticipantPolicyPanel() {
             </div>
             <div aria-live="polite">
               {error ? <p className="form-error">{error}</p> : null}
-              {success ? <p className="state-message success">{success}{savedAt ? ` (cập nhật ${savedAt})` : ""}</p> : null}
-              {!success && savedAt ? <p className="record-meta">Cập nhật lần cuối: {savedAt}</p> : null}
+              {success ? <p className="state-message success">{success}{savedAt ? ` ${tf("(cập nhật {time})", { time: savedAt })}` : ""}</p> : null}
+              {!success && savedAt ? <p className="record-meta">{tf("Cập nhật lần cuối: {time}", { time: savedAt })}</p> : null}
             </div>
-            <button className="button primary" type="submit" disabled={saving || unchanged} title={unchanged ? "Chưa có thay đổi" : undefined}>
+            <button className="button primary" type="submit" disabled={saving || unchanged} title={unchanged ? t("Chưa có thay đổi") : undefined}>
               <Save size={16} aria-hidden="true" />
-              {saving ? "Đang lưu" : "Lưu"}
+              {saving ? t("Đang lưu") : t("Lưu")}
             </button>
           </form>
         </SectionCard>

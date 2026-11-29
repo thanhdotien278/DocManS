@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
 import { HEALTH_LABELS, type ProjectHealthCode, type UnitHealthRow } from "@/lib/dashboard-api";
 
 const COLUMNS: ProjectHealthCode[] = ["on_track", "at_risk", "delayed", "completed"];
@@ -18,8 +19,9 @@ export function UnitHealthHeatmap({
   rows: UnitHealthRow[];
   onSelectCell: (selection: { unitId: string; unitName: string; health?: ProjectHealthCode }) => void;
 }) {
+  const { t, tf } = useI18n();
   if (!rows.length) {
-    return <p className="viz-empty">Chưa có đề tài nào trong phạm vi lọc để lập bản đồ nhiệt đơn vị.</p>;
+    return <p className="viz-empty">{t("Chưa có đề tài nào trong phạm vi lọc để lập bản đồ nhiệt đơn vị.")}</p>;
   }
 
   const maxCell = Math.max(
@@ -28,18 +30,18 @@ export function UnitHealthHeatmap({
   );
 
   return (
-    <div className="heatmap-wrap" tabIndex={0} role="region" aria-label="Bản đồ nhiệt Đơn vị và Sức khoẻ đề tài">
+    <div className="heatmap-wrap" tabIndex={0} role="region" aria-label={t("Bản đồ nhiệt Đơn vị và Sức khoẻ đề tài")}>
       <table className="heatmap">
         <thead>
           <tr>
-            <th scope="col">Đơn vị chủ trì</th>
+            <th scope="col">{t("Đơn vị chủ trì")}</th>
             {COLUMNS.map((col) => (
               <th key={col} scope="col" className="heatmap-col-head">
-                {HEALTH_LABELS[col]}
+                {t(HEALTH_LABELS[col])}
               </th>
             ))}
             <th scope="col" className="heatmap-col-head">
-              Tổng
+              {t("Tổng")}
             </th>
           </tr>
         </thead>
@@ -64,7 +66,7 @@ export function UnitHealthHeatmap({
                       className={`heatmap-cell ${cellIntensityClass(col, val, maxCell)}`}
                       disabled={val === 0}
                       onClick={() => onSelectCell({ unitId: row.unitId, unitName: row.unitName, health: col })}
-                      aria-label={`${row.unitName} — ${HEALTH_LABELS[col]}: ${val} đề tài`}
+                      aria-label={tf("{unit} — {health}: {count} đề tài", { unit: row.unitName, health: t(HEALTH_LABELS[col]), count: val })}
                     >
                       {val}
                     </button>
@@ -76,7 +78,7 @@ export function UnitHealthHeatmap({
                   type="button"
                   className="heatmap-cell heatmap-total"
                   onClick={() => onSelectCell({ unitId: row.unitId, unitName: row.unitName })}
-                  aria-label={`${row.unitName} — Tổng số: ${row.total} đề tài`}
+                  aria-label={tf("{unit} — Tổng số: {count} đề tài", { unit: row.unitName, count: row.total })}
                 >
                   {row.total}
                 </button>

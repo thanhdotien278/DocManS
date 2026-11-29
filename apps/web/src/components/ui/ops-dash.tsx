@@ -1,3 +1,5 @@
+import { T } from "@/lib/i18n";
+
 // Mảnh dùng chung của các dashboard vận hành (QT, CV): định dạng giờ Việt Nam và thanh xếp hạng.
 const vnParts = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 // "15/11 13:16": Intl vi-VN tự đặt giờ trước và dùng gạch ngang, nên ghép lại theo thứ tự quen dùng.
@@ -28,7 +30,7 @@ export function RankedBars({ title, rows, footer }: { title: string; rows: Array
           ))}
         </ul>
       ) : (
-        <p className="record-meta">Chưa có dữ liệu.</p>
+        <p className="record-meta"><T>{"Chưa có dữ liệu."}</T></p>
       )}
       {footer ? <p className="record-meta">{footer}</p> : null}
     </div>

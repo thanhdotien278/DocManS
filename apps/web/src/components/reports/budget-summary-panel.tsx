@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { SectionCard } from "@/components/ui/section-card";
 import {
@@ -19,6 +20,7 @@ import { INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME_UPPER } from "@/lib/instit
  * chỉ hiển thị tổng hợp theo đơn vị và cấp đề tài, không lộ kinh phí từng hồ sơ/đề tài.
  */
 export function BudgetSummaryPanel() {
+  const { t, tf } = useI18n();
   const [proposals, setProposals] = useState<DashboardDistributionResponse | null>(null);
   const [projects, setProjects] = useState<DashboardDistributionResponse | null>(null);
   const [error, setError] = useState("");
@@ -29,7 +31,7 @@ export function BudgetSummaryPanel() {
         setProposals(proposalData);
         setProjects(projectData);
       })
-      .catch(() => setError("Không tải được báo cáo kinh phí tổng hợp."));
+      .catch(() => setError(t("Không tải được báo cáo kinh phí tổng hợp.")));
   }, []);
 
   async function exportSummaryExcel() {
@@ -54,7 +56,7 @@ export function BudgetSummaryPanel() {
   }
 
   if (error) return <p className="state-message error">{error}</p>;
-  if (!proposals || !projects) return <p className="state-message">Đang tải báo cáo kinh phí tổng hợp...</p>;
+  if (!proposals || !projects) return <p className="state-message">{t("Đang tải báo cáo kinh phí tổng hợp...")}</p>;
 
   const renderGroupTable = (title: string, rows: DistributionBucket[], labelOf: (row: DistributionBucket) => string) => (
     <SectionCard title={title} subtitle="Số liệu tổng hợp, không hiển thị kinh phí từng đề tài">
@@ -62,16 +64,16 @@ export function BudgetSummaryPanel() {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Nhóm</th>
-              <th>Số đề tài</th>
-              <th>Kinh phí cấp</th>
-              <th>Đã giải ngân</th>
+              <th>{t("Nhóm")}</th>
+              <th>{t("Số đề tài")}</th>
+              <th>{t("Kinh phí cấp")}</th>
+              <th>{t("Đã giải ngân")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.key}>
-                <td>{labelOf(row)}</td>
+                <td>{t(labelOf(row))}</td>
                 <td>{row.count}</td>
                 <td>{formatMoneyVnd(row.totalBudget ?? 0)}</td>
                 <td>{formatMoneyVnd(row.totalDisbursed ?? 0)}</td>
@@ -88,13 +90,13 @@ export function BudgetSummaryPanel() {
       <div className="no-print" style={{ display: "flex", justifyContent: "flex-end" }}>
         <button type="button" className="button secondary" onClick={() => void exportSummaryExcel()}>
           <FileSpreadsheet size={15} aria-hidden="true" />
-          Xuất Excel tổng hợp
+          {t("Xuất Excel tổng hợp")}
         </button>
       </div>
       <div className="kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
-        <KpiCard label="Dự toán hồ sơ đề xuất" value={formatMoneyVnd(proposals.totals.totalBudget)} meta={`${proposals.totals.count} hồ sơ`} />
-        <KpiCard label="Kinh phí cấp cho đề tài" value={formatMoneyVnd(projects.totals.totalBudget)} meta={`${projects.totals.count} đề tài`} />
-        <KpiCard label="Đã giải ngân" value={formatMoneyVnd(projects.totals.totalDisbursed)} meta={projects.totals.totalBudget ? `${Math.round((projects.totals.totalDisbursed / projects.totals.totalBudget) * 100)}% kinh phí cấp` : "—"} />
+        <KpiCard label="Dự toán hồ sơ đề xuất" value={formatMoneyVnd(proposals.totals.totalBudget)} meta={tf("{count} hồ sơ", { count: proposals.totals.count })} />
+        <KpiCard label="Kinh phí cấp cho đề tài" value={formatMoneyVnd(projects.totals.totalBudget)} meta={tf("{count} đề tài", { count: projects.totals.count })} />
+        <KpiCard label="Đã giải ngân" value={formatMoneyVnd(projects.totals.totalDisbursed)} meta={projects.totals.totalBudget ? tf("{percent}% kinh phí cấp", { percent: Math.round((projects.totals.totalDisbursed / projects.totals.totalBudget) * 100) }) : "—"} />
         <KpiCard label="Đã quyết toán" value={formatMoneyVnd(projects.totals.totalSettled)} meta="Tổng số đã quyết toán" />
       </div>
       {renderGroupTable("Kinh phí theo đơn vị chủ trì", projects.byUnit, (row) => row.label || row.key)}

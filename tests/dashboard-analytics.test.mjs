@@ -831,8 +831,8 @@ test("9. Dashboard UI Integration: 2-tab layout, ChartCard chart/table toggle, >
   assert.doesNotMatch(heatmapSrc, /unitCode/);
 
   assert.match(vizSrc, /className="view-toggle"/);
-  assert.match(vizSrc, />\s*Biểu đồ\s*<\/button>/);
-  assert.match(vizSrc, />\s*Bảng\s*<\/button>/);
+  assert.match(vizSrc, />\s*\{t\("Biểu đồ"\)\}\s*<\/button>/);
+  assert.match(vizSrc, />\s*\{t\("Bảng"\)\}\s*<\/button>/);
   assert.match(vizSrc, /aria-pressed=\{view === "chart"\}/);
   assert.match(vizSrc, /tabIndex=\{0\}[^>]*role="region"/);
 
@@ -1053,6 +1053,8 @@ test("11. Unit Progress Rules & Executable Web Helpers / React SSR Render", asyn
         if (name === "react") return react;
         if (name === "react/jsx-runtime") return jsxRuntime;
         if (name === "lucide-react") return new Proxy({}, { get: () => () => null });
+        // Giao diện tiếng Việt: t trả nguyên khóa, tf thay {biến}.
+        if (name === "@/lib/i18n") return { useI18n: () => ({ lang: "vi", t: (vi) => vi, tf: (vi, vars) => vi.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? "")) }) };
         if (name === "next/link") {
           return {
             __esModule: true,

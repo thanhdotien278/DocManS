@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FileDown, FileText, Printer, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import { useI18n } from "@/lib/i18n";
 
 export interface OfficialDocumentDialogProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export function OfficialDocumentDialog({
   onDownloadWord,
   wordButtonLabel = "Tải file Word (.docx)"
 }: OfficialDocumentDialogProps) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,14 +37,14 @@ export function OfficialDocumentDialog({
     try {
       await onDownloadWord();
     } catch {
-      setError("Không tạo được tệp Word. Vui lòng thử lại.");
+      setError(t("Không tạo được tệp Word. Vui lòng thử lại."));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog className="decision-dialog" label={title} onClose={onClose}>
+    <Dialog className="decision-dialog" label={t(title)} onClose={onClose}>
       <div className="decision-dialog-toolbar no-print">
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <div
@@ -60,22 +62,22 @@ export function OfficialDocumentDialog({
             <FileText size={18} aria-hidden="true" />
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>{title}</div>
-            {subtitle ? <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{subtitle}</div> : null}
+            <div style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>{t(title)}</div>
+            {subtitle ? <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{t(subtitle)}</div> : null}
           </div>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="button secondary" disabled={busy} onClick={() => void handleDownloadWord()}>
             <FileDown size={15} aria-hidden="true" />
-            {busy ? "Đang tạo Word…" : wordButtonLabel}
+            {busy ? t("Đang tạo Word…") : t(wordButtonLabel)}
           </button>
           <button type="button" className="button primary" onClick={() => window.print()}>
             <Printer size={15} aria-hidden="true" />
-            In / Lưu PDF
+            {t("In / Lưu PDF")}
           </button>
-          <button type="button" className="button secondary" onClick={onClose} aria-label="Đóng hộp thoại">
+          <button type="button" className="button secondary" onClick={onClose} aria-label={t("Đóng hộp thoại")}>
             <X size={16} aria-hidden="true" />
-            Đóng
+            {t("Đóng")}
           </button>
         </div>
       </div>

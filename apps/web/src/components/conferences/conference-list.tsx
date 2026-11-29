@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import { useI18n } from "@/lib/i18n";
 import { formatIntakeDate } from "@/lib/intake-dates";
 import { CONFERENCE_STATUS_TONES, createConference, listConferences, listHostUnits, type ConferenceStatus, type ConferenceSummary, type UnitOption } from "@/lib/conferences-api";
 import { ConferenceFields, EMPTY_CONFERENCE_FORM, formToPayload, useConferenceForm } from "./conference-form";
 
 export function ConferenceList() {
+  const { t, tf } = useI18n();
   const router = useRouter();
   // Theo quyền máy chủ trả về; máy chủ vẫn kiểm tra lại khi tạo.
   const [canCreate, setCanCreate] = useState(false);
@@ -48,29 +50,29 @@ export function ConferenceList() {
 
   return <div className="form-section-inline">
     {canCreate ? <SectionCard title="Hội nghị mới" subtitle={creating ? "Sau khi tạo, giao chuyên viên phụ trách để bắt đầu mời khách và nhận bài." : undefined}>
-      {!creating ? <div className="button-row"><button className="button primary" type="button" onClick={() => setCreating(true)}>Tạo hội nghị</button></div> : <div className="form-section-inline">
+      {!creating ? <div className="button-row"><button className="button primary" type="button" onClick={() => setCreating(true)}>{t("Tạo hội nghị")}</button></div> : <div className="form-section-inline">
         <ConferenceFields form={form} onChange={setForm} units={units} />
-        {problem && form.title ? <p className="field-hint">{problem}</p> : null}
-        {message ? <p role="alert">{message}</p> : null}
-        <div className="button-row"><button className="button primary" type="button" disabled={busy || !!problem} onClick={() => void submit()}>{busy ? "Đang lưu" : "Tạo hội nghị"}</button><button className="button" type="button" onClick={() => setCreating(false)}>Đóng</button></div>
+        {problem && form.title ? <p className="field-hint">{t(problem)}</p> : null}
+        {message ? <p role="alert">{t(message)}</p> : null}
+        <div className="button-row"><button className="button primary" type="button" disabled={busy || !!problem} onClick={() => void submit()}>{t(busy ? "Đang lưu" : "Tạo hội nghị")}</button><button className="button" type="button" onClick={() => setCreating(false)}>{t("Đóng")}</button></div>
       </div>}
     </SectionCard> : null}
 
     <SectionCard title="Hội nghị khoa học" subtitle="Hiển thị theo quyền: hội nghị trong phạm vi của bạn hoặc bạn được giao phụ trách">
       <div className="form-grid two">
-        <label className="field"><span>Tìm kiếm</span><input value={keyword} placeholder="Mã, tên, địa điểm, chuyên viên…" onChange={(event) => setKeyword(event.target.value)} /></label>
-        <label className="field"><span>Trạng thái</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | ConferenceStatus)}><option value="">Tất cả</option>{statuses.map(([status, label]) => <option key={status} value={status}>{label}</option>)}</select></label>
+        <label className="field"><span>{t("Tìm kiếm")}</span><input value={keyword} placeholder={t("Mã, tên, địa điểm, chuyên viên…")} onChange={(event) => setKeyword(event.target.value)} /></label>
+        <label className="field"><span>{t("Trạng thái")}</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | ConferenceStatus)}><option value="">{t("Tất cả")}</option>{statuses.map(([status, label]) => <option key={status} value={status}>{t(label)}</option>)}</select></label>
       </div>
-      {state === "loading" ? <p>Đang tải…</p> : state === "error" ? <p role="alert">{message || "Không tải được danh sách."}</p> : !visible.length ? <EmptyState title={conferences.length ? "Không có hội nghị phù hợp" : "Chưa có hội nghị"} message="Hội nghị trong phạm vi của bạn sẽ hiện ở đây." /> : <div className="table-wrap"><table className="data-table">
-        <thead><tr><th>Mã</th><th>Tên hội nghị</th><th>Thời gian</th><th>Chuyên viên phụ trách</th><th>Khách mời</th><th>Bài nộp</th><th>Trạng thái</th><th /></tr></thead>
+      {state === "loading" ? <p>{t("Đang tải…")}</p> : state === "error" ? <p role="alert">{t(message || "Không tải được danh sách.")}</p> : !visible.length ? <EmptyState title={conferences.length ? "Không có hội nghị phù hợp" : "Chưa có hội nghị"} message="Hội nghị trong phạm vi của bạn sẽ hiện ở đây." /> : <div className="table-wrap"><table className="data-table">
+        <thead><tr><th>{t("Mã")}</th><th>{t("Tên hội nghị")}</th><th>{t("Thời gian")}</th><th>{t("Chuyên viên phụ trách")}</th><th>{t("Khách mời")}</th><th>{t("Bài nộp")}</th><th>{t("Trạng thái")}</th><th /></tr></thead>
         <tbody>{visible.map((item) => <tr key={item.id}>
           <td>{item.code}</td><td>{item.title}<br /><small>{item.location}</small></td>
           <td>{formatIntakeDate(item.startsAt)}{formatIntakeDate(item.endsAt) !== formatIntakeDate(item.startsAt) ? ` – ${formatIntakeDate(item.endsAt)}` : ""}</td>
-          <td>{item.officer?.displayName ?? <span className="status-badge warning">Chưa giao</span>}</td>
-          <td>{item.counts ? `${item.counts.accepted}/${item.counts.invited} nhận lời` : "—"}</td>
-          <td>{item.counts ? `${item.counts.abstracts} tóm tắt · ${item.counts.fullPapers} toàn văn` : "—"}</td>
-          <td><span className={`status-badge ${CONFERENCE_STATUS_TONES[item.status] ?? "neutral"}`}>{item.statusLabel}</span></td>
-          <td><Link className="button" href={`/conferences/${item.id}`}>Mở</Link></td>
+          <td>{item.officer?.displayName ?? <span className="status-badge warning">{t("Chưa giao")}</span>}</td>
+          <td>{item.counts ? tf("{a}/{b} nhận lời", { a: item.counts.accepted, b: item.counts.invited }) : "—"}</td>
+          <td>{item.counts ? tf("{a} tóm tắt · {b} toàn văn", { a: item.counts.abstracts, b: item.counts.fullPapers }) : "—"}</td>
+          <td><span className={`status-badge ${CONFERENCE_STATUS_TONES[item.status] ?? "neutral"}`}>{t(item.statusLabel)}</span></td>
+          <td><Link className="button" href={`/conferences/${item.id}`}>{t("Mở")}</Link></td>
         </tr>)}</tbody>
       </table></div>}
     </SectionCard>
