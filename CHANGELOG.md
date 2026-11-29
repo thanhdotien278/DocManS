@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Documentation
+
+- Added `ROADMAP.md` (the README now links to it) and `CITATION.cff` for GitHub's "Cite this repository" button.
+
+### Maintenance
+
+- Added `.github/CODEOWNERS` so the maintainer is requested on every pull request, and `.github/dependabot.yml` for weekly npm, GitHub Actions, and Docker updates.
+
 ## [1.3.1] — 2026-11-29
 
 ### Fixed
