@@ -1,6 +1,9 @@
 import "dotenv/config";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "../dist/apps/api/app.module.js";
 import ExcelJS from "exceljs";
 import { createMigratedDatabase } from "./helpers/disposable-database.mjs";
 import { PrismaService } from "../dist/apps/api/infrastructure/prisma/prisma.service.js";
@@ -99,6 +102,42 @@ describe("Scientific conferences on real PostgreSQL", () => {
   after(async () => {
     await db?.$disconnect();
     await database?.drop();
+  });
+
+  it("serves conference routes through the application module", async () => {
+    const originalUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = database.url;
+    let app;
+    try {
+      app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+      await app.listen(0, "127.0.0.1");
+      const base = `${await app.getUrl()}/api/v1`;
+      assert.equal((await fetch(`${base}/conferences`)).status, 401);
+
+      const token = randomUUID();
+      await db.session.create({ data: {
+        id: createHash("sha256").update(token).digest("hex"), userId: head.id,
+        credentialVersion: 0, expiresAt: new Date(Date.now() + 60_000)
+      } });
+      const headers = { Cookie: `rtms_session=${token}` };
+      const conference = await newConference();
+      const list = await fetch(`${base}/conferences`, { headers });
+      assert.equal(list.status, 200);
+      assert.ok((await list.json()).conferences.some(item => item.id === conference.id));
+      const detail = await fetch(`${base}/conferences/${conference.id}`, { headers });
+      assert.equal(detail.status, 200);
+      assert.equal((await detail.json()).conference.title, conference.title);
+      assert.equal((await fetch(`${base}/my-conferences`, { headers })).status, 200);
+      assert.equal((await fetch(`${base}/conferences/${conference.id}/program`, { headers })).status, 200);
+      assert.equal((await fetch(`${base}/conference-papers/missing/versions/missing/download`)).status, 401);
+      const lookup = await fetch(`${base}/public/conference-invitations/lookup`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+      });
+      assert.equal(lookup.status, 400);
+    } finally {
+      await app?.close();
+      process.env.DATABASE_URL = originalUrl;
+    }
   });
 
   it("runs the whole phase-1 flow: create, assign, invite, accept with account creation, submit, revise, close", async () => {
