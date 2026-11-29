@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-11-29
+
+### Fixed
+
+- **Scientific conferences API:** `ConferencesModule` was never registered in the API, so every `/api/v1/conferences` route returned 404 in 1.2.0 and 1.3.0, and the conference pages could not load data. The module is now registered, and a database-backed test checks the conference routes.
+
+### Security
+
+- Patched transitive dependencies through npm `overrides`: `effect` 3.22.x (ReDoS, via `prisma`) and `uuid` 11.1.1 (buffer bounds check, via `exceljs`). This change already shipped in 1.3.0 but was missing from its notes. Advisories for `decode-uri-component` and `stream-json` under `minio` 8.0.7 remain: their patched releases break minio, and the affected code paths are not used.
+
+### Documentation
+
+- The README lists a demo account for every system role and shows screenshots per role. This also shipped in 1.3.0.
+
 ## [1.3.0] — 2026-11-29
 
 ### Added
@@ -65,6 +79,8 @@ First public release on GitHub. Versions 1.0.0 and 1.0.1 were internal deploymen
 - Hardened authentication, file handling, and nginx configuration.
 - File uploads are checked against allowed extensions, size limits, MIME type, and file signature.
 
-[Unreleased]: https://github.com/thanhdotien278/DocManS/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/thanhdotien278/DocManS/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/thanhdotien278/DocManS/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/thanhdotien278/DocManS/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/thanhdotien278/DocManS/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/thanhdotien278/DocManS/releases/tag/v1.1.0
