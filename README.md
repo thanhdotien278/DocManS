@@ -56,7 +56,7 @@ Seeded local accounts for each role are listed in [docs/development/auth-seed-us
 
 | Area | Technology |
 | --- | --- |
-| Frontend | Next.js 15, React 19, TypeScript |
+| Frontend | Next.js 16, React 19, TypeScript |
 | Backend | NestJS 11, TypeScript |
 | Database | PostgreSQL 16, Prisma |
 | Object storage | MinIO (S3-compatible) |

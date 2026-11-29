@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-11-29
+
+### Added
+
+- **English interface:** a VI/EN switch at the top right of the app and on the login page. Vietnamese stays the default, and the choice is saved per browser in the `rtms_lang` cookie. Navigation, page titles, login, shared UI, the feature panels, and catalog options (academic rank, degree, research field) are translated. API messages, date and number formats, and exported documents remain Vietnamese.
+
 ## [1.2.0] — 2026-11-29
 
 ### Added
