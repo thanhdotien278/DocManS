@@ -26,7 +26,7 @@ Seeded local accounts are listed in [docs/development/auth-seed-users.md](docs/d
 
 ## Project conventions
 
-DocManS is an npm/Nx monorepo: `apps/api` (NestJS 11, Prisma 7, PostgreSQL, MinIO) and `apps/web` (Next.js 15, React 19). A few rules that are easy to miss:
+DocManS is an npm/Nx monorepo: `apps/api` (NestJS 11, Prisma 7, PostgreSQL, MinIO) and `apps/web` (Next.js 16, React 19). A few rules that are easy to miss:
 
 - **API imports:** every relative import in `apps/api/src` needs an explicit `.js` extension, and the API cannot import `@rtms/*` workspace packages. `packages/permissions` is mirrored by hand in `apps/api/src/permissions/permission-policy.ts`; keep both in sync.
 - **Validation:** request validation uses hand-written `PipeTransform` objects with Vietnamese error messages, not class-validator. Follow the existing pipes in the module you touch.
