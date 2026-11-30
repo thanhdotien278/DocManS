@@ -1,0 +1,71 @@
+name: Publish release images
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DOCMANS_VERSION: ${{ github.ref_name }}
+      COMPOSE_FILE: docker-compose.prod.yml:docker-compose.ghcr.yml
+      COMPOSE_ENV_FILES: .env.example
+    steps:
+      - name: Validate stable release tag
+        run: |
+          [[ "$DOCMANS_VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish API
+        id: api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: api
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/thanhdotien278/docmans-api:${{ env.DOCMANS_VERSION }}
+
+      - name: Publish Web
+        id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: web
+          platforms: linux/amd64
+          build-args: NEXT_PUBLIC_API_BASE_URL=/api/v1
+          push: true
+          tags: ghcr.io/thanhdotien278/docmans-web:${{ env.DOCMANS_VERSION }}
+
+      - name: Smoke-check published images
+        run: |
+          docker compose pull api web
+          docker compose up --no-build --wait --wait-timeout 240 nginx
+          curl --fail --silent --show-error http://localhost:8080/api/v1/health
+          curl --fail --silent --show-error http://localhost:8080/login -o /dev/null
+
+      - name: Tag verified images
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          tag_image() {
+            image="ghcr.io/thanhdotien278/docmans-$1"
+            docker buildx imagetools create \
+              --tag "$image:${DOCMANS_VERSION%.*}" --tag "$image:latest" "$image@$2"
+          }
+          tag_image api "$API_DIGEST"
+          tag_image web "$WEB_DIGEST"

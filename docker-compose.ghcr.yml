@@ -1,0 +1,10 @@
+# Dùng cùng docker-compose.prod.yml để triển khai bản phát hành đã build.
+services:
+  api:
+    build: !reset null
+    image: ghcr.io/thanhdotien278/docmans-api:${DOCMANS_VERSION:?DOCMANS_VERSION is required}
+    platform: linux/amd64
+  web:
+    build: !reset null
+    image: ghcr.io/thanhdotien278/docmans-web:${DOCMANS_VERSION:?DOCMANS_VERSION is required}
+    platform: linux/amd64

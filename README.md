@@ -304,6 +304,20 @@ Check `.env.example` for new settings before starting the containers. The API st
 
 The provided Compose configuration is a development starting point. Before a production deployment, review secrets, TLS termination, database backups, storage retention, trusted proxy settings, and institution-specific access policies.
 
+### Triển khai production từ GHCR
+
+Khi đẩy tag ổn định dạng `vX.Y.Z`, GitHub Actions xuất bản hai image `docmans-api` và `docmans-web` cho `linux/amd64`. Sau khi kiểm tra API và trang đăng nhập qua Nginx, workflow gắn thêm tag `vX.Y` và `latest`. Dùng tag đầy đủ để cố định phiên bản triển khai.
+
+Từ thư mục gốc của bản phát hành, dùng Docker Compose v2.24.4 trở lên. Sao chép `.env.example` thành `.env` khi cài mới, điền tên miền, thông tin PostgreSQL/MinIO, `CSRF_SECRET` và token Cloudflare Tunnel. Đặt `DOCMANS_VERSION` trong `.env` bằng tag đã xuất bản. Giữ cả hai tệp Compose cùng thư mục `nginx/` và `scripts/minio-init.sh`. Nếu package GHCR là riêng tư, đăng nhập bằng `docker login ghcr.io` với quyền đọc package.
+
+```bash
+docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml up -d --no-build
+```
+
+Next.js nhúng các biến `NEXT_PUBLIC_*` vào mã trình duyệt lúc build. Image Web trên GHCR dùng `NEXT_PUBLIC_API_BASE_URL=/api/v1` để trình duyệt gọi API trên cùng tên miền qua Nginx và dùng nhận diện đơn vị mặc định. Đổi `.env` rồi khởi động lại container không cập nhật các giá trị đã nhúng. Để dùng URL API khác hoặc đổi nhận diện, đặt `NEXT_PUBLIC_API_BASE_URL` và các biến `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME`, `INSTITUTION_OFFICE_NAME` trong `.env`, rồi chạy `docker compose -f docker-compose.prod.yml up -d --build`. Compose truyền nhóm `INSTITUTION_*` cho API lúc chạy và cho Web qua các build arg `NEXT_PUBLIC_INSTITUTION_*`.
+
+
 ## Project Structure
 
 ```text
