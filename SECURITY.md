@@ -6,7 +6,7 @@ DocManS manages research records, personal data, and institutional decisions, so
 
 | Version | Supported |
 | --- | --- |
-| Latest release (1.2.x) | Yes |
+| Latest release (1.3.x) | Yes |
 | `main` branch | Yes |
 | Older releases | No — please upgrade |
 
