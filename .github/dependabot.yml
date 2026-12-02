@@ -7,9 +7,19 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # nx@24 chỉ hỗ trợ peer typescript "^5.8.0 || ^6.0.0" và TS 7 bỏ baseUrl.
+      - dependency-name: "typescript"
+        versions: [">= 7.0.0"]
     groups:
+      # Nhóm toàn bộ @nestjs/* (gồm cả major) để tránh lỗi peerDependency ERESOLVE.
+      nestjs:
+        patterns:
+          - "@nestjs/*"
       # Gom bản minor/patch vào một PR mỗi tuần; bản major vẫn tách riêng để review kỹ.
       npm-minor-patch:
+        exclude-patterns:
+          - "@nestjs/*"
         update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
