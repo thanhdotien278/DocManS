@@ -266,6 +266,18 @@ docker compose logs -f api web
 
 Check `.env.example` for new settings before starting the containers. The API startup applies migrations and reruns the seed.
 
+### Pre-built release images
+
+Each version tag (`vX.Y.Z`) publishes `linux/amd64` images to GitHub Container Registry: `ghcr.io/thanhdotien278/docmans-api` and `ghcr.io/thanhdotien278/docmans-web`, tagged `X.Y.Z`, `X.Y` and `latest`. To run a release with `docker-compose.prod.yml` without building from source:
+
+```bash
+export DOCMANS_VERSION=1.4.0
+docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml pull api web
+docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml up -d --no-build
+```
+
+`NEXT_PUBLIC_*` values are embedded when the web image is built. The published web image calls the API at `/api/v1` on the same origin (through the bundled nginx) and shows the neutral institution names. To use your own `INSTITUTION_*` names or a separate API origin, build from source with `docker-compose.prod.yml` as before. The API image reads `INSTITUTION_*` at runtime, so emails and document numbers use your `.env` values either way.
+
 ### Troubleshooting startup
 
 - **Cannot connect to the Docker daemon:** start Docker Desktop or the Docker Engine service, then retry `docker info`.

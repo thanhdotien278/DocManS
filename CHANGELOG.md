@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Version tags (`v*`) publish pre-built `docmans-api` and `docmans-web` images to GHCR, and `docker-compose.ghcr.yml` runs a release from them (#84).
+
 ### Documentation
 
 - Added `ROADMAP.md` (the README now links to it) and `CITATION.cff` for GitHub's "Cite this repository" button.
