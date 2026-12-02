@@ -108,7 +108,7 @@ jobs:
           EOF
           docker compose -f docker-compose.prod.yml --env-file /tmp/ci.env config --quiet
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build Dockerfile api target (no push)
         uses: docker/build-push-action@v6
