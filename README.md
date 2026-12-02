@@ -15,6 +15,19 @@
 
 DocManS was first built for the research-management office of an academy in Vietnam and is designed to be adapted by any educational institution that needs transparent, accountable research administration. It is free to use, inspect, modify, and contribute to under the MIT License.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/dashboard.png" alt="Research statistics dashboard with KPI cards and filters" /><br /><sub><b>Dashboard</b>: KPIs, project health, and funding at a glance</sub></td>
+    <td width="50%"><img src="docs/images/proposals.png" alt="Proposal list filtered by keyword, with status and responsible officer" /><br /><sub><b>Proposals</b>: intake period, officer, funding, and status</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/proposal-detail.png" alt="Approved proposal with submitted versions and submission history" /><br /><sub><b>Proposal detail</b>: submitted versions and history</sub></td>
+    <td width="50%"><img src="docs/images/funding-report.png" alt="Project funding status report with totals and breakdown by host unit" /><br /><sub><b>Funding report</b>: totals and breakdown by host unit</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots use the English interface, the seeded demo account `rmhead` (head of the research management office), and seed data only. Some record titles and unit names are in Vietnamese because the seed data was written for the original institution.</sub>
+
 ## Why DocManS?
 
 In many schools and academies, research administration still depends on spreadsheets, email threads, shared folders, and paper approval chains. That makes it hard to see where a proposal or project stands, keep a reliable review trail, apply access rules consistently, and hand work over when staff change.
@@ -74,33 +87,9 @@ Seeded local accounts for each role are listed in [docs/development/auth-seed-us
 | Infrastructure | Docker Compose, Nginx, Node.js 22 |
 | Workspace | Nx, npm |
 
-## Screenshots
+## Demo accounts
 
-Captured from a local installation with seeded data only.
-
-**Dashboard**: research statistics with filters, KPI cards, and project health trends.
-
-![Dashboard with research statistics and KPI cards](docs/images/dashboard.png)
-
-**Proposal list**: proposals by intake period, responsible officer, schedule, funding, and status.
-
-![Proposal list](docs/images/proposals.png)
-
-**Proposal detail**: proposal status, submitted versions, and submission history.
-
-![Proposal detail](docs/images/proposal-detail.png)
-
-**Project detail**: an approved project with milestones, deadline, and members.
-
-![Approved project detail](docs/images/project-detail.png)
-
-**Administration**: organization units used to scope data access.
-
-![Organization unit administration](docs/images/admin-units.png)
-
-### Demo accounts by role
-
-The seed creates one or more accounts for every system role. All use the password `1234`. They are for local development only, so never use them in production. See [`docs/development/auth-seed-users.md`](docs/development/auth-seed-users.md) for scope and responsibilities.
+The seed creates one or more accounts for every system role. All use the password `1234`. They are for local development only, so never use them in production. See [`docs/development/auth-seed-users.md`](docs/development/auth-seed-users.md) for scope and responsibilities. Switch the interface to English with the **EN** button on the login page or in the header.
 
 | Role | System role | Username |
 | --- | --- | --- |
@@ -115,34 +104,6 @@ The seed creates one or more accounts for every system role. All use the passwor
 | Internal researcher | `RESEARCHER_INTERNAL_USER` | `pi1`, `int1`–`int3` |
 | External researcher / reviewer | `EXTERNAL_RESEARCHER_USER` | `ex1`–`ex3` |
 | Student researcher | `STUDENT_USER` | `sv01`–`sv03` |
-
-### Screens by role
-
-Each role sees its own navigation and workspace.
-
-**Internal researcher** (`pi1`): own proposals with role, responsible officer, and status.
-
-![Internal researcher: my proposals](docs/images/role-researcher.png)
-
-**Student researcher** (`sv01`): the yearly student research round and the group's topic.
-
-![Student researcher workspace](docs/images/role-student.png)
-
-**External reviewer** (`ex1`): proposals the user was invited to review.
-
-![External reviewer: review invitations](docs/images/role-external-reviewer.png)
-
-**Research management staff** (`rmstaff1`): intake periods with scope, required files, and status.
-
-![Research management staff: intake periods](docs/images/role-research-staff.png)
-
-**Director** (`director`): funding report across all units.
-
-![Director: funding report](docs/images/role-director.png)
-
-**System administrator** (`admin`): system roles.
-
-![System administrator: system roles](docs/images/role-system-admin.png)
 
 ## Getting Started
 
