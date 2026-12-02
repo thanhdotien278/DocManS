@@ -1,5 +1,5 @@
 # Multi-stage production Dockerfile for DocManS (api + web)
-FROM node:24-alpine AS deps
+FROM node:25-alpine AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json prisma.config.ts ./
@@ -18,7 +18,7 @@ RUN npm run build:api \
   && ls node_modules/@prisma/engines/schema-engine-*
 
 # ---- Production API ----
-FROM node:24-alpine AS api
+FROM node:25-alpine AS api
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -53,7 +53,7 @@ COPY apps/web ./apps/web
 RUN npm run build:web && npm prune --omit=dev --ignore-scripts
 
 # ---- Production Web ----
-FROM node:24-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
