@@ -271,7 +271,7 @@ Check `.env.example` for new settings before starting the containers. The API st
 Each version tag (`vX.Y.Z`) publishes `linux/amd64` images to GitHub Container Registry: `ghcr.io/thanhdotien278/docmans-api` and `ghcr.io/thanhdotien278/docmans-web`, tagged `X.Y.Z`, `X.Y` and `latest`. To run a release with `docker-compose.prod.yml` without building from source:
 
 ```bash
-export DOCMANS_VERSION=1.4.0
+export DOCMANS_VERSION=latest   # or a release tag such as 2.0 or 2.0.0
 docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml pull api web
 docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml up -d --no-build
 ```
