@@ -1,8 +1,32 @@
+<p align="left">
+  <img src="logo.png" alt="DocManS logo" width="120" />
+</p>
+
 # DocManS
+
+[![CI](https://github.com/thanhdotien278/DocManS/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhdotien278/DocManS/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/thanhdotien278/DocManS?color=blue)](https://github.com/thanhdotien278/DocManS/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)
+![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
 **DocManS** is an open-source, self-hosted platform for managing scientific research at **academies, universities, colleges, schools, and other educational institutions**. It gives a research-management office one place to run calls for proposals, reviews and councils, approvals, funded projects, student research, researcher profiles, files, and reporting.
 
 DocManS was first built for the research-management office of an academy in Vietnam and is designed to be adapted by any educational institution that needs transparent, accountable research administration. It is free to use, inspect, modify, and contribute to under the MIT License.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/dashboard.png" alt="Research statistics dashboard with KPI cards and filters" /><br /><sub><b>Dashboard</b>: KPIs, project health, and funding at a glance</sub></td>
+    <td width="50%"><img src="docs/images/proposals.png" alt="Proposal list filtered by keyword, with status and responsible officer" /><br /><sub><b>Proposals</b>: intake period, officer, funding, and status</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/proposal-detail.png" alt="Approved proposal with submitted versions and submission history" /><br /><sub><b>Proposal detail</b>: submitted versions and history</sub></td>
+    <td width="50%"><img src="docs/images/funding-report.png" alt="Project funding status report with totals and breakdown by host unit" /><br /><sub><b>Funding report</b>: totals and breakdown by host unit</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots use the English interface, the seeded demo account `rmhead` (head of the research management office), and seed data only. Some record titles and unit names are in Vietnamese because the seed data was written for the original institution.</sub>
 
 ## Why DocManS?
 
@@ -27,7 +51,7 @@ DocManS is intended to be a community project for the education sector, not soft
 - **Administration and audit** — users, organization units, catalogs, and configuration, with an audit log of authentication events and data changes.
 - **Files and object storage** — validated uploads stored in S3-compatible MinIO.
 
-The user interface is currently in Vietnamese. Translations are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+The web interface supports Vietnamese (default) and English via the built-in language switcher. Translation refinements and additional locales are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Architecture Overview
 
@@ -63,75 +87,23 @@ Seeded local accounts for each role are listed in [docs/development/auth-seed-us
 | Infrastructure | Docker Compose, Nginx, Node.js 22 |
 | Workspace | Nx, npm |
 
-## Screenshots
+## Demo accounts
 
-Captured from a local installation with seeded data only.
-
-**Dashboard**: research statistics with filters, KPI cards, and project health trends.
-
-![Dashboard with research statistics and KPI cards](docs/images/dashboard.png)
-
-**Proposal list**: proposals by intake period, responsible officer, schedule, funding, and status.
-
-![Proposal list](docs/images/proposals.png)
-
-**Proposal detail**: proposal status, submitted versions, and submission history.
-
-![Proposal detail](docs/images/proposal-detail.png)
-
-**Project detail**: an approved project with milestones, deadline, and members.
-
-![Approved project detail](docs/images/project-detail.png)
-
-**Administration**: organization units used to scope data access.
-
-![Organization unit administration](docs/images/admin-units.png)
-
-### Demo accounts by role
-
-The seed creates one or more accounts for every system role. All use the password `1234`. They are for local development only, so never use them in production. See [`docs/development/auth-seed-users.md`](docs/development/auth-seed-users.md) for scope and responsibilities.
+The seed creates one or more accounts for every system role. All use the password `1234`. They are for local development only, so never use them in production. See [`docs/development/auth-seed-users.md`](docs/development/auth-seed-users.md) for scope and responsibilities. Switch the interface to English with the **EN** button on the login page or in the header.
 
 | Role | System role | Username |
 | --- | --- | --- |
-| Quản trị hệ thống | `SYSTEM_ADMIN` | `admin` |
-| Lãnh đạo phê duyệt (Giám đốc) | `LEADERSHIP_APPROVAL_AUTHORITY` | `director` |
-| Phó Giám đốc phụ trách Khoa học | `SCIENCE_DEPUTY_DIRECTOR` | `deputysci` |
-| Lãnh đạo giám sát nghiên cứu | `RESEARCH_OVERSIGHT_AUTHORITY` | `oversight` |
-| Trưởng phòng quản lý khoa học | `RESEARCH_MANAGEMENT_HEAD` | `rmhead` |
-| Phó phòng KHQS | `RESEARCH_MANAGEMENT_DEPUTY_HEAD` | `rmdeputy` |
-| Trưởng ban QLKH | `RESEARCH_BOARD_HEAD` | `boardhead` |
-| Chuyên viên quản lý khoa học | `RESEARCH_MANAGEMENT_STAFF` | `rmstaff1`, `rmstaff2` |
-| Người dùng nghiên cứu nội bộ | `RESEARCHER_INTERNAL_USER` | `pi1`, `int1`–`int3` |
-| Nhà nghiên cứu bên ngoài | `EXTERNAL_RESEARCHER_USER` | `ex1`–`ex3` |
-| Sinh viên | `STUDENT_USER` | `sv01`–`sv03` |
-
-### Screens by role
-
-Each role sees its own navigation and workspace.
-
-**Internal researcher** (`pi1`): own proposals with role, responsible officer, and status.
-
-![Internal researcher: my proposals](docs/images/role-researcher.png)
-
-**Student researcher** (`sv01`): the yearly student research round and the group's topic.
-
-![Student researcher workspace](docs/images/role-student.png)
-
-**External reviewer** (`ex1`): proposals the user was invited to review.
-
-![External reviewer: review invitations](docs/images/role-external-reviewer.png)
-
-**Research management staff** (`rmstaff1`): intake periods with scope, required files, and status.
-
-![Research management staff: intake periods](docs/images/role-research-staff.png)
-
-**Director** (`director`): funding report across all units.
-
-![Director: funding report](docs/images/role-director.png)
-
-**System administrator** (`admin`): system roles.
-
-![System administrator: system roles](docs/images/role-system-admin.png)
+| System administrator | `SYSTEM_ADMIN` | `admin` |
+| Director (approval authority) | `LEADERSHIP_APPROVAL_AUTHORITY` | `director` |
+| Deputy director for science | `SCIENCE_DEPUTY_DIRECTOR` | `deputysci` |
+| Research oversight leadership | `RESEARCH_OVERSIGHT_AUTHORITY` | `oversight` |
+| Head of research management office | `RESEARCH_MANAGEMENT_HEAD` | `rmhead` |
+| Deputy head of research management office | `RESEARCH_MANAGEMENT_DEPUTY_HEAD` | `rmdeputy` |
+| Research board head | `RESEARCH_BOARD_HEAD` | `boardhead` |
+| Research management staff | `RESEARCH_MANAGEMENT_STAFF` | `rmstaff1`, `rmstaff2` |
+| Internal researcher | `RESEARCHER_INTERNAL_USER` | `pi1`, `int1`–`int3` |
+| External researcher / reviewer | `EXTERNAL_RESEARCHER_USER` | `ex1`–`ex3` |
+| Student researcher | `STUDENT_USER` | `sv01`–`sv03` |
 
 ## Getting Started
 
@@ -164,7 +136,7 @@ Clone the repository and install dependencies:
 git clone https://github.com/thanhdotien278/DocManS.git
 cd DocManS
 npm ci
-cp .env.example .env   # production; dev local: tạo .env.local theo khối cuối .env.example (ghi đè .env)
+cp .env.example .env   # production; for local dev, create .env.local from the last block of .env.example (overrides .env)
 ```
 
 If you already cloned the repository, use the update instructions below instead. Copy `.env.example` only on first setup; keep your existing `.env` / `.env.local` when updating. For the all-Docker route, host Node.js/npm and `npm ci` are optional because the containers install dependencies.
@@ -322,7 +294,7 @@ docker-compose.yml        Local Docker services
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for current, next, and later work, with links to the issues that track it. If your institution has a workflow or integration need, please open an issue before starting a large change so the community can discuss the best shared approach.
+See [ROADMAP.md](ROADMAP.md) for current, next, and later work, with links to the issues that track it. If your institution has a workflow or integration need, please open an issue or start a [GitHub Discussion](https://github.com/thanhdotien278/DocManS/discussions) before starting a large change so the community can discuss the best shared approach.
 
 ## Community and Contributions Welcome
 
@@ -345,6 +317,10 @@ If you use DocManS in research or a publication, GitHub's **Cite this repository
 ## License
 
 DocManS is licensed under the [MIT License](LICENSE). You may use, modify, and distribute the project under its terms. Third-party dependencies remain subject to their own licenses.
+
+## Author / Maintainer
+
+**Tien Do** — [@thanhdotien278](https://github.com/thanhdotien278)
 
 ## Acknowledgements
 
