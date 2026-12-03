@@ -8,6 +8,7 @@ export const FUNDING_VOUCHER_PURPOSE = "FUNDING_VOUCHER";
 export const EVALUATION_FILE_PURPOSES = ["MEETING_MATERIAL", "COUNCIL_MINUTES"];
 export const ETHICS_DOSSIER_ENTITY_TYPE = "ethics_dossier";
 export const ACCEPTANCE_DOSSIER_ENTITY_TYPE = "acceptance_dossier";
+export const SCIENTIFIC_CONFERENCE_ENTITY_TYPE = "scientific_conference";
 
 export class ListFilesDto {
   relatedEntityType!: string;
@@ -35,7 +36,7 @@ function assertRecord(value: unknown) {
 
 function validateRelatedEntity(input: Record<string, unknown>) {
   const relatedEntityType = readCode(input.relatedEntityType, "relatedEntityType");
-  if (![RESEARCH_PROPOSAL_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, ACCEPTANCE_DOSSIER_ENTITY_TYPE].includes(relatedEntityType)) {
+  if (![RESEARCH_PROPOSAL_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, ACCEPTANCE_DOSSIER_ENTITY_TYPE, SCIENTIFIC_CONFERENCE_ENTITY_TYPE].includes(relatedEntityType)) {
     throw new BadRequestException({ message: "Loại thực thể liên kết chưa được hỗ trợ." });
   }
   readText(input.relatedEntityId, "relatedEntityId", 80);
@@ -55,7 +56,20 @@ export const uploadFilePipe: PipeTransform<unknown, UploadFileDto> = {
   transform(value: unknown) {
     const input = assertRecord(value);
     validateRelatedEntity(input);
-    if (typeof input.contextVersion === "string") { try { input.contextVersion = JSON.parse(input.contextVersion); } catch { throw new BadRequestException({ message: "Ngữ cảnh tệp không hợp lệ." }); } }
+    if (typeof input.contextVersion === "string") {
+      const trimmed = input.contextVersion.trim();
+      if (!trimmed) {
+        delete input.contextVersion;
+      } else if (input.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE && !trimmed.startsWith("{")) {
+        input.contextVersion = trimmed;
+      } else {
+        try {
+          input.contextVersion = JSON.parse(trimmed);
+        } catch {
+          throw new BadRequestException({ message: "Ngữ cảnh tệp không hợp lệ." });
+        }
+      }
+    }
     readCode(input.filePurpose, "filePurpose");
     return {
       ...input,

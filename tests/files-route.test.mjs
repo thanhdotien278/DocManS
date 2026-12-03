@@ -2,9 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import filesControllerModule from "../dist/apps/api/modules/files/files.controller.js";
+import filesDtoModule from "../dist/apps/api/modules/files/files.dto.js";
 import filesServiceModule from "../dist/apps/api/modules/files/files.service.js";
 
 const { buildContentDisposition } = filesControllerModule;
+const { SCIENTIFIC_CONFERENCE_ENTITY_TYPE, listFilesPipe } = filesDtoModule;
 const { readMaxUploadBytes } = filesServiceModule;
 
 describe("upload size limit", () => {
@@ -163,5 +165,16 @@ describe("ST-2.3A files route registration source checks", () => {
     assert.match(componentSource, /Nộp lại hồ sơ/);
     assert.match(componentSource, /supplementRequests/);
     assert.match(componentSource, /Hạn phản hồi/);
+  });
+
+  it("supports scientific_conference in files.dto.ts and registers RelatedDocumentsModule", () => {
+    const appModuleSource = readFileSync("apps/api/src/app.module.ts", "utf8");
+    assert.equal(SCIENTIFIC_CONFERENCE_ENTITY_TYPE, "scientific_conference");
+    assert.deepEqual(listFilesPipe.transform({ relatedEntityType: "scientific_conference", relatedEntityId: "conf-1" }), {
+      relatedEntityType: "scientific_conference",
+      relatedEntityId: "conf-1"
+    });
+    assert.match(appModuleSource, /import \{ RelatedDocumentsModule \}/);
+    assert.match(appModuleSource, /imports:\s*\[[^\]]*RelatedDocumentsModule/s);
   });
 });

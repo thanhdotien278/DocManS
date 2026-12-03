@@ -14,6 +14,7 @@ model User {
   studentResearchMemberships StudentResearchTopicMember[]
   createdScientificDocuments ScientificDocument[] @relation("ScientificDocumentCreator")
   uploadedScientificDocumentVersions ScientificDocumentVersion[] @relation("ScientificDocumentVersionUploader")
+  createdRelatedDocuments RelatedDocument[] @relation("RelatedDocumentCreator")
   researcherProfile ResearcherProfile? @relation("ResearcherProfileAccount")
   id                 String                  @id @default(uuid())
   username           String?                 @unique
@@ -634,6 +635,7 @@ model FileRecord {
   projectRequestEvidence ProjectRequestEvidence[]
   conferencePaperVersions ConferencePaperVersion[]
   conferenceProceedings ConferenceProceedings[]
+  relatedDocuments RelatedDocument[]
 
   @@index([relatedEntityType, relatedEntityId])
   @@index([relatedEntityType, relatedEntityId, documentType], map: "file_records_entity_doctype_idx")
@@ -824,6 +826,7 @@ model ScientificDocument {
   updatedAt            DateTime                    @updatedAt @map("updated_at")
   deletedAt            DateTime?                   @map("deleted_at")
   versions             ScientificDocumentVersion[]
+  relatedLinks         RelatedDocument[]
 
   @@index([category])
   @@index([status])
@@ -851,6 +854,34 @@ model ScientificDocumentVersion {
   @@unique([documentId, versionNumber])
   @@index([documentId, uploadedAt])
   @@map("scientific_document_versions")
+}
+
+model RelatedDocument {
+  id                   String              @id @default(uuid())
+  entityType           String              @map("entity_type")
+  entityId             String              @map("entity_id")
+  documentKind         String              @map("document_kind")
+  title                String
+  documentNumber       String?             @map("document_number")
+  issuingAuthority     String?             @map("issuing_authority")
+  issuedDate           DateTime?           @map("issued_date")
+  note                 String?
+  scientificDocumentId String?             @map("scientific_document_id")
+  scientificDocument   ScientificDocument? @relation(fields: [scientificDocumentId], references: [id], onDelete: Restrict)
+  fileRecordId         String?             @map("file_record_id")
+  fileRecord           FileRecord?         @relation(fields: [fileRecordId], references: [id], onDelete: Restrict)
+  status               String              @default("ACTIVE")
+  createdById          String              @map("created_by_id")
+  createdBy            User                @relation("RelatedDocumentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+  deletedAt            DateTime?           @map("deleted_at")
+
+  @@index([entityType, entityId, deletedAt])
+  @@index([scientificDocumentId])
+  @@index([fileRecordId])
+  @@index([documentKind])
+  @@map("related_documents")
 }
 
 model ApprovedProject {
