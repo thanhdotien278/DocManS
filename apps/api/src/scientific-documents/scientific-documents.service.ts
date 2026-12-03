@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
-import type { ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
+import { storageReadFailure, type ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { assertValidUpload, defaultFileConfig, readMaxUploadBytes, type FileModuleConfig } from "../modules/files/file-validation.js";
 import type {
@@ -72,13 +74,21 @@ export class ScientificDocumentsService {
     return this.canManage(actor) ? { id, deletedAt: null } : { id, deletedAt: null, status: "ACTIVE" };
   }
 
+  private isReplacementVisible(
+    actor: SafeUserContext,
+    replacement: { status: string; deletedAt: Date | null }
+  ) {
+    return !replacement.deletedAt && (this.canManage(actor) || replacement.status === "ACTIVE");
+  }
+
   private async validateRelations(
+    client: Pick<Prisma.TransactionClient, "organizationUnit" | "scientificDocument">,
     documentId: string | null,
     organizationUnitId?: string | null,
     replacedByDocumentId?: string | null
   ) {
     if (organizationUnitId) {
-      const unit = await this.prisma.organizationUnit.findUnique({
+      const unit = await client.organizationUnit.findUnique({
         where: { id: organizationUnitId },
         select: { id: true }
       });
@@ -90,12 +100,25 @@ export class ScientificDocumentsService {
       if (documentId && replacedByDocumentId === documentId) {
         throw new BadRequestException({ message: "Văn bản thay thế không được trùng với chính văn bản hiện tại." });
       }
-      const replacement = await this.prisma.scientificDocument.findFirst({
-        where: { id: replacedByDocumentId, deletedAt: null },
-        select: { id: true }
-      });
-      if (!replacement) {
-        throw new BadRequestException({ message: "Văn bản thay thế không tồn tại hoặc đã bị xoá." });
+      const visited = new Set<string>(documentId ? [documentId] : []);
+      let currentId: string | null = replacedByDocumentId;
+      while (currentId) {
+        if (visited.has(currentId)) {
+          throw new BadRequestException({ message: "Chuỗi văn bản thay thế không được tạo vòng lặp." });
+        }
+        visited.add(currentId);
+        const target: { id: string; replacedByDocumentId?: string | null } | null =
+          await client.scientificDocument.findFirst({
+            where: { id: currentId, deletedAt: null },
+            select: { id: true, replacedByDocumentId: true }
+          });
+        if (!target) {
+          if (currentId === replacedByDocumentId) {
+            throw new BadRequestException({ message: "Văn bản thay thế không tồn tại hoặc đã bị xoá." });
+          }
+          break;
+        }
+        currentId = target.replacedByDocumentId ?? null;
       }
     }
   }
@@ -144,6 +167,13 @@ export class ScientificDocumentsService {
       where,
       include: {
         ...DOCUMENT_INCLUDE,
+        replacedBy: {
+          select: {
+            id: true,
+            status: true,
+            deletedAt: true
+          }
+        },
         _count: {
           select: { versions: true }
         }
@@ -155,9 +185,19 @@ export class ScientificDocumentsService {
     });
 
     return documents.map((doc) => {
-      const { _count, ...rest } = doc as typeof doc & { _count?: { versions?: number } };
+      const { _count, replacedBy, ...rest } = doc as typeof doc & {
+        _count?: { versions?: number };
+        replacedBy?: { id: string; status: string; deletedAt: Date | null } | null;
+      };
+      const replacedByDocumentId =
+        replacedBy === undefined
+          ? doc.replacedByDocumentId
+          : replacedBy && this.isReplacementVisible(actor, replacedBy)
+            ? doc.replacedByDocumentId
+            : null;
       return {
         ...rest,
+        replacedByDocumentId,
         versionCount: _count?.versions ?? doc.version ?? 1
       };
     });
@@ -193,19 +233,24 @@ export class ScientificDocumentsService {
       versions?: Array<unknown>;
     };
     const replacedBy =
-      docWithRelations.replacedBy &&
-      !docWithRelations.replacedBy.deletedAt &&
-      (this.canManage(actor) || docWithRelations.replacedBy.status === "ACTIVE")
+      docWithRelations.replacedBy && this.isReplacementVisible(actor, docWithRelations.replacedBy)
         ? {
             id: docWithRelations.replacedBy.id,
             documentNumber: docWithRelations.replacedBy.documentNumber,
             title: docWithRelations.replacedBy.title
           }
         : null;
+    const replacedByDocumentId =
+      docWithRelations.replacedBy === undefined
+        ? doc.replacedByDocumentId
+        : replacedBy
+          ? doc.replacedByDocumentId
+          : null;
 
     return {
       ...doc,
       replacedBy,
+      replacedByDocumentId,
       versionCount: docWithRelations.versions?.length ?? doc.version ?? 1
     };
   }
@@ -233,7 +278,7 @@ export class ScientificDocumentsService {
     const docId = randomUUID();
     const organizationUnitId = dto.organizationUnitId?.trim() || null;
     const replacedByDocumentId = dto.replacedByDocumentId?.trim() || null;
-    await this.validateRelations(docId, organizationUnitId, replacedByDocumentId);
+    await this.validateRelations(this.prisma, docId, organizationUnitId, replacedByDocumentId);
 
     const stored = await this.storeFile(docId, file);
     const { fileName: safeOriginalName, objectKey } = stored;
@@ -244,6 +289,7 @@ export class ScientificDocumentsService {
 
     const created = await this.withObjectCleanup(objectKey, () =>
       this.prisma.$transaction(async (tx) => {
+        await this.validateRelations(tx, docId, organizationUnitId, replacedByDocumentId);
         const doc = await tx.scientificDocument.create({
           data: {
             id: docId,
@@ -310,6 +356,13 @@ export class ScientificDocumentsService {
   ) {
     this.assertCanManage(actor);
 
+    if (file !== undefined && (!file.buffer || file.buffer.length === 0)) {
+      throw new BadRequestException({ message: "Tệp văn bản tải lên không hợp lệ hoặc rỗng." });
+    }
+    if (!file && dto.changeNote?.trim()) {
+      throw new BadRequestException({ message: "Chỉ được nhập ghi chú phiên bản khi tải lên tệp thay thế mới." });
+    }
+
     const existing = await this.prisma.scientificDocument.findFirst({
       where: { id, deletedAt: null }
     });
@@ -319,7 +372,7 @@ export class ScientificDocumentsService {
 
     const organizationUnitId = dto.organizationUnitId !== undefined ? (dto.organizationUnitId?.trim() || null) : undefined;
     const replacedByDocumentId = dto.replacedByDocumentId !== undefined ? (dto.replacedByDocumentId?.trim() || null) : undefined;
-    await this.validateRelations(id, organizationUnitId, replacedByDocumentId);
+    await this.validateRelations(this.prisma, id, organizationUnitId, replacedByDocumentId);
 
     const data: Record<string, unknown> = {};
     if (dto.documentNumber !== undefined) data.documentNumber = dto.documentNumber.trim();
@@ -337,7 +390,7 @@ export class ScientificDocumentsService {
 
     // Tệp mới luôn có khoá riêng: tệp cũ (kể cả cùng tên) vẫn nằm nguyên trên MinIO, không bị ghi đè.
     let newObjectKey: string | null = null;
-    if (file && file.buffer && file.buffer.length > 0) {
+    if (file) {
       const stored = await this.storeFile(existing.id, file);
       newObjectKey = stored.objectKey;
       data.fileName = stored.fileName;
@@ -349,11 +402,27 @@ export class ScientificDocumentsService {
 
     const updated = await this.withObjectCleanup(newObjectKey, () =>
       this.prisma.$transaction(async (tx) => {
-        const doc = await tx.scientificDocument.update({
-          where: { id },
-          data,
-          include: DOCUMENT_INCLUDE
+        const current = await tx.scientificDocument.findFirst({
+          where: { id, deletedAt: null },
+          select: { id: true }
         });
+        if (!current) {
+          throw new NotFoundException({ message: "Không tìm thấy văn bản để cập nhật." });
+        }
+        await this.validateRelations(tx, id, organizationUnitId, replacedByDocumentId);
+        let doc;
+        try {
+          doc = await tx.scientificDocument.update({
+            where: { id, deletedAt: null },
+            data,
+            include: DOCUMENT_INCLUDE
+          });
+        } catch (error) {
+          if ((error as { code?: string } | null)?.code === "P2025") {
+            throw new NotFoundException({ message: "Không tìm thấy văn bản để cập nhật." });
+          }
+          throw error;
+        }
         if (newObjectKey) {
           await tx.scientificDocumentVersion.create({
             data: {
@@ -428,24 +497,7 @@ export class ScientificDocumentsService {
       throw new NotFoundException({ message: "Không tìm thấy tệp văn bản." });
     }
 
-    const content = await this.storage.getObject(doc.storageObjectKey);
-
-    await this.auditLog.record({
-      action: "download-scientific-document",
-      result: "success",
-      actorId: actor.id,
-      targetEntity: "scientific-document",
-      targetEntityId: doc.id,
-      username: actor.username,
-      reason: `Downloaded ${doc.fileName}`
-    });
-
-    return {
-      stream: content,
-      fileName: doc.fileName,
-      mimeType: doc.mimeType,
-      size: doc.fileSize
-    };
+    return this.streamStoredFile(actor, doc.id, doc, { reason: `Downloaded ${doc.fileName}` });
   }
 
   async downloadVersion(actor: SafeUserContext, documentId: string, versionId: string) {
@@ -466,24 +518,48 @@ export class ScientificDocumentsService {
       throw new NotFoundException({ message: "Không tìm thấy phiên bản văn bản." });
     }
 
-    const content = await this.storage.getObject(version.storageObjectKey);
-
-    await this.auditLog.record({
-      action: "download-scientific-document",
-      result: "success",
-      actorId: actor.id,
-      targetEntity: "scientific-document",
-      targetEntityId: doc.id,
-      username: actor.username,
+    return this.streamStoredFile(actor, doc.id, version, {
       reason: `Downloaded v${version.versionNumber}: ${version.fileName}`,
       afterFacts: { versionId: version.id, versionNumber: version.versionNumber }
     });
+  }
+
+  private async streamStoredFile(
+    actor: SafeUserContext,
+    documentId: string,
+    file: { fileName: string; mimeType: string; fileSize: number; storageObjectKey: string },
+    audit: { reason: string; afterFacts?: Record<string, unknown> }
+  ) {
+    let stream: Awaited<ReturnType<ObjectStorage["getObject"]>>;
+    try {
+      stream = await this.storage.getObject(file.storageObjectKey);
+    } catch (error) {
+      throw storageReadFailure(error);
+    }
+
+    try {
+      await this.auditLog.record({
+        action: "download-scientific-document",
+        result: "success",
+        actorId: actor.id,
+        targetEntity: "scientific-document",
+        targetEntityId: documentId,
+        username: actor.username,
+        reason: audit.reason,
+        ...(audit.afterFacts ? { afterFacts: audit.afterFacts } : {})
+      });
+    } catch (error) {
+      if (stream instanceof Readable && !stream.destroyed) {
+        stream.destroy();
+      }
+      throw error;
+    }
 
     return {
-      stream: content,
-      fileName: version.fileName,
-      mimeType: version.mimeType,
-      size: version.fileSize
+      stream,
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      size: file.fileSize
     };
   }
 

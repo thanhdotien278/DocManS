@@ -144,14 +144,22 @@ function parsePlanYear(value: unknown, emptyAsUndefined: boolean): number | null
   return parsed;
 }
 
-/** Ngày dạng YYYY-MM-DD (hoặc ISO). Chuỗi rỗng = xoá ngày, nên được giữ để service ghi null. */
+/** Ngày dạng YYYY-MM-DD (hoặc ISO). Chuỗi rỗng hoặc null = xoá ngày, nên được giữ để service ghi null. */
 function date(input: Record<string, unknown>, key: "issuedDate" | "effectiveDate" | "expiryDate", label: string) {
   const value = input[key];
-  if (value === undefined || value === null) return undefined;
+  if (value === undefined) return undefined;
+  if (value === null) return "";
   if (typeof value !== "string") invalid(`${label} không hợp lệ.`);
   const trimmed = value.trim();
   if (!trimmed) return "";
-  if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed) || Number.isNaN(Date.parse(trimmed))) invalid(`${label} không phải ngày hợp lệ.`);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed) || Number.isNaN(Date.parse(trimmed))) {
+    invalid(`${label} không phải ngày hợp lệ.`);
+  }
+  const calendarDate = trimmed.slice(0, 10);
+  const parsedDate = new Date(`${calendarDate}T00:00:00.000Z`);
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== calendarDate) {
+    invalid(`${label} không phải ngày hợp lệ.`);
+  }
   return trimmed;
 }
 
