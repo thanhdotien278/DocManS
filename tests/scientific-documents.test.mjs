@@ -1217,8 +1217,8 @@ function loadScientificDocumentsApi(fetchCalls, responseQueue, { rejectWith = nu
   return context.exports;
 }
 
-function loadMiscDict() {
-  const source = readFileSync(new URL("../apps/web/src/lib/i18n-dict/misc.ts", import.meta.url), "utf8");
+function loadDictFile(relativePath) {
+  const source = readFileSync(new URL(relativePath, import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
@@ -1231,6 +1231,14 @@ function loadMiscDict() {
   };
   vm.runInNewContext(compiled, context);
   return context.exports.EN;
+}
+
+function loadFullEnDict() {
+  return {
+    ...loadDictFile("../apps/web/src/lib/i18n-dict/admin.ts"),
+    ...loadDictFile("../apps/web/src/lib/i18n-dict/conferences.ts"),
+    ...loadDictFile("../apps/web/src/lib/i18n-dict/misc.ts")
+  };
 }
 
 function findElements(node, predicate, out = []) {
@@ -1259,15 +1267,18 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
   const states = [];
   const refs = [];
   const memos = [];
+  const callbacks = [];
   const lastEffectDeps = [];
   let pendingEffects = [];
   let stateCursor = 0;
   let refCursor = 0;
   let memoCursor = 0;
+  let callbackCursor = 0;
   let effectCursor = 0;
   const timers = [];
   let nextTimerId = 1;
   const confirmCalls = [];
+  let nextConfirmResult = confirmResult;
 
   const depsChanged = (prev, next) =>
     !prev || !next || prev.length !== next.length || next.some((v, i) => !Object.is(v, prev[i]));
@@ -1295,8 +1306,12 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
       }
       return memos[idx].value;
     },
-    useCallback(fn) {
-      return fn;
+    useCallback(fn, deps) {
+      const idx = callbackCursor++;
+      if (!(idx in callbacks) || depsChanged(callbacks[idx].deps, deps)) {
+        callbacks[idx] = { fn, deps };
+      }
+      return callbacks[idx].fn;
     },
     useEffect(fn, deps) {
       const idx = effectCursor++;
@@ -1364,7 +1379,7 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
         return {
           useConfirm: () => async (message, options) => {
             confirmCalls.push({ message, options });
-            return confirmResult;
+            return nextConfirmResult;
           }
         };
       }
@@ -1390,6 +1405,7 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
     stateCursor = 0;
     refCursor = 0;
     memoCursor = 0;
+    callbackCursor = 0;
     effectCursor = 0;
     const tree = ScientificDocumentsPanel();
     return { tree, html: renderToStaticMarkup(tree) };
@@ -1412,7 +1428,15 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
     await flushMicrotasks();
   };
 
-  return { render, flush, flushMicrotasks, confirmCalls };
+  return {
+    render,
+    flush,
+    flushMicrotasks,
+    confirmCalls,
+    setConfirmResult(value) {
+      nextConfirmResult = value;
+    }
+  };
 }
 
 describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPanel", () => {
@@ -1452,20 +1476,31 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(parsedUrl.searchParams.get("organizationUnitId"), "unit-1");
     assert.equal(parsedUrl.searchParams.get("search"), "kế hoạch");
 
-    // NaN and non-integer numbers must not serialize as planYear=NaN or 2026.5
+    // NaN, out-of-range integers, and malformed strings must not serialize planYear; valid string " 2026 " serializes
     await api.listScientificDocuments({ planYear: Number.NaN });
     assert.equal(fetchCalls[2].url, "https://api.example.test/api/v1/scientific-documents");
     responseQueue.unshift({ ok: true, json: async () => ({ documents: [] }) });
     await api.listScientificDocuments({ planYear: 2026.5 });
     assert.equal(fetchCalls[3].url, "https://api.example.test/api/v1/scientific-documents");
+    responseQueue.unshift({ ok: true, json: async () => ({ documents: [] }) });
+    await api.listScientificDocuments({ planYear: 1999 });
+    assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents");
+    responseQueue.unshift({ ok: true, json: async () => ({ documents: [] }) });
+    await api.listScientificDocuments({ planYear: "2026.5" });
+    assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents");
+    responseQueue.unshift({ ok: true, json: async () => ({ documents: [] }) });
+    await api.listScientificDocuments({ planYear: " 2026 " });
+    assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents?planYear=2026");
 
-    const detail = await api.getScientificDocument("doc/1");
+    const detail = await api.getScientificDocument(" doc/1 ");
     assert.equal(detail.id, "doc/1");
-    assert.equal(fetchCalls[4].url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
+    assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
 
-    // Blank/whitespace id throws immediately without calling apiFetch; missing body.document throws
+    // Blank/whitespace id throws immediately without calling apiFetch on get/update/delete; missing body.document throws
     const callsBeforeBlank = fetchCalls.length;
     await assert.rejects(() => api.getScientificDocument("   "), /Không tìm thấy văn bản hoặc biểu mẫu\./);
+    await assert.rejects(() => api.updateScientificDocument("   ", new FormData()), /Không tìm thấy văn bản hoặc biểu mẫu\./);
+    await assert.rejects(() => api.deleteScientificDocument("   "), /Không tìm thấy văn bản hoặc biểu mẫu\./);
     assert.equal(fetchCalls.length, callsBeforeBlank);
     await assert.rejects(() => api.getScientificDocument("doc-missing"), /Không tìm thấy văn bản hoặc biểu mẫu\./);
 
@@ -1513,9 +1548,9 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     ];
 
     let catalogCalls = 0;
-    const enDict = { ...loadMiscDict(), "31/12/2099": "31/12/2099" };
+    const enDict = { ...loadFullEnDict(), "31/12/2099": "31/12/2099" };
 
-    // Non-manager in EN locale: 5 categories + legacy grouping, no upload/status filter, no catalog fetch, Expiry uses "Expires:" not "Expired:"
+    // Non-manager in EN locale: 5 categories + legacy grouping, no upload/status filter, no catalog fetch, Expiry uses "Expires:" not "Expired:", TT -> No.
     const resHarness = createPanelHarness({
       account: { id: "u-res", systemRole: "RESEARCHER_INTERNAL_USER", organizationScopes: [] },
       lang: "en",
@@ -1535,12 +1570,39 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.match(resView.html, /4\. Document templates \(3\)/);
     assert.match(resView.html, /1\. Legal normative and state management documents/);
     assert.match(resView.html, /5\. Guidelines and procedures/);
+    assert.match(resView.html, /<th>No\.<\/th>/);
     assert.match(resView.html, /<th>Validity<\/th>/);
     assert.match(resView.html, /Effective: —/);
     assert.match(resView.html, /Expires: 31\/12\/2099/);
     assert.doesNotMatch(resView.html, /Expired: 31\/12\/2099/);
     assert.doesNotMatch(resView.html, /Trạng thái hiệu lực|Effective status/);
     assert.doesNotMatch(resView.html, /Tải lên văn bản/);
+
+    // Manager in EN locale with INACTIVE document: status filter & badge render "Inactive" (not "Expired")
+    const enMgrHarness = createPanelHarness({
+      account: { id: "u-mgr-en", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] },
+      lang: "en",
+      enDict,
+      apiMocks: {
+        listScientificDocuments: async (filters) =>
+          filters?.status === "INACTIVE"
+            ? [{ id: "d-old", documentNumber: "09/QD", title: "Văn bản ngừng", category: "PLAN", status: "INACTIVE", fileName: "old.pdf", fileSize: 100, version: 1 }]
+            : sampleDocs,
+        loadResearcherProfileCatalogs: async () => ({ organizationUnitOptions: [] }),
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+    enMgrHarness.render();
+    await enMgrHarness.flush();
+    let enMgrView = enMgrHarness.render();
+    const enStatusSelect = findElements(enMgrView.tree, (el) => el.type === "select" && el.props?.value === "ACTIVE")[0];
+    enStatusSelect.props.onChange({ target: { value: "INACTIVE" } });
+    enMgrHarness.render();
+    await enMgrHarness.flush();
+    enMgrView = enMgrHarness.render();
+    assert.match(enMgrView.html, />Inactive<\/span>/);
+    assert.doesNotMatch(enMgrView.html, />Expired<\/span>/);
 
     // RESEARCH_BOARD_HEAD without researcherProfileId: canManage=true, but canFetchCatalogUnits=false
     const boardHarness = createPanelHarness({
@@ -1573,6 +1635,14 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     staffHarness.render();
     await staffHarness.flush();
     assert.equal(catalogCalls, 1);
+    const staffUploadBtn = findElements(staffHarness.render().tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0];
+    staffUploadBtn.props.onClick();
+    const staffFormView = staffHarness.render();
+    assert.match(staffFormView.html, /Khoa Toán \(KHTI\)/);
+    assert.ok(findElements(staffFormView.tree, (el) => el.type === "input" && el.props?.name === "planYear")[0]);
+    assert.ok(findElements(staffFormView.tree, (el) => el.type === "input" && el.props?.name === "expiryDate")[0]);
+    assert.ok(findElements(staffFormView.tree, (el) => el.type === "select" && el.props?.name === "organizationUnitId")[0]);
+    assert.ok(findElements(staffFormView.tree, (el) => el.type === "select" && el.props?.name === "replacedByDocumentId")[0]);
   });
 
   it("handles parseFilterPlanYear, clearFilters, error retry, handleSubmit validation/cleanup, handleToggleStatus, and detail versions/replacedBy navigation", async () => {
@@ -1773,5 +1843,341 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     await harness.flushMicrotasks();
     view = harness.render();
     assert.match(view.html, /\/api\/scientific-documents\/doc-2\/versions\/ver-rep-1\/download/);
+  });
+
+  it("covers detail pipe preservation, detailError back/retry, filters/restore, cycle/deleted replacement, delete busy lock, and race guards", async () => {
+    const activeDocs = [
+      {
+        id: "doc-1",
+        documentNumber: "BM-01|A",
+        title: "Quy chế | Bản 1",
+        category: "PLAN",
+        issuingAuthority: "Bộ KH&CN",
+        planYear: 2026,
+        expiryDate: "2026-12-31",
+        status: "ACTIVE",
+        version: 2,
+        fileName: "bm-v2.docx",
+        fileSize: 1024,
+        organizationUnitId: "org-1",
+        organizationUnit: { id: "org-1", code: "KHQS", name: "Phòng KHQS" },
+        replacedByDocumentId: "doc-2"
+      },
+      {
+        id: "doc-2",
+        documentNumber: "KH-2027",
+        title: "Kế hoạch 2027",
+        category: "PLAN",
+        issuingAuthority: "Học viện",
+        planYear: 2027,
+        status: "ACTIVE",
+        version: 1,
+        fileName: "kh2027.pdf",
+        fileSize: 2048,
+        replacedByDocumentId: "doc-3"
+      },
+      {
+        id: "doc-3",
+        documentNumber: "KH-2028",
+        title: "Kế hoạch vòng",
+        category: "GUIDELINE",
+        issuingAuthority: "Học viện",
+        planYear: 2028,
+        status: "ACTIVE",
+        version: 1,
+        fileName: "kh2028.pdf",
+        fileSize: 1024,
+        replacedByDocumentId: "doc-1"
+      }
+    ];
+    const inactiveDocs = [
+      {
+        id: "doc-inactive",
+        documentNumber: "QD-99",
+        title: "Quyết định hết hiệu lực",
+        category: "LAW_REGULATION",
+        issuingAuthority: "Bộ KH&CN",
+        planYear: 2024,
+        status: "INACTIVE",
+        version: 1,
+        fileName: "qd99.pdf",
+        fileSize: 512
+      }
+    ];
+
+    const listQueries = [];
+    const updatedPayloads = [];
+    const deletedIds = [];
+    let currentDataset = activeDocs;
+    let resolveSlowRefresh = null;
+    let holdNextRefresh = false;
+    let resolveSlowDelete = null;
+    let rejectNextDelete = false;
+    let detailMode = "normal";
+    let resolveStaleDetail = null;
+    let cacheStep = 0;
+    let resolveOlderCache = null;
+
+    const harness = createPanelHarness({
+      account: { id: "u-mgr", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] },
+      apiMocks: {
+        listScientificDocuments: async (filters = {}) => {
+          listQueries.push(filters);
+          if (holdNextRefresh) {
+            holdNextRefresh = false;
+            return await new Promise((resolve) => {
+              resolveSlowRefresh = resolve;
+            });
+          }
+          if (filters.status === "ACTIVE" && Object.keys(filters).length === 1) {
+            cacheStep += 1;
+            if (cacheStep === 1) {
+              return await new Promise((resolve) => {
+                resolveOlderCache = resolve;
+              });
+            }
+          }
+          if (filters.status === "INACTIVE") return inactiveDocs;
+          return currentDataset;
+        },
+        loadResearcherProfileCatalogs: async () => ({ organizationUnitOptions: [{ id: "org-1", code: "KHQS", name: "Phòng KHQS" }] }),
+        getScientificDocument: async (id) => {
+          if (id === "doc-1") {
+            if (detailMode === "stale-race") {
+              return await new Promise((resolve) => {
+                resolveStaleDetail = resolve;
+              });
+            }
+            if (detailMode === "deleted-replacement") {
+              return { ...activeDocs[0], replacedByDocumentId: null, replacedBy: null, versions: [] };
+            }
+            return {
+              ...activeDocs[0],
+              replacedBy: { id: "doc-2", documentNumber: "KH-2027", title: "Kế hoạch 2027" },
+              versions: [
+                { id: "ver-2", versionNumber: 2, fileName: "bm-v2.docx", fileSize: 1024, mimeType: "application/pdf", changeNote: "Sửa phụ lục", uploadedAt: "2026-06-01T00:00:00Z", uploadedBy: { id: "u-mgr", displayName: "Cán bộ A", username: "cb" } }
+              ]
+            };
+          }
+          if (id === "doc-2") {
+            if (detailMode === "error-doc-2") throw new Error("Không tải được văn bản thay thế");
+            return { ...activeDocs[1], versions: [] };
+          }
+          throw new Error("Không tìm thấy văn bản hoặc biểu mẫu.");
+        },
+        createScientificDocument: async () => ({ document: { id: "doc-new" } }),
+        updateScientificDocument: async (id, fd) => {
+          updatedPayloads.push({ id, fd });
+          return { document: { id } };
+        },
+        deleteScientificDocument: async (id) => {
+          if (rejectNextDelete) {
+            rejectNextDelete = false;
+            throw new Error("Lỗi xóa văn bản");
+          }
+          if (resolveSlowDelete === "pending") {
+            await new Promise((resolve) => {
+              resolveSlowDelete = resolve;
+            });
+          }
+          deletedIds.push(id);
+          return { success: true };
+        },
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+
+    harness.render();
+    await harness.flush();
+    let view = harness.render();
+
+    // 1. Detail modal preserves "|" in title/subtitle, renders metadata, handles detailError Back/Retry, empty versions, and stale detailRequestId
+    const detailBtn = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
+    findElements(detailBtn, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0].props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /<h2 class="section-title">Quy chế \| Bản 1<\/h2>/);
+    assert.match(view.html, /<p class="section-subtitle">BM-01\|A<\/p>/);
+    assert.match(view.html, />v2<\/span>/);
+    assert.match(view.html, />2026<\/td>/);
+    assert.match(view.html, /Phòng KHQS/);
+    assert.match(view.html, /Còn hiệu lực/);
+    assert.match(view.html, /Cán bộ A/);
+
+    detailMode = "error-doc-2";
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("KH-2027"))[0].props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /Không tải được văn bản thay thế/);
+    assert.match(view.html, />Thử lại</);
+    const backBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Quay lại")[0];
+    assert.ok(backBtn);
+    backBtn.props.onClick();
+    view = harness.render();
+    assert.match(view.html, /<h2 class="section-title">Quy chế \| Bản 1<\/h2>/);
+
+    // Empty versions fallback on doc-2
+    detailMode = "normal";
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("KH-2027"))[0].props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /Chưa có lịch sử phiên bản\./);
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
+
+    // Stale detailRequestId discarded after closeDetail
+    detailMode = "stale-race";
+    view = harness.render();
+    const doc1Row = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
+    findElements(doc1Row, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0].props.onClick();
+    view = harness.render();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
+    resolveStaleDetail({ ...activeDocs[0], title: "Stale Doc", versions: [] });
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.doesNotMatch(view.html, /Stale Doc/);
+
+    // 2. Filters (keyword, issuingAuthority, planYear out-of-range hint, PLAN tab, INACTIVE filter & restore)
+    detailMode = "normal";
+    const searchInput = findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0];
+    const authInput = findElements(view.tree, (el) => el.type === "input" && el.props?.list === "scientific-doc-authorities")[0];
+    const yearInput = findElements(view.tree, (el) => el.type === "input" && el.props?.type === "number")[0];
+    yearInput.props.onChange({ target: { value: "1999" } });
+    view = harness.render();
+    assert.match(view.html, /Năm kế hoạch từ 2000 đến 2100/);
+
+    yearInput.props.onChange({ target: { value: "2026" } });
+    searchInput.props.onChange({ target: { value: "Quy chế" } });
+    authInput.props.onChange({ target: { value: "Bộ KH" } });
+    view = harness.render();
+    await harness.flush();
+    assert.equal(listQueries.at(-1).search, "Quy chế");
+    assert.equal(listQueries.at(-1).issuingAuthority, "Bộ KH");
+    assert.equal(listQueries.at(-1).planYear, 2026);
+    view = harness.render();
+    assert.match(view.html, /BM-01\|A/);
+    assert.doesNotMatch(view.html, /KH-2027/);
+
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("3. Kế hoạch KH&CN"))[0].props.onClick();
+    view = harness.render();
+    assert.doesNotMatch(view.html, /5\. Hướng dẫn &amp; Quy trình nghiệp vụ/);
+
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Xóa bộ lọc"))[0].props.onClick();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tất cả"))[0].props.onClick();
+    view = harness.render();
+    await harness.flush();
+
+    // Switch to INACTIVE and restore document
+    const statusSelect = findElements(view.tree, (el) => el.type === "select" && el.props?.value === "ACTIVE")[0];
+    statusSelect.props.onChange({ target: { value: "INACTIVE" } });
+    view = harness.render();
+    await harness.flush();
+    view = harness.render();
+    assert.equal(listQueries.at(-1).status, "INACTIVE");
+    assert.match(view.html, /QD-99/);
+    const restoreBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Khôi phục")[0];
+    restoreBtn.props.onClick();
+    await harness.flushMicrotasks();
+    assert.equal(updatedPayloads.at(-1).id, "doc-inactive");
+    assert.equal(updatedPayloads.at(-1).fd.get("status"), "ACTIVE");
+
+    // 3. Create while statusFilter==="INACTIVE" resets statusFilter to "ACTIVE", and slow refresh does not lock reopened form
+    holdNextRefresh = true;
+    view = harness.render();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0].props.onClick();
+    view = harness.render();
+    const createForm = findElements(view.tree, (el) => el.type === "form")[0];
+
+    // Whitespace-only title rejected client-side
+    const wsFd = new FormData();
+    wsFd.set("documentNumber", "  ");
+    wsFd.set("title", "   ");
+    wsFd.set("category", "PLAN");
+    wsFd.set("file", new File([Buffer.from("%PDF-ok")], "p.pdf", { type: "application/pdf" }));
+    createForm.props.onSubmit({ preventDefault() {}, currentTarget: wsFd });
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /Vui lòng nhập đầy đủ số hiệu và tên văn bản\./);
+
+    const validCreateFd = new FormData();
+    validCreateFd.set("documentNumber", "KH-NEW");
+    validCreateFd.set("title", "Kế hoạch mới");
+    validCreateFd.set("category", "PLAN");
+    validCreateFd.set("file", new File([Buffer.from("%PDF-ok")], "p.pdf", { type: "application/pdf" }));
+    createForm.props.onSubmit({ preventDefault() {}, currentTarget: validCreateFd });
+    await harness.flushMicrotasks();
+    // Reopen form while refresh() is still pending -> must NOT be locked in "Đang lưu"
+    view = harness.render();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0].props.onClick();
+    const reopenedView = harness.render();
+    const reopenedSubmit = findElements(reopenedView.tree, (el) => el.type === "button" && el.props?.type === "submit")[0];
+    assert.equal(Boolean(reopenedSubmit.props.disabled), false);
+    findElements(reopenedView.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
+    resolveSlowRefresh(activeDocs);
+    await harness.flushMicrotasks();
+    assert.equal(listQueries.at(-1).status, "ACTIVE");
+
+    // 4. Edit form: cycle exclusion (doc-3 points back to doc-1), deleted replacement cleanup, and valid replacement file + changeNote
+    detailMode = "deleted-replacement";
+    view = harness.render();
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa BM-01|A")[0].props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    const replaceSelect = findElements(view.tree, (el) => el.type === "select" && el.props?.name === "replacedByDocumentId")[0];
+    assert.equal(replaceSelect.props.value, "");
+    const optionValues = findElements(replaceSelect, (el) => el.type === "option").map((o) => o.props.value);
+    assert.equal(optionValues.includes("doc-1"), false);
+    assert.equal(optionValues.includes("doc-3"), false);
+    assert.equal(optionValues.includes("doc-inactive"), false);
+
+    // Old slow refreshActiveDocsCache resolving now must not overwrite newer cache
+    resolveOlderCache([{ id: "doc-stale-cache", documentNumber: "OLD", title: "Stale", category: "PLAN", status: "ACTIVE", fileName: "o.pdf", fileSize: 1 }]);
+    await harness.flushMicrotasks();
+
+    const fileInput = findElements(view.tree, (el) => el.type === "input" && el.props?.name === "file")[0];
+    fileInput.props.onChange({ currentTarget: { files: [new File([Buffer.from("%PDF-v3")], "v3.pdf", { type: "application/pdf" })] } });
+    view = harness.render();
+    const editForm = findElements(view.tree, (el) => el.type === "form")[0];
+    const replaceFd = new FormData();
+    replaceFd.set("category", "PLAN");
+    replaceFd.set("changeNote", "Cập nhật bản v3");
+    replaceFd.set("file", new File([Buffer.from("%PDF-v3")], "v3.pdf", { type: "application/pdf" }));
+    editForm.props.onSubmit({ preventDefault() {}, currentTarget: replaceFd });
+    await harness.flushMicrotasks();
+    assert.equal(updatedPayloads.at(-1).fd.get("changeNote"), "Cập nhật bản v3");
+    assert.equal(updatedPayloads.at(-1).fd.get("file").name, "v3.pdf");
+
+    // 5. handleDelete: cancel skips API, in-flight disables row "Chi tiết", confirm closes viewed modal, error sets pageError
+    detailMode = "normal";
+    view = harness.render();
+    const row1 = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
+    findElements(row1, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0].props.onClick();
+    await harness.flushMicrotasks();
+
+    harness.setConfirmResult(false);
+    const delCountBeforeCancel = deletedIds.length;
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa BM-01|A")[0].props.onClick();
+    await harness.flushMicrotasks();
+    assert.equal(deletedIds.length, delCountBeforeCancel);
+
+    harness.setConfirmResult(true);
+    resolveSlowDelete = "pending";
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa BM-01|A")[0].props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    const row1WhileBusy = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
+    const detailBtnWhileBusy = findElements(row1WhileBusy, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0];
+    assert.equal(detailBtnWhileBusy.props.disabled, true);
+    resolveSlowDelete();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.deepEqual(deletedIds, ["doc-1"]);
+    assert.doesNotMatch(view.html, /<h2 class="section-title">Quy chế \| Bản 1<\/h2>/);
+
+    rejectNextDelete = true;
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa KH-2027")[0].props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /Lỗi xóa văn bản/);
   });
 });

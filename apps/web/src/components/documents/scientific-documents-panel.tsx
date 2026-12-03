@@ -77,12 +77,12 @@ function formatFileSize(bytes: number) {
 
 function formatDate(value?: string | null) {
   const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString("vi-VN") : "—";
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—";
 }
 
 function formatDateTime(value?: string | null) {
   const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("vi-VN") : "—";
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—";
 }
 
 function parseFilterPlanYear(value: string) {
@@ -127,20 +127,26 @@ export function ScientificDocumentsPanel() {
   const [hasReplacementFile, setHasReplacementFile] = useState(false);
 
   const [viewing, setViewing] = useState<ScientificDocument | null>(null);
+  const [detailBackItem, setDetailBackItem] = useState<ScientificDocument | null>(null);
   const [detailState, setDetailState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [detailError, setDetailError] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [listError, setListError] = useState(false);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
   const [pageError, setPageError] = useState("");
 
   const listRequestId = useRef(0);
+  const activeCacheRequestId = useRef(0);
   const detailRequestId = useRef(0);
   const formRequestId = useRef(0);
+  const viewingIdRef = useRef<string | null>(null);
   const busyIdsRef = useRef(new Set<string>());
   const hasMounted = useRef(false);
+  const hasLoadedRef = useRef(false);
 
   function setRowBusy(id: string, busy: boolean) {
     if (busy) busyIdsRef.current.add(id);
@@ -172,9 +178,13 @@ export function ScientificDocumentsPanel() {
       const activeFilters = filters ?? buildApiFilters();
       listRequestId.current += 1;
       const reqId = listRequestId.current;
+      if (hasLoadedRef.current) setIsRefreshing(true);
       try {
         const items = await listScientificDocuments(activeFilters);
         if (listRequestId.current !== reqId) return;
+        hasLoadedRef.current = true;
+        setListError(false);
+        setIsRefreshing(false);
         setDocuments(items);
         setPageError("");
         setState("ready");
@@ -186,12 +196,15 @@ export function ScientificDocumentsPanel() {
           !activeFilters.planYear &&
           !activeFilters.organizationUnitId;
         if (isUnfilteredActive) {
+          activeCacheRequestId.current += 1;
           setActiveDocsCache(items);
         }
       } catch (error) {
         if (listRequestId.current !== reqId) return;
+        setIsRefreshing(false);
+        setListError(true);
         setPageError(error instanceof Error ? error.message : "Không thể tải danh sách văn bản và biểu mẫu.");
-        setState("error");
+        if (!hasLoadedRef.current) setState("error");
       }
     },
     [buildApiFilters]
@@ -199,8 +212,11 @@ export function ScientificDocumentsPanel() {
 
   const refreshActiveDocsCache = useCallback(async () => {
     if (!canManage) return;
+    activeCacheRequestId.current += 1;
+    const reqId = activeCacheRequestId.current;
     try {
-      setActiveDocsCache(await listScientificDocuments({ status: "ACTIVE" }));
+      const items = await listScientificDocuments({ status: "ACTIVE" });
+      if (activeCacheRequestId.current === reqId) setActiveDocsCache(items);
     } catch {
       // Giữ danh sách dự phòng hiện có nếu gọi phụ thất bại.
     }
@@ -251,9 +267,25 @@ export function ScientificDocumentsPanel() {
 
   const replacementOptions = useMemo(() => {
     const editingId = form?.document?.id;
+    const allDocs = [...activeDocsCache, ...documents];
+    const replacedByMap = new Map<string, string | null>();
+    for (const item of allDocs) {
+      if (!replacedByMap.has(item.id)) replacedByMap.set(item.id, item.replacedByDocumentId ?? null);
+    }
+    const createsCycle = (candidateId: string) => {
+      if (!editingId) return false;
+      const visited = new Set<string>([editingId]);
+      let cur: string | null | undefined = candidateId;
+      while (cur) {
+        if (visited.has(cur)) return true;
+        visited.add(cur);
+        cur = replacedByMap.get(cur) ?? null;
+      }
+      return false;
+    };
     const map = new Map<string, ReplacementOption>();
-    for (const item of [...activeDocsCache, ...documents]) {
-      if (item.id === editingId || item.status !== "ACTIVE") continue;
+    for (const item of allDocs) {
+      if (item.id === editingId || item.status !== "ACTIVE" || createsCycle(item.id)) continue;
       if (!map.has(item.id)) {
         map.set(item.id, { id: item.id, documentNumber: item.documentNumber, title: item.title });
       }
@@ -325,7 +357,9 @@ export function ScientificDocumentsPanel() {
 
   function closeDetail() {
     detailRequestId.current += 1;
+    viewingIdRef.current = null;
     setViewing(null);
+    setDetailBackItem(null);
     setDetailState("idle");
     setDetailError("");
   }
@@ -333,11 +367,12 @@ export function ScientificDocumentsPanel() {
   function openForm(target: FormTarget) {
     formRequestId.current += 1;
     const reqId = formRequestId.current;
+    const initialReplacementId = target.document?.replacedByDocumentId ?? "";
     setFormError("");
     setMessage("");
     setHasReplacementFile(false);
     setFormOrganizationUnitId(target.document?.organizationUnitId ?? "");
-    setFormReplacedByDocumentId(target.document?.replacedByDocumentId ?? "");
+    setFormReplacedByDocumentId(initialReplacementId);
     setEditingReplacement(target.document?.replacedBy ?? null);
     setForm(target);
 
@@ -349,7 +384,11 @@ export function ScientificDocumentsPanel() {
       void getScientificDocument(targetId)
         .then((detail) => {
           if (formRequestId.current !== reqId) return;
-          if (detail.replacedBy) setEditingReplacement(detail.replacedBy);
+          if (detail.replacedBy) {
+            setEditingReplacement(detail.replacedBy);
+          } else if (!detail.replacedByDocumentId) {
+            setFormReplacedByDocumentId((prev) => (prev === initialReplacementId ? "" : prev));
+          }
         })
         .catch(() => undefined);
     }
@@ -359,8 +398,10 @@ export function ScientificDocumentsPanel() {
     detailRequestId.current += 1;
     const reqId = detailRequestId.current;
     if (initial) {
+      setDetailBackItem(null);
       setViewing(initial);
-    } else if (viewing?.id !== documentId) {
+    } else if (viewingIdRef.current !== documentId) {
+      if (viewing?.status && viewing?.fileName) setDetailBackItem(viewing);
       setViewing({
         id: documentId,
         documentNumber: replacementStub?.documentNumber ?? "",
@@ -372,6 +413,7 @@ export function ScientificDocumentsPanel() {
         versions: []
       });
     }
+    viewingIdRef.current = documentId;
     setDetailState("loading");
     setDetailError("");
     try {
@@ -397,6 +439,14 @@ export function ScientificDocumentsPanel() {
     event.preventDefault();
     if (!form || isSubmitting) return;
     const data = new FormData(event.currentTarget);
+    const hasDocNum = data.has("documentNumber");
+    const hasTitle = data.has("title");
+    const docNumTrimmed = String(data.get("documentNumber") ?? "").trim();
+    const titleTrimmed = String(data.get("title") ?? "").trim();
+    if ((!form.document && (!docNumTrimmed || !titleTrimmed)) || (form.document && ((hasDocNum && !docNumTrimmed) || (hasTitle && !titleTrimmed)))) {
+      setFormError("Vui lòng nhập đầy đủ số hiệu và tên văn bản.");
+      return;
+    }
     const file = data.get("file");
     const hasPickedFile = file instanceof File && file.name.length > 0;
     if (hasPickedFile && file.size === 0) {
@@ -422,14 +472,29 @@ export function ScientificDocumentsPanel() {
     setFormError("");
     setIsSubmitting(true);
     try {
+      const isCreate = !form.document;
+      const updatedId = form.document?.id;
+      const createdCategory = categoryKey(String(data.get("category") ?? form.category));
       if (form.document) await updateScientificDocument(form.document.id, data);
       else await createScientificDocument(data);
+      setIsSubmitting(false);
       setMessage(form.document ? "Đã cập nhật văn bản / biểu mẫu." : "Đã tải lên văn bản / biểu mẫu.");
-      const updatedId = form.document?.id;
       closeForm();
-      await refresh();
+      if (isCreate) {
+        let nextFilters: ListScientificDocumentsFilters | undefined;
+        if (canManage && statusFilter !== "ACTIVE") {
+          setStatusFilter("ACTIVE");
+          nextFilters = { ...buildApiFilters(), status: "ACTIVE" };
+        }
+        if (focused !== "ALL" && focused !== createdCategory) {
+          setFocused(createdCategory);
+        }
+        await refresh(nextFilters);
+      } else {
+        await refresh();
+      }
       if (hasActiveFilters) void refreshActiveDocsCache();
-      if (updatedId && viewing?.id === updatedId) {
+      if (updatedId && viewingIdRef.current === updatedId) {
         void openDetailById(updatedId);
       }
     } catch (error) {
@@ -467,7 +532,7 @@ export function ScientificDocumentsPanel() {
       );
       await refresh();
       void refreshActiveDocsCache();
-      if (viewing?.id === item.id) {
+      if (viewingIdRef.current === item.id) {
         void openDetailById(item.id);
       }
     } catch (error) {
@@ -491,7 +556,7 @@ export function ScientificDocumentsPanel() {
       setPageError("");
       await deleteScientificDocument(item.id);
       setMessage("Đã xóa văn bản.");
-      if (viewing?.id === item.id) closeDetail();
+      if (viewingIdRef.current === item.id) closeDetail();
       await refresh();
       void refreshActiveDocsCache();
     } catch (error) {
@@ -510,8 +575,8 @@ export function ScientificDocumentsPanel() {
       {pageError ? (
         <p className="state-message error" role="alert">
           {t(pageError)}{" "}
-          {state === "error" ? (
-            <button className="button" type="button" onClick={() => { setState("loading"); void refresh(); }}>
+          {state === "error" || listError ? (
+            <button className="button" type="button" onClick={() => { if (!hasLoadedRef.current) setState("loading"); void refresh(); }}>
               {t("Thử lại")}
             </button>
           ) : null}
@@ -553,6 +618,9 @@ export function ScientificDocumentsPanel() {
             <datalist id="scientific-doc-plan-years">
               {planYearSuggestions.map((year) => <option key={year} value={String(year)} />)}
             </datalist>
+            {planYearFilter.trim().length >= 4 && parseFilterPlanYear(planYearFilter) === undefined ? (
+              <span className="record-meta">{t("Năm kế hoạch từ 2000 đến 2100")}</span>
+            ) : null}
           </label>
           <label className="filter-field">
             <span>{t("Cơ quan ban hành")}</span>
@@ -573,7 +641,7 @@ export function ScientificDocumentsPanel() {
               <span>{t("Trạng thái hiệu lực")}</span>
               <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "ACTIVE" | "INACTIVE")}>
                 <option value="ACTIVE">{t("Còn hiệu lực")}</option>
-                <option value="INACTIVE">{t("Hết hiệu lực")}</option>
+                <option value="INACTIVE">{t("Hết hiệu lực|status")}</option>
               </select>
             </label>
           ) : null}
@@ -593,7 +661,7 @@ export function ScientificDocumentsPanel() {
             </button>
           ) : null}
         </div>
-        {state === "loading" ? <p className="state-message" role="status">{t("Đang tải văn bản và biểu mẫu...")}</p> : null}
+        {state === "loading" || isRefreshing ? <p className="state-message" role="status">{t("Đang tải văn bản và biểu mẫu...")}</p> : null}
       </SectionCard>
 
       {state === "ready" ? (focused === "ALL" ? CATEGORY_KEYS : [focused]).map((key) => {
@@ -614,11 +682,13 @@ export function ScientificDocumentsPanel() {
           >
             {items.length === 0 ? (
               <EmptyState
-                title="Chưa có văn bản"
+                title={isRefreshing ? "Đang tải văn bản và biểu mẫu..." : "Chưa có văn bản"}
                 message={
-                  hasActiveFilters
-                    ? "Không có văn bản nào trong mục này khớp với bộ lọc hiện tại."
-                    : "Chưa có văn bản hoặc biểu mẫu nào trong phân mục này."
+                  isRefreshing
+                    ? "Đang tải văn bản và biểu mẫu..."
+                    : hasActiveFilters
+                      ? "Không có văn bản nào trong mục này khớp với bộ lọc hiện tại."
+                      : "Chưa có văn bản hoặc biểu mẫu nào trong phân mục này."
                 }
               />
             ) : (
@@ -626,7 +696,7 @@ export function ScientificDocumentsPanel() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>TT</th>
+                      <th>{t("TT")}</th>
                       <th>{t("Số hiệu")}</th>
                       <th>{t("Tên văn bản / Biểu mẫu")}</th>
                       <th>{t("Năm KH")}</th>
@@ -670,7 +740,7 @@ export function ScientificDocumentsPanel() {
                           </td>
                           <td>
                             <span className={`status-badge ${item.status === "ACTIVE" ? "success" : "danger"}`}>
-                              {t(item.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực")}
+                              {t(item.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực|status")}
                             </span>
                           </td>
                           <td>
@@ -679,7 +749,7 @@ export function ScientificDocumentsPanel() {
                           </td>
                           <td>
                             <div className="row-actions">
-                              <button className="button" type="button" onClick={() => void openDetailById(item.id, item)}>
+                              <button className="button" type="button" disabled={isRowBusy} onClick={() => void openDetailById(item.id, item)}>
                                 {t("Chi tiết")}
                               </button>
                               {canManage ? (
@@ -803,7 +873,7 @@ export function ScientificDocumentsPanel() {
                   <span>{t("Trạng thái hiệu lực")}</span>
                   <select name="status" defaultValue={editing.status === "INACTIVE" ? "INACTIVE" : "ACTIVE"}>
                     <option value="ACTIVE">{t("Còn hiệu lực")}</option>
-                    <option value="INACTIVE">{t("Hết hiệu lực")}</option>
+                    <option value="INACTIVE">{t("Hết hiệu lực|status")}</option>
                   </select>
                 </label>
               ) : null}
@@ -841,11 +911,14 @@ export function ScientificDocumentsPanel() {
 
       {viewing ? (
         <Dialog className="form-dialog" label={t("Chi tiết văn bản / biểu mẫu")} onClose={closeDetail}>
-          <SectionCard
-            action={<button className="button" type="button" onClick={closeDetail}>{t("Đóng")}</button>}
-            title={viewing.title || "Chi tiết văn bản / biểu mẫu"}
-            subtitle={viewing.documentNumber || undefined}
-          >
+          <section className="section-card">
+            <div className="section-header">
+              <div>
+                <h2 className="section-title">{viewing.title || t("Chi tiết văn bản / biểu mẫu")}</h2>
+                {viewing.documentNumber ? <p className="section-subtitle">{viewing.documentNumber}</p> : null}
+              </div>
+              <button className="button" type="button" onClick={closeDetail}>{t("Đóng")}</button>
+            </div>
             {hasDetailBody ? (
               <>
                 <div className="meta-grid">
@@ -857,7 +930,7 @@ export function ScientificDocumentsPanel() {
                     <span className="meta-label">{t("Trạng thái")}</span>
                     <span className="meta-value">
                       <span className={`status-badge ${viewing.status === "ACTIVE" ? "success" : "danger"}`}>
-                        {t(viewing.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực")}
+                        {t(viewing.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực|status")}
                       </span>
                     </span>
                   </div>
@@ -925,7 +998,29 @@ export function ScientificDocumentsPanel() {
             <div style={{ marginTop: 16 }}>
               <h3 className="section-title" style={{ fontSize: 15, marginBottom: 8 }}>{t("Lịch sử phiên bản")}</h3>
               {detailState === "loading" ? <p className="state-message" role="status">{t("Đang tải lịch sử phiên bản...")}</p> : null}
-              {detailError ? <p className="state-message error" role="alert">{t(detailError)}</p> : null}
+              {detailError ? (
+                <div className="state-message error" role="alert">
+                  <span>{t(detailError)}</span>{" "}
+                  <button className="button" type="button" onClick={() => void openDetailById(viewing.id)}>
+                    {t("Thử lại")}
+                  </button>{" "}
+                  {detailBackItem ? (
+                    <button
+                      className="button"
+                      type="button"
+                      onClick={() => {
+                        viewingIdRef.current = detailBackItem.id;
+                        setViewing(detailBackItem);
+                        setDetailBackItem(null);
+                        setDetailState("ready");
+                        setDetailError("");
+                      }}
+                    >
+                      {t("Quay lại")}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               {detailState === "ready" && (!viewing.versions || viewing.versions.length === 0) ? (
                 <p className="record-meta">{t("Chưa có lịch sử phiên bản.")}</p>
               ) : null}
@@ -973,7 +1068,7 @@ export function ScientificDocumentsPanel() {
                 </div>
               ) : null}
             </div>
-          </SectionCard>
+          </section>
         </Dialog>
       ) : null}
     </div>
