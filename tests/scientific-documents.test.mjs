@@ -3,7 +3,10 @@ import "reflect-metadata";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { PassThrough, Readable } from "node:stream";
+import vm from "node:vm";
+import ts from "typescript";
 import { Client } from "pg";
 import { BadRequestException, NotFoundException, RequestMethod, ServiceUnavailableException } from "@nestjs/common";
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants.js";
@@ -1177,5 +1180,598 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
     await assert.rejects(() => service.getDocument(resActor, planDoc.id), (err) => err.status === 404);
     await assert.rejects(() => service.downloadDocument(resActor, planDoc.id), (err) => err.status === 404);
     await assert.rejects(() => service.downloadVersion(resActor, planDoc.id, v1.id), (err) => err.status === 404);
+  });
+});
+
+const nodeRequire = createRequire(import.meta.url);
+const jsxRuntime = nodeRequire("react/jsx-runtime");
+const { renderToStaticMarkup } = nodeRequire("react-dom/server");
+
+function loadScientificDocumentsApi(fetchCalls, responseQueue, { rejectWith = null } = {}) {
+  const source = readFileSync(new URL("../apps/web/src/lib/scientific-documents-api.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const context = {
+    exports: {},
+    Error,
+    URLSearchParams,
+    require(specifier) {
+      if (specifier === "@/lib/csrf") {
+        return {
+          apiFetch: async (url, init) => {
+            fetchCalls.push({ url, init });
+            if (rejectWith) throw rejectWith;
+            const next = responseQueue.shift() ?? { ok: true, json: async () => ({}) };
+            return next;
+          }
+        };
+      }
+      if (specifier === "@/lib/session") {
+        return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(compiled, context);
+  return context.exports;
+}
+
+function loadMiscDict() {
+  const source = readFileSync(new URL("../apps/web/src/lib/i18n-dict/misc.ts", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const context = {
+    exports: {},
+    require(specifier) {
+      if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "Học viện Quân y" };
+      throw new Error(`Unexpected import: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(compiled, context);
+  return context.exports.EN;
+}
+
+function findElements(node, predicate, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) findElements(child, predicate, out);
+    return out;
+  }
+  if ("type" in node && "props" in node) {
+    if (predicate(node)) out.push(node);
+    if (node.props?.children !== undefined) findElements(node.props.children, predicate, out);
+    if (node.props?.action !== undefined) findElements(node.props.action, predicate, out);
+  }
+  return out;
+}
+
+function extractText(node) {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join("");
+  if (typeof node === "object" && "props" in node) return extractText(node.props?.children);
+  return "";
+}
+
+function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "vi", enDict = {} }) {
+  const states = [];
+  const refs = [];
+  const memos = [];
+  const lastEffectDeps = [];
+  let pendingEffects = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let memoCursor = 0;
+  let effectCursor = 0;
+  const timers = [];
+  let nextTimerId = 1;
+  const confirmCalls = [];
+
+  const depsChanged = (prev, next) =>
+    !prev || !next || prev.length !== next.length || next.some((v, i) => !Object.is(v, prev[i]));
+
+  const reactStub = {
+    useState(initial) {
+      const idx = stateCursor++;
+      if (!(idx in states)) states[idx] = typeof initial === "function" ? initial() : initial;
+      return [
+        states[idx],
+        (val) => {
+          states[idx] = typeof val === "function" ? val(states[idx]) : val;
+        }
+      ];
+    },
+    useRef(initial) {
+      const idx = refCursor++;
+      if (!(idx in refs)) refs[idx] = { current: initial };
+      return refs[idx];
+    },
+    useMemo(fn, deps) {
+      const idx = memoCursor++;
+      if (!(idx in memos) || depsChanged(memos[idx].deps, deps)) {
+        memos[idx] = { value: fn(), deps };
+      }
+      return memos[idx].value;
+    },
+    useCallback(fn) {
+      return fn;
+    },
+    useEffect(fn, deps) {
+      const idx = effectCursor++;
+      if (depsChanged(lastEffectDeps[idx], deps)) {
+        lastEffectDeps[idx] = deps;
+        pendingEffects.push(fn);
+      }
+    }
+  };
+
+  const base = (vi) => vi.split("|")[0];
+  const t = (vi) => (lang === "en" ? enDict[vi] ?? enDict[base(vi)] ?? base(vi) : base(vi));
+  const tf = (vi, vars) => t(vi).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+
+  const { jsx, jsxs } = jsxRuntime;
+  const iconProxy = new Proxy(
+    {},
+    {
+      get(_, name) {
+        return (props) => jsx("svg", { "data-icon": String(name), ...props });
+      }
+    }
+  );
+
+  const source = readFileSync(new URL("../apps/web/src/components/documents/scientific-documents-panel.tsx", import.meta.url), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
+  }).outputText;
+
+  const windowMock = {
+    setTimeout(cb) {
+      const id = nextTimerId++;
+      timers.push({ id, cb, cleared: false });
+      return id;
+    },
+    clearTimeout(id) {
+      const entry = timers.find((item) => item.id === id);
+      if (entry) entry.cleared = true;
+    }
+  };
+
+  const TestFormData = class extends FormData {
+    constructor(form) {
+      super();
+      if (form instanceof FormData) {
+        for (const [k, v] of form.entries()) this.append(k, v);
+      }
+    }
+  };
+
+  const context = {
+    exports: {},
+    window: windowMock,
+    Error,
+    FormData: TestFormData,
+    File,
+    URL,
+    URLSearchParams,
+    require(specifier) {
+      if (specifier === "react") return reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "lucide-react") return iconProxy;
+      if (specifier === "@/components/auth/session-provider") return { useSession: () => ({ account }) };
+      if (specifier === "@/components/ui/confirm-dialog") {
+        return {
+          useConfirm: () => async (message, options) => {
+            confirmCalls.push({ message, options });
+            return confirmResult;
+          }
+        };
+      }
+      if (specifier === "@/components/ui/dialog") {
+        return { Dialog: ({ label, children }) => jsx("dialog", { "aria-label": label, children }) };
+      }
+      if (specifier === "@/components/ui/empty-state") {
+        return { EmptyState: ({ title, message }) => jsxs("div", { className: "empty-state", children: [jsx("strong", { children: t(title) }), jsx("p", { children: t(message) })] }) };
+      }
+      if (specifier === "@/components/ui/section-card") {
+        return { SectionCard: ({ title, subtitle, action, children }) => jsxs("section", { className: "section-card", children: [jsx("h2", { children: t(title) }), subtitle ? jsx("p", { children: t(subtitle) }) : null, action, children] }) };
+      }
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang }) };
+      if (specifier === "@/lib/researcher-profiles-api") return { loadResearcherProfileCatalogs: apiMocks.loadResearcherProfileCatalogs };
+      if (specifier === "@/lib/scientific-documents-api") return apiMocks;
+      throw new Error(`Unexpected import: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(compiled, context);
+  const { ScientificDocumentsPanel } = context.exports;
+
+  const render = () => {
+    stateCursor = 0;
+    refCursor = 0;
+    memoCursor = 0;
+    effectCursor = 0;
+    const tree = ScientificDocumentsPanel();
+    return { tree, html: renderToStaticMarkup(tree) };
+  };
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  };
+
+  const flush = async () => {
+    while (pendingEffects.length > 0) {
+      const queue = pendingEffects;
+      pendingEffects = [];
+      for (const fn of queue) fn();
+    }
+    await flushMicrotasks();
+    for (const timer of timers.splice(0)) {
+      if (!timer.cleared) timer.cb();
+    }
+    await flushMicrotasks();
+  };
+
+  return { render, flush, flushMicrotasks, confirmCalls };
+}
+
+describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPanel", () => {
+  it("serializes valid filters, skips NaN/non-integer planYear, rejects blank id, and handles create/update/delete & errors", async () => {
+    const fetchCalls = [];
+    const responseQueue = [
+      { ok: true, json: async () => ({ documents: [{ id: "d1" }] }) },
+      { ok: true, json: async () => ({ documents: [{ id: "d2" }] }) },
+      { ok: true, json: async () => ({ documents: [] }) },
+      { ok: true, json: async () => ({ document: { id: "doc/1", versions: [{ id: "v1", versionNumber: 1 }] } }) },
+      { ok: true, json: async () => ({}) },
+      { ok: true, json: async () => ({ document: { id: "d-created" } }) },
+      { ok: true, json: async () => ({ document: { id: "d-updated" } }) },
+      { ok: true, json: async () => ({ success: true }) },
+      { ok: false, json: async () => ({ message: ["Lỗi validation 1", "Lỗi 2"] }) },
+      { ok: false, json: async () => ({}) }
+    ];
+    const api = loadScientificDocumentsApi(fetchCalls, responseQueue);
+
+    const allDocs = await api.listScientificDocuments({ category: "ALL" });
+    assert.equal(allDocs.length, 1);
+    assert.equal(fetchCalls[0].url, "https://api.example.test/api/v1/scientific-documents");
+
+    await api.listScientificDocuments({
+      category: "PLAN",
+      status: "INACTIVE",
+      planYear: 2026,
+      issuingAuthority: " Bộ KH&CN ",
+      organizationUnitId: " unit-1 ",
+      search: " kế hoạch "
+    });
+    const parsedUrl = new URL(fetchCalls[1].url);
+    assert.equal(parsedUrl.searchParams.get("category"), "PLAN");
+    assert.equal(parsedUrl.searchParams.get("status"), "INACTIVE");
+    assert.equal(parsedUrl.searchParams.get("planYear"), "2026");
+    assert.equal(parsedUrl.searchParams.get("issuingAuthority"), "Bộ KH&CN");
+    assert.equal(parsedUrl.searchParams.get("organizationUnitId"), "unit-1");
+    assert.equal(parsedUrl.searchParams.get("search"), "kế hoạch");
+
+    // NaN and non-integer numbers must not serialize as planYear=NaN or 2026.5
+    await api.listScientificDocuments({ planYear: Number.NaN });
+    assert.equal(fetchCalls[2].url, "https://api.example.test/api/v1/scientific-documents");
+    responseQueue.unshift({ ok: true, json: async () => ({ documents: [] }) });
+    await api.listScientificDocuments({ planYear: 2026.5 });
+    assert.equal(fetchCalls[3].url, "https://api.example.test/api/v1/scientific-documents");
+
+    const detail = await api.getScientificDocument("doc/1");
+    assert.equal(detail.id, "doc/1");
+    assert.equal(fetchCalls[4].url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
+
+    // Blank/whitespace id throws immediately without calling apiFetch; missing body.document throws
+    const callsBeforeBlank = fetchCalls.length;
+    await assert.rejects(() => api.getScientificDocument("   "), /Không tìm thấy văn bản hoặc biểu mẫu\./);
+    assert.equal(fetchCalls.length, callsBeforeBlank);
+    await assert.rejects(() => api.getScientificDocument("doc-missing"), /Không tìm thấy văn bản hoặc biểu mẫu\./);
+
+    // create / update / delete mutations
+    const fdCreate = new FormData();
+    fdCreate.set("title", "Kế hoạch 2026");
+    const created = await api.createScientificDocument(fdCreate);
+    assert.equal(created.document.id, "d-created");
+    assert.equal(fetchCalls.at(-1).init.method, "POST");
+    assert.equal(fetchCalls.at(-1).init.body, fdCreate);
+
+    const fdUpdate = new FormData();
+    fdUpdate.set("status", "INACTIVE");
+    const updated = await api.updateScientificDocument("doc/1", fdUpdate);
+    assert.equal(updated.document.id, "d-updated");
+    assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
+    assert.equal(fetchCalls.at(-1).init.method, "PATCH");
+
+    const deleted = await api.deleteScientificDocument("doc/1");
+    assert.equal(deleted.success, true);
+    assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
+    assert.equal(fetchCalls.at(-1).init.method, "DELETE");
+
+    // !response.ok array message & fallback message
+    await assert.rejects(() => api.listScientificDocuments(), /Lỗi validation 1/);
+    await assert.rejects(() => api.deleteScientificDocument("d1"), /Không thể xóa văn bản \/ biểu mẫu\./);
+
+    // Network failure
+    const netApi = loadScientificDocumentsApi([], [], { rejectWith: new Error("ECONNREFUSED") });
+    await assert.rejects(() => netApi.listScientificDocuments(), /Không kết nối được tới máy chủ/);
+
+    assert.equal(api.getScientificDocumentDownloadUrl("doc-1"), "https://api.example.test/api/v1/scientific-documents/doc-1/download");
+    assert.equal(api.getScientificDocumentVersionDownloadUrl("doc-1", "ver/2"), "https://api.example.test/api/v1/scientific-documents/doc-1/versions/ver%2F2/download");
+  });
+
+  it("renders 5 categories with legacy mapping, gates manager controls & catalog fetches, and formats EN validity labels", async () => {
+    const sampleDocs = [
+      { id: "d-legal", documentNumber: "01/NQ", title: "Văn bản QPPL cũ", category: "LEGAL_DOCUMENT", status: "ACTIVE", fileName: "a.pdf", fileSize: 100, version: 1 },
+      { id: "d-reg", documentNumber: "02/QC", title: "Quy chế | Nội bộ", category: "INTERNAL_REGULATION", status: "ACTIVE", fileName: "b.pdf", fileSize: 200, version: 1 },
+      { id: "d-plan", documentNumber: "03/KH", title: "Kế hoạch 2026", category: "PLAN", planYear: 2026, expiryDate: "2099-12-31", status: "ACTIVE", fileName: "c.pdf", fileSize: 300, version: 2 },
+      { id: "d-form", documentNumber: "BM-01", title: "Biểu mẫu cũ", category: "FORM_TEMPLATE", status: "ACTIVE", fileName: "d.docx", fileSize: 400, version: 1 },
+      { id: "d-prop", documentNumber: "BM-02", title: "Mẫu đề xuất", category: "PROPOSAL_TEMPLATE", status: "ACTIVE", fileName: "e.docx", fileSize: 500, version: 1 },
+      { id: "d-eval", documentNumber: "BM-03", title: "Mẫu đánh giá", category: "EVALUATION_TEMPLATE", status: "ACTIVE", fileName: "f.xlsx", fileSize: 600, version: 1 },
+      { id: "d-guide", documentNumber: "HD-01", title: "Hướng dẫn", category: "GUIDELINE", status: "ACTIVE", fileName: "g.pdf", fileSize: 700, version: 1 }
+    ];
+
+    let catalogCalls = 0;
+    const enDict = { ...loadMiscDict(), "31/12/2099": "31/12/2099" };
+
+    // Non-manager in EN locale: 5 categories + legacy grouping, no upload/status filter, no catalog fetch, Expiry uses "Expires:" not "Expired:"
+    const resHarness = createPanelHarness({
+      account: { id: "u-res", systemRole: "RESEARCHER_INTERNAL_USER", organizationScopes: [] },
+      lang: "en",
+      enDict,
+      apiMocks: {
+        listScientificDocuments: async () => sampleDocs,
+        loadResearcherProfileCatalogs: async () => { catalogCalls += 1; return { organizationUnitOptions: [] }; },
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+    resHarness.render();
+    await resHarness.flush();
+    const resView = resHarness.render();
+    assert.equal(catalogCalls, 0);
+    assert.match(resView.html, /3\. S&amp;T plans \(1\)/);
+    assert.match(resView.html, /4\. Document templates \(3\)/);
+    assert.match(resView.html, /1\. Legal normative and state management documents/);
+    assert.match(resView.html, /5\. Guidelines and procedures/);
+    assert.match(resView.html, /<th>Validity<\/th>/);
+    assert.match(resView.html, /Effective: —/);
+    assert.match(resView.html, /Expires: 31\/12\/2099/);
+    assert.doesNotMatch(resView.html, /Expired: 31\/12\/2099/);
+    assert.doesNotMatch(resView.html, /Trạng thái hiệu lực|Effective status/);
+    assert.doesNotMatch(resView.html, /Tải lên văn bản/);
+
+    // RESEARCH_BOARD_HEAD without researcherProfileId: canManage=true, but canFetchCatalogUnits=false
+    const boardHarness = createPanelHarness({
+      account: { id: "u-bh", systemRole: "RESEARCH_BOARD_HEAD", organizationScopes: [{ id: "org-1", code: "KHQS", name: "Phòng KHQS" }] },
+      apiMocks: {
+        listScientificDocuments: async () => sampleDocs,
+        loadResearcherProfileCatalogs: async () => { catalogCalls += 1; return { organizationUnitOptions: [] }; },
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+    boardHarness.render();
+    await boardHarness.flush();
+    const boardView = boardHarness.render();
+    assert.equal(catalogCalls, 0);
+    assert.match(boardView.html, /Trạng thái hiệu lực/);
+    assert.match(boardView.html, /Tải lên văn bản/);
+    assert.match(boardView.html, /Ngừng hiệu lực/);
+
+    // RESEARCH_MANAGEMENT_STAFF: canFetchCatalogUnits=true
+    const staffHarness = createPanelHarness({
+      account: { id: "u-st", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] },
+      apiMocks: {
+        listScientificDocuments: async () => sampleDocs,
+        loadResearcherProfileCatalogs: async () => { catalogCalls += 1; return { organizationUnitOptions: [{ id: "org-2", code: "KHTI", name: "Khoa Toán" }] }; },
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+    staffHarness.render();
+    await staffHarness.flush();
+    assert.equal(catalogCalls, 1);
+  });
+
+  it("handles parseFilterPlanYear, clearFilters, error retry, handleSubmit validation/cleanup, handleToggleStatus, and detail versions/replacedBy navigation", async () => {
+    const listQueries = [];
+    const createdPayloads = [];
+    const updatedPayloads = [];
+    let shouldFailList = true;
+    const docsList = [
+      {
+        id: "doc-1",
+        documentNumber: "BM-01",
+        title: "Quy chế | Bản 1",
+        category: "FORM_TEMPLATE",
+        planYear: 2026,
+        expiryDate: "2026-12-31",
+        status: "ACTIVE",
+        version: 2,
+        fileName: "bm-v2.docx",
+        fileSize: 1024,
+        organizationUnitId: "org-1",
+        organizationUnit: { id: "org-1", code: "KHQS", name: "Phòng KHQS" },
+        replacedByDocumentId: "doc-2"
+      },
+      {
+        id: "doc-2",
+        documentNumber: "KH-2027",
+        title: "Kế hoạch thay thế",
+        category: "PLAN",
+        planYear: 2027,
+        status: "ACTIVE",
+        version: 1,
+        fileName: "kh2027.pdf",
+        fileSize: 2048
+      }
+    ];
+
+    let resolveReplacementDetail;
+    const replacementPromise = new Promise((resolve) => { resolveReplacementDetail = resolve; });
+
+    const harness = createPanelHarness({
+      account: { id: "u-mgr", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [{ id: "org-1", code: "KHQS", name: "Phòng KHQS" }] },
+      apiMocks: {
+        listScientificDocuments: async (filters) => {
+          listQueries.push(filters);
+          if (shouldFailList) throw new Error("Mạng lỗi");
+          return docsList;
+        },
+        loadResearcherProfileCatalogs: async () => ({ organizationUnitOptions: [{ id: "org-1", code: "KHQS", name: "Phòng KHQS" }] }),
+        getScientificDocument: async (id) => {
+          if (id === "doc-1") {
+            return {
+              ...docsList[0],
+              replacedBy: { id: "doc-2", documentNumber: "KH-2027", title: "Kế hoạch thay thế" },
+              versions: [
+                { id: "ver-2", versionNumber: 2, fileName: "bm-v2.docx", fileSize: 1024, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", changeNote: "Sửa phụ lục", uploadedAt: "2026-06-01T00:00:00Z", uploadedBy: { id: "u-mgr", displayName: "Cán bộ A", username: "cb" } },
+                { id: "ver-1", versionNumber: 1, fileName: "bm-v1.docx", fileSize: 900, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", changeNote: null, uploadedAt: "2026-01-01T00:00:00Z", uploadedBy: { id: "u-mgr", displayName: "Cán bộ A", username: "cb" } }
+              ]
+            };
+          }
+          return replacementPromise;
+        },
+        createScientificDocument: async (fd) => { createdPayloads.push(fd); return { document: { id: "new-1" } }; },
+        updateScientificDocument: async (id, fd) => { updatedPayloads.push({ id, fd }); return { document: { id } }; },
+        deleteScientificDocument: async () => ({ success: true }),
+        getScientificDocumentDownloadUrl: (id) => `/api/scientific-documents/${id}/download`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/api/scientific-documents/${docId}/versions/${verId}/download`
+      }
+    });
+
+    // 1. Initial error state + Retry button recovery
+    harness.render();
+    await harness.flush();
+    let view = harness.render();
+    assert.match(view.html, /Mạng lỗi/);
+    const retryBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thử lại"))[0];
+    assert.ok(retryBtn);
+    shouldFailList = false;
+    retryBtn.props.onClick();
+    await harness.flush();
+    view = harness.render();
+    assert.doesNotMatch(view.html, /Mạng lỗi/);
+
+    // 2. parseFilterPlanYear ("202" ignored in API query, "2026" sent) and clearFilters
+    const yearInput = findElements(view.tree, (el) => el.type === "input" && el.props?.type === "number")[0];
+    yearInput.props.onChange({ target: { value: "202" } });
+    view = harness.render();
+    await harness.flush();
+    assert.equal(listQueries.at(-1).planYear, undefined);
+
+    yearInput.props.onChange({ target: { value: "2026" } });
+    view = harness.render();
+    await harness.flush();
+    assert.equal(listQueries.at(-1).planYear, 2026);
+
+    const clearBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Xóa bộ lọc"))[0];
+    assert.ok(clearBtn);
+    clearBtn.props.onClick();
+    view = harness.render();
+    await harness.flush();
+    assert.equal(listQueries.at(-1).planYear, undefined);
+
+    // 3. handleToggleStatus sanitizes "|" -> " / " in confirm prompt and sends status="INACTIVE"
+    view = harness.render();
+    const bm01Row = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01"))[0];
+    assert.ok(bm01Row);
+    const toggleBtn = findElements(bm01Row, (el) => el.type === "button" && extractText(el).trim() === "Ngừng hiệu lực")[0];
+    assert.ok(toggleBtn);
+    toggleBtn.props.onClick();
+    await harness.flushMicrotasks();
+    assert.ok(harness.confirmCalls.length >= 1);
+    assert.doesNotMatch(harness.confirmCalls[0].message, /\|/);
+    assert.match(harness.confirmCalls[0].message, /BM-01 - Quy chế \/ Bản 1/);
+    assert.equal(updatedPayloads[0].id, "doc-1");
+    assert.equal(updatedPayloads[0].fd.get("status"), "INACTIVE");
+
+    // 4. handleSubmit: Create deletes status; Edit preserves legacy category FORM_TEMPLATE & deletes file/changeNote; 0-byte replacement errors
+    view = harness.render();
+    const uploadBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0];
+    uploadBtn.props.onClick();
+    view = harness.render();
+    const createForm = findElements(view.tree, (el) => el.type === "form")[0];
+    const createFd = new FormData();
+    createFd.set("documentNumber", "KH-99");
+    createFd.set("category", "PLAN");
+    createFd.set("title", "Kế hoạch mới");
+    createFd.set("status", "ACTIVE");
+    createFd.set("file", new File([Buffer.from("%PDF-ok")], "plan.pdf", { type: "application/pdf" }));
+    createForm.props.onSubmit({ preventDefault() {}, currentTarget: createFd });
+    await harness.flushMicrotasks();
+    // Verify status was stripped on POST (createFormData passed to createScientificDocument)
+    assert.equal(createdPayloads.length, 1);
+    assert.equal(createdPayloads[0].has("status"), false);
+
+    // Edit doc-1 (legacy FORM_TEMPLATE): category select value is DOCUMENT_TEMPLATE -> preserved as FORM_TEMPLATE; empty file deletes file & changeNote
+    view = harness.render();
+    const editBtn = findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa BM-01")[0];
+    editBtn.props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    const editForm = findElements(view.tree, (el) => el.type === "form")[0];
+    const emptyPickedEditFd = new FormData();
+    emptyPickedEditFd.set("category", "DOCUMENT_TEMPLATE");
+    emptyPickedEditFd.set("changeNote", "ignored");
+    emptyPickedEditFd.set("file", new File([], ""));
+    editForm.props.onSubmit({ preventDefault() {}, currentTarget: emptyPickedEditFd });
+    await harness.flushMicrotasks();
+    const metaPatch = updatedPayloads.at(-1);
+    assert.equal(metaPatch.id, "doc-1");
+    assert.equal(metaPatch.fd.get("category"), "FORM_TEMPLATE");
+    assert.equal(metaPatch.fd.has("file"), false);
+    assert.equal(metaPatch.fd.has("changeNote"), false);
+
+    // Edit with 0-byte replacement file reveals changeNote and sets error without calling updateScientificDocument
+    editBtn.props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    const fileInput = findElements(view.tree, (el) => el.type === "input" && el.props?.name === "file")[0];
+    fileInput.props.onChange({ currentTarget: { files: [new File([], "empty.pdf")] } });
+    view = harness.render();
+    assert.match(view.html, /Ghi chú thay đổi phiên bản/);
+    const zeroByteForm = findElements(view.tree, (el) => el.type === "form")[0];
+    const zeroFd = new FormData();
+    zeroFd.set("category", "DOCUMENT_TEMPLATE");
+    zeroFd.set("file", new File([], "empty.pdf"));
+    const updatesBeforeZero = updatedPayloads.length;
+    zeroByteForm.props.onSubmit({ preventDefault() {}, currentTarget: zeroFd });
+    await harness.flushMicrotasks();
+    assert.equal(updatedPayloads.length, updatesBeforeZero);
+    view = harness.render();
+    assert.match(view.html, /Tệp văn bản tải lên không hợp lệ hoặc rỗng\./);
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
+
+    // 5. Detail modal: version download URLs (ver-2, ver-1) + replacedBy navigation hides stale doc-1 metadata/versions while loading
+    view = harness.render();
+    const bm01RowForDetail = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01"))[0];
+    const detailBtn = findElements(bm01RowForDetail, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0];
+    detailBtn.props.onClick();
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /\/api\/scientific-documents\/doc-1\/versions\/ver-2\/download/);
+    assert.match(view.html, /\/api\/scientific-documents\/doc-1\/versions\/ver-1\/download/);
+    assert.match(view.html, /Sửa phụ lục/);
+
+    const replacedBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("KH-2027"))[0];
+    assert.ok(replacedBtn);
+    replacedBtn.props.onClick();
+    view = harness.render();
+    // While replacement detail is still loading, stale doc-1 metadata/versions must NOT remain visible
+    assert.match(view.html, /Kế hoạch thay thế/);
+    assert.doesNotMatch(view.html, /bm-v2\.docx/);
+    assert.doesNotMatch(view.html, /ver-2\/download/);
+    assert.match(view.html, /Đang tải lịch sử phiên bản\.\.\./);
+
+    resolveReplacementDetail({
+      ...docsList[1],
+      versions: [{ id: "ver-rep-1", versionNumber: 1, fileName: "kh2027.pdf", fileSize: 2048, mimeType: "application/pdf", changeNote: "Ban hành", uploadedAt: "2026-07-01T00:00:00Z", uploadedBy: null }]
+    });
+    await harness.flushMicrotasks();
+    view = harness.render();
+    assert.match(view.html, /\/api\/scientific-documents\/doc-2\/versions\/ver-rep-1\/download/);
   });
 });

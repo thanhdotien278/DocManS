@@ -1,26 +1,33 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Download, FileCode, Pencil, Plus, Scale, ScrollText, Trash2, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, CalendarRange, Download, FileCode, Pencil, Plus, Scale, ScrollText, Trash2, type LucideIcon } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
+import { loadResearcherProfileCatalogs } from "@/lib/researcher-profiles-api";
 import {
   createScientificDocument,
   deleteScientificDocument,
+  getScientificDocument,
   getScientificDocumentDownloadUrl,
+  getScientificDocumentVersionDownloadUrl,
   listScientificDocuments,
   updateScientificDocument,
+  type ListScientificDocumentsFilters,
   type ScientificDocument
 } from "@/lib/scientific-documents-api";
 
-type CategoryKey = "LAW_REGULATION" | "INTERNAL_REGULATION" | "DOCUMENT_TEMPLATE" | "GUIDELINE";
+type CategoryKey = "LAW_REGULATION" | "INTERNAL_REGULATION" | "PLAN" | "DOCUMENT_TEMPLATE" | "GUIDELINE";
+type UnitOption = { id: string; code: string; name: string };
+type ReplacementOption = { id: string; documentNumber: string; title: string };
 
 const CATEGORIES: Record<CategoryKey, { label: string; shortLabel: string; description: string; icon: LucideIcon }> = {
   LAW_REGULATION: {
-    label: "1. Văn bản quy phạm pháp luật",
+    label: "1. Văn bản quy phạm pháp luật & quản lý nhà nước",
     shortLabel: "1. Văn bản QPPL",
     description: "Các văn bản Luật, Nghị định Chính phủ, Thông tư của Bộ KH&CN và các Bộ ngành liên quan.",
     icon: Scale
@@ -31,15 +38,21 @@ const CATEGORIES: Record<CategoryKey, { label: string; shortLabel: string; descr
     description: "Quy chế Quản lý hoạt động NCKH&CN, quy định chi tiêu và phân bổ kinh phí của Học viện.",
     icon: BookOpen
   },
+  PLAN: {
+    label: "3. Kế hoạch KH&CN & Kế hoạch triển khai",
+    shortLabel: "3. Kế hoạch KH&CN",
+    description: "Kế hoạch nghiên cứu khoa học hằng năm, kế hoạch triển khai nhiệm vụ và các chương trình trọng điểm.",
+    icon: CalendarRange
+  },
   DOCUMENT_TEMPLATE: {
-    label: "3. Mẫu văn bản",
-    shortLabel: "3. Mẫu văn bản",
+    label: "4. Mẫu văn bản",
+    shortLabel: "4. Mẫu văn bản",
     description: "Biểu mẫu phục vụ đăng ký, thuyết minh đề tài, dự toán kinh phí, lý lịch khoa học, phiếu đánh giá và biên bản nghiệm thu.",
     icon: ScrollText
   },
   GUIDELINE: {
-    label: "4. Hướng dẫn & Quy trình nghiệp vụ",
-    shortLabel: "4. Hướng dẫn nghiệp vụ",
+    label: "5. Hướng dẫn & Quy trình nghiệp vụ",
+    shortLabel: "5. Hướng dẫn nghiệp vụ",
     description: "Hướng dẫn quy trình đăng ký, nộp hồ sơ trực tuyến, giải ngân và thanh quyết toán.",
     icon: FileCode
   }
@@ -47,9 +60,11 @@ const CATEGORIES: Record<CategoryKey, { label: string; shortLabel: string; descr
 
 const CATEGORY_KEYS = Object.keys(CATEGORIES) as CategoryKey[];
 const MANAGER_ROLES = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"];
+const CATALOG_MANAGER_ROLES = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"];
 
-// Nhóm hiển thị gộp các phân loại cũ của API (mẫu thuyết minh, mẫu đánh giá...) vào bốn mục.
+// Nhóm hiển thị gộp các phân loại cũ của API (văn bản QPPL, mẫu thuyết minh, mẫu đánh giá...) vào năm mục.
 function categoryKey(category: string): CategoryKey {
+  if (category === "LEGAL_DOCUMENT") return "LAW_REGULATION";
   if (["DOCUMENT_TEMPLATE", "FORM_TEMPLATE", "PROPOSAL_TEMPLATE", "EVALUATION_TEMPLATE"].includes(category)) return "DOCUMENT_TEMPLATE";
   return category in CATEGORIES ? (category as CategoryKey) : "LAW_REGULATION";
 }
@@ -65,6 +80,18 @@ function formatDate(value?: string | null) {
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString("vi-VN") : "—";
 }
 
+function formatDateTime(value?: string | null) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("vi-VN") : "—";
+}
+
+function parseFilterPlanYear(value: string) {
+  const trimmed = value.trim();
+  if (!/^\d{4}$/.test(trimmed)) return undefined;
+  const year = Number(trimmed);
+  return year >= 2000 && year <= 2100 ? year : undefined;
+}
+
 function fileBadge(fileName: string) {
   const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
   if (extension === "pdf") return { label: "PDF", tone: "pdf" };
@@ -78,62 +105,319 @@ type FormTarget = { document: ScientificDocument | null; category: CategoryKey }
 export function ScientificDocumentsPanel() {
   const { t, tf } = useI18n();
   const { account } = useSession();
+  const confirm = useConfirm();
   const canManage = MANAGER_ROLES.includes(account?.systemRole ?? "");
+  const canFetchCatalogUnits =
+    canManage && (CATALOG_MANAGER_ROLES.includes(account?.systemRole ?? "") || Boolean(account?.researcherProfileId));
+
   const [documents, setDocuments] = useState<ScientificDocument[]>([]);
+  const [activeDocsCache, setActiveDocsCache] = useState<ScientificDocument[]>([]);
+  const [catalogUnits, setCatalogUnits] = useState<UnitOption[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [focused, setFocused] = useState<CategoryKey | "ALL">("ALL");
   const [keyword, setKeyword] = useState("");
+  const [planYearFilter, setPlanYearFilter] = useState("");
+  const [issuingAuthorityFilter, setIssuingAuthorityFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "INACTIVE">("ACTIVE");
+
   const [form, setForm] = useState<FormTarget | null>(null);
+  const [formOrganizationUnitId, setFormOrganizationUnitId] = useState("");
+  const [formReplacedByDocumentId, setFormReplacedByDocumentId] = useState("");
+  const [editingReplacement, setEditingReplacement] = useState<ReplacementOption | null>(null);
+  const [hasReplacementFile, setHasReplacementFile] = useState(false);
+
   const [viewing, setViewing] = useState<ScientificDocument | null>(null);
+  const [detailState, setDetailState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [detailError, setDetailError] = useState("");
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
   const [pageError, setPageError] = useState("");
 
-  async function refresh() {
-    try {
-      setDocuments(await listScientificDocuments());
-      setState("ready");
-    } catch (error) {
-      setPageError(error instanceof Error ? error.message : "Không thể tải danh sách văn bản và biểu mẫu.");
-      setState("error");
-    }
+  const listRequestId = useRef(0);
+  const detailRequestId = useRef(0);
+  const formRequestId = useRef(0);
+  const busyIdsRef = useRef(new Set<string>());
+  const hasMounted = useRef(false);
+
+  function setRowBusy(id: string, busy: boolean) {
+    if (busy) busyIdsRef.current.add(id);
+    else busyIdsRef.current.delete(id);
+    setBusyIds((prev) => {
+      if (busy) return { ...prev, [id]: true };
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   }
 
+  function safeConfirmName(item: ScientificDocument) {
+    return `${item.documentNumber} - ${item.title}`.replace(/\s*\|\s*/g, " / ");
+  }
+
+  const buildApiFilters = useCallback((): ListScientificDocumentsFilters => {
+    const validPlanYear = parseFilterPlanYear(planYearFilter);
+    return {
+      status: canManage ? statusFilter : undefined,
+      planYear: validPlanYear,
+      issuingAuthority: issuingAuthorityFilter.trim() || undefined,
+      search: keyword.trim() || undefined
+    };
+  }, [canManage, statusFilter, planYearFilter, issuingAuthorityFilter, keyword]);
+
+  const refresh = useCallback(
+    async (filters?: ListScientificDocumentsFilters) => {
+      const activeFilters = filters ?? buildApiFilters();
+      listRequestId.current += 1;
+      const reqId = listRequestId.current;
+      try {
+        const items = await listScientificDocuments(activeFilters);
+        if (listRequestId.current !== reqId) return;
+        setDocuments(items);
+        setPageError("");
+        setState("ready");
+
+        const isUnfilteredActive =
+          (!activeFilters.status || activeFilters.status === "ACTIVE") &&
+          !activeFilters.search &&
+          !activeFilters.issuingAuthority &&
+          !activeFilters.planYear &&
+          !activeFilters.organizationUnitId;
+        if (isUnfilteredActive) {
+          setActiveDocsCache(items);
+        }
+      } catch (error) {
+        if (listRequestId.current !== reqId) return;
+        setPageError(error instanceof Error ? error.message : "Không thể tải danh sách văn bản và biểu mẫu.");
+        setState("error");
+      }
+    },
+    [buildApiFilters]
+  );
+
+  const refreshActiveDocsCache = useCallback(async () => {
+    if (!canManage) return;
+    try {
+      setActiveDocsCache(await listScientificDocuments({ status: "ACTIVE" }));
+    } catch {
+      // Giữ danh sách dự phòng hiện có nếu gọi phụ thất bại.
+    }
+  }, [canManage]);
+
   useEffect(() => {
-    void refresh();
-  }, []);
+    const filters = buildApiFilters();
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      void refresh(filters);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void refresh(filters);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [buildApiFilters, refresh]);
+
+  useEffect(() => {
+    if (!canFetchCatalogUnits) return;
+    let cancelled = false;
+    void loadResearcherProfileCatalogs()
+      .then((catalogs) => {
+        if (!cancelled) setCatalogUnits(catalogs.organizationUnitOptions ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [canFetchCatalogUnits]);
+
+  const unitOptions = useMemo(() => {
+    const map = new Map<string, UnitOption>();
+    for (const unit of catalogUnits) map.set(unit.id, unit);
+    for (const scope of account?.organizationScopes ?? []) {
+      if (!map.has(scope.id)) map.set(scope.id, scope);
+    }
+    for (const item of [...documents, ...activeDocsCache]) {
+      if (item.organizationUnit && !map.has(item.organizationUnit.id)) {
+        map.set(item.organizationUnit.id, item.organizationUnit);
+      }
+    }
+    if (form?.document?.organizationUnit && !map.has(form.document.organizationUnit.id)) {
+      map.set(form.document.organizationUnit.id, form.document.organizationUnit);
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  }, [catalogUnits, account?.organizationScopes, documents, activeDocsCache, form?.document?.organizationUnit]);
+
+  const replacementOptions = useMemo(() => {
+    const editingId = form?.document?.id;
+    const map = new Map<string, ReplacementOption>();
+    for (const item of [...activeDocsCache, ...documents]) {
+      if (item.id === editingId || item.status !== "ACTIVE") continue;
+      if (!map.has(item.id)) {
+        map.set(item.id, { id: item.id, documentNumber: item.documentNumber, title: item.title });
+      }
+    }
+    if (editingReplacement && editingReplacement.id !== editingId && !map.has(editingReplacement.id)) {
+      map.set(editingReplacement.id, editingReplacement);
+    }
+    return [...map.values()].sort((a, b) => a.documentNumber.localeCompare(b.documentNumber, "vi"));
+  }, [activeDocsCache, documents, form?.document?.id, editingReplacement]);
+
+  const planYearSuggestions = useMemo(() => {
+    const years = new Set<number>();
+    for (const item of [...documents, ...activeDocsCache]) {
+      if (item.planYear) years.add(item.planYear);
+    }
+    return [...years].sort((a, b) => b - a);
+  }, [documents, activeDocsCache]);
+
+  const issuingAuthoritySuggestions = useMemo(() => {
+    const authorities = new Set<string>();
+    for (const item of [...documents, ...activeDocsCache]) {
+      if (item.issuingAuthority?.trim()) authorities.add(item.issuingAuthority.trim());
+    }
+    return [...authorities].sort((a, b) => a.localeCompare(b, "vi"));
+  }, [documents, activeDocsCache]);
+
+  const hasActiveFilters = Boolean(
+    keyword.trim() || planYearFilter.trim() || issuingAuthorityFilter.trim() || (canManage && statusFilter !== "ACTIVE")
+  );
 
   const grouped = useMemo(() => {
     const term = keyword.trim().toLowerCase();
-    const map: Record<CategoryKey, ScientificDocument[]> = { LAW_REGULATION: [], INTERNAL_REGULATION: [], DOCUMENT_TEMPLATE: [], GUIDELINE: [] };
+    const authorityTerm = issuingAuthorityFilter.trim().toLowerCase();
+    const yearTerm = planYearFilter.trim();
+    const map: Record<CategoryKey, ScientificDocument[]> = {
+      LAW_REGULATION: [],
+      INTERNAL_REGULATION: [],
+      PLAN: [],
+      DOCUMENT_TEMPLATE: [],
+      GUIDELINE: []
+    };
     for (const item of documents) {
-      if (term && ![item.title, item.documentNumber, item.description ?? ""].some((value) => value.toLowerCase().includes(term))) continue;
+      if (canManage && item.status !== statusFilter) {
+        continue;
+      }
+      if (
+        term &&
+        ![item.title, item.documentNumber, item.issuingAuthority ?? "", item.description ?? ""].some((value) =>
+          value.toLowerCase().includes(term)
+        )
+      ) {
+        continue;
+      }
+      if (authorityTerm && !(item.issuingAuthority ?? "").toLowerCase().includes(authorityTerm)) {
+        continue;
+      }
+      if (yearTerm && !String(item.planYear ?? "").includes(yearTerm)) {
+        continue;
+      }
       map[categoryKey(item.category)].push(item);
     }
     return map;
-  }, [documents, keyword]);
+  }, [documents, keyword, issuingAuthorityFilter, planYearFilter, canManage, statusFilter]);
+
+  function closeForm() {
+    formRequestId.current += 1;
+    setForm(null);
+  }
+
+  function closeDetail() {
+    detailRequestId.current += 1;
+    setViewing(null);
+    setDetailState("idle");
+    setDetailError("");
+  }
 
   function openForm(target: FormTarget) {
+    formRequestId.current += 1;
+    const reqId = formRequestId.current;
     setFormError("");
     setMessage("");
+    setHasReplacementFile(false);
+    setFormOrganizationUnitId(target.document?.organizationUnitId ?? "");
+    setFormReplacedByDocumentId(target.document?.replacedByDocumentId ?? "");
+    setEditingReplacement(target.document?.replacedBy ?? null);
     setForm(target);
+
+    if (canManage && (activeDocsCache.length === 0 || hasActiveFilters)) {
+      void refreshActiveDocsCache();
+    }
+    if (target.document?.replacedByDocumentId && !target.document.replacedBy) {
+      const targetId = target.document.id;
+      void getScientificDocument(targetId)
+        .then((detail) => {
+          if (formRequestId.current !== reqId) return;
+          if (detail.replacedBy) setEditingReplacement(detail.replacedBy);
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  async function openDetailById(documentId: string, initial?: ScientificDocument, replacementStub?: ReplacementOption) {
+    detailRequestId.current += 1;
+    const reqId = detailRequestId.current;
+    if (initial) {
+      setViewing(initial);
+    } else if (viewing?.id !== documentId) {
+      setViewing({
+        id: documentId,
+        documentNumber: replacementStub?.documentNumber ?? "",
+        title: replacementStub?.title ?? "",
+        category: "",
+        status: "",
+        fileName: "",
+        fileSize: 0,
+        versions: []
+      });
+    }
+    setDetailState("loading");
+    setDetailError("");
+    try {
+      const detail = await getScientificDocument(documentId);
+      if (detailRequestId.current !== reqId) return;
+      setViewing(detail);
+      setDetailState("ready");
+    } catch (error) {
+      if (detailRequestId.current !== reqId) return;
+      setDetailError(error instanceof Error ? error.message : "Không thể tải chi tiết văn bản / biểu mẫu.");
+      setDetailState("error");
+    }
+  }
+
+  function clearFilters() {
+    setKeyword("");
+    setPlanYearFilter("");
+    setIssuingAuthorityFilter("");
+    setStatusFilter("ACTIVE");
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form) return;
+    if (!form || isSubmitting) return;
     const data = new FormData(event.currentTarget);
     const file = data.get("file");
-    if (!(file instanceof File) || file.size === 0) {
+    const hasPickedFile = file instanceof File && file.name.length > 0;
+    if (hasPickedFile && file.size === 0) {
+      setFormError("Tệp văn bản tải lên không hợp lệ hoặc rỗng.");
+      return;
+    }
+    if (!hasPickedFile) {
       if (!form.document) {
         setFormError("Vui lòng đính kèm tệp văn bản / biểu mẫu.");
         return;
       }
       data.delete("file");
+      data.delete("changeNote");
     }
-    // Giữ phân loại gốc khi người dùng không đổi mục hiển thị (nhiều phân loại cùng thuộc "Mẫu văn bản").
-    if (form.document && categoryKey(form.document.category) === data.get("category")) data.set("category", form.document.category);
+    // Giữ phân loại gốc khi người dùng không đổi mục hiển thị (nhiều phân loại cùng thuộc "Mẫu văn bản" hoặc "QPPL").
+    if (form.document && categoryKey(form.document.category) === data.get("category")) {
+      data.set("category", form.document.category);
+    }
+    if (!form.document) {
+      data.delete("status");
+    }
 
     setFormError("");
     setIsSubmitting(true);
@@ -141,8 +425,13 @@ export function ScientificDocumentsPanel() {
       if (form.document) await updateScientificDocument(form.document.id, data);
       else await createScientificDocument(data);
       setMessage(form.document ? "Đã cập nhật văn bản / biểu mẫu." : "Đã tải lên văn bản / biểu mẫu.");
-      setForm(null);
+      const updatedId = form.document?.id;
+      closeForm();
       await refresh();
+      if (hasActiveFilters) void refreshActiveDocsCache();
+      if (updatedId && viewing?.id === updatedId) {
+        void openDetailById(updatedId);
+      }
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Không thể lưu văn bản / biểu mẫu.");
     } finally {
@@ -150,25 +439,84 @@ export function ScientificDocumentsPanel() {
     }
   }
 
-  async function handleDelete(item: ScientificDocument) {
-    if (!window.confirm(tf("Xóa văn bản \"{name}\"?", { name: `${item.documentNumber} - ${item.title}` }))) return;
-    setMessage("");
-    setPageError("");
+  async function handleToggleStatus(item: ScientificDocument) {
+    if (busyIdsRef.current.has(item.id)) return;
+    setRowBusy(item.id, true);
     try {
+      const nextStatus = item.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+      const prompt =
+        nextStatus === "INACTIVE"
+          ? tf("Chuyển văn bản \"{name}\" sang trạng thái hết hiệu lực?", { name: safeConfirmName(item) })
+          : tf("Khôi phục hiệu lực cho văn bản \"{name}\"?", { name: safeConfirmName(item) });
+      const accepted = await confirm(prompt, {
+        title: nextStatus === "INACTIVE" ? "Ngừng hiệu lực văn bản" : "Khôi phục hiệu lực văn bản",
+        confirmLabel: nextStatus === "INACTIVE" ? "Ngừng hiệu lực" : "Khôi phục hiệu lực",
+        tone: nextStatus === "INACTIVE" ? "danger" : "primary"
+      });
+      if (!accepted) return;
+
+      setMessage("");
+      setPageError("");
+      const data = new FormData();
+      data.set("status", nextStatus);
+      await updateScientificDocument(item.id, data);
+      setMessage(
+        nextStatus === "INACTIVE"
+          ? "Đã chuyển văn bản sang trạng thái hết hiệu lực."
+          : "Đã khôi phục hiệu lực văn bản."
+      );
+      await refresh();
+      void refreshActiveDocsCache();
+      if (viewing?.id === item.id) {
+        void openDetailById(item.id);
+      }
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Không thể cập nhật trạng thái văn bản.");
+    } finally {
+      setRowBusy(item.id, false);
+    }
+  }
+
+  async function handleDelete(item: ScientificDocument) {
+    if (busyIdsRef.current.has(item.id)) return;
+    setRowBusy(item.id, true);
+    try {
+      const accepted = await confirm(tf("Xóa văn bản \"{name}\"?", { name: safeConfirmName(item) }), {
+        title: "Xác nhận xóa văn bản",
+        confirmLabel: "Xóa văn bản",
+        tone: "danger"
+      });
+      if (!accepted) return;
+      setMessage("");
+      setPageError("");
       await deleteScientificDocument(item.id);
       setMessage("Đã xóa văn bản.");
+      if (viewing?.id === item.id) closeDetail();
       await refresh();
+      void refreshActiveDocsCache();
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Không thể xóa văn bản.");
+    } finally {
+      setRowBusy(item.id, false);
     }
   }
 
   const editing = form?.document ?? null;
+  const hasDetailBody = Boolean(viewing?.status && viewing?.fileName);
 
   return (
     <div className="grid">
       {message ? <p className="state-message success" role="status">{t(message)}</p> : null}
-      {pageError ? <p className="state-message error" role="alert">{t(pageError)}</p> : null}
+      {pageError ? (
+        <p className="state-message error" role="alert">
+          {t(pageError)}{" "}
+          {state === "error" ? (
+            <button className="button" type="button" onClick={() => { setState("loading"); void refresh(); }}>
+              {t("Thử lại")}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
 
       <SectionCard
         title="Kho văn bản & biểu mẫu"
@@ -180,11 +528,55 @@ export function ScientificDocumentsPanel() {
           </button>
         ) : null}
       >
-        <div className="filter-bar compact">
+        <div className="filter-bar">
           <label className="filter-field">
             <span>{t("Tìm kiếm")}</span>
-            <input type="search" placeholder={t("Tìm theo số hiệu, tên văn bản...")} value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+            <input
+              type="search"
+              maxLength={200}
+              placeholder={t("Tìm theo số hiệu, tên văn bản...")}
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
           </label>
+          <label className="filter-field">
+            <span>{t("Năm kế hoạch")}</span>
+            <input
+              type="number"
+              min={2000}
+              max={2100}
+              list="scientific-doc-plan-years"
+              placeholder={t("VD: 2026")}
+              value={planYearFilter}
+              onChange={(event) => setPlanYearFilter(event.target.value)}
+            />
+            <datalist id="scientific-doc-plan-years">
+              {planYearSuggestions.map((year) => <option key={year} value={String(year)} />)}
+            </datalist>
+          </label>
+          <label className="filter-field">
+            <span>{t("Cơ quan ban hành")}</span>
+            <input
+              type="search"
+              maxLength={255}
+              list="scientific-doc-authorities"
+              placeholder={t("VD: Bộ KH&CN, Học viện...")}
+              value={issuingAuthorityFilter}
+              onChange={(event) => setIssuingAuthorityFilter(event.target.value)}
+            />
+            <datalist id="scientific-doc-authorities">
+              {issuingAuthoritySuggestions.map((authority) => <option key={authority} value={authority} />)}
+            </datalist>
+          </label>
+          {canManage ? (
+            <label className="filter-field">
+              <span>{t("Trạng thái hiệu lực")}</span>
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "ACTIVE" | "INACTIVE")}>
+                <option value="ACTIVE">{t("Còn hiệu lực")}</option>
+                <option value="INACTIVE">{t("Hết hiệu lực")}</option>
+              </select>
+            </label>
+          ) : null}
         </div>
         <div className="profile-tabs" aria-label={t("Phân mục văn bản và biểu mẫu")}>
           <button className={`button ${focused === "ALL" ? "primary" : ""}`} type="button" aria-pressed={focused === "ALL"} onClick={() => setFocused("ALL")}>
@@ -195,6 +587,11 @@ export function ScientificDocumentsPanel() {
               {t(CATEGORIES[key].shortLabel)} ({grouped[key].length})
             </button>
           ))}
+          {hasActiveFilters ? (
+            <button className="button" type="button" onClick={clearFilters}>
+              {t("Xóa bộ lọc")}
+            </button>
+          ) : null}
         </div>
         {state === "loading" ? <p className="state-message" role="status">{t("Đang tải văn bản và biểu mẫu...")}</p> : null}
       </SectionCard>
@@ -216,7 +613,14 @@ export function ScientificDocumentsPanel() {
             ) : null}
           >
             {items.length === 0 ? (
-              <EmptyState title="Chưa có văn bản" message={keyword.trim() ? "Không có văn bản nào trong mục này khớp với từ khóa tìm kiếm." : "Chưa có văn bản hoặc biểu mẫu nào trong phân mục này."} />
+              <EmptyState
+                title="Chưa có văn bản"
+                message={
+                  hasActiveFilters
+                    ? "Không có văn bản nào trong mục này khớp với bộ lọc hiện tại."
+                    : "Chưa có văn bản hoặc biểu mẫu nào trong phân mục này."
+                }
+              />
             ) : (
               <div className="table-wrap" tabIndex={0} role="region" aria-label={t(category.label)}>
                 <table className="data-table">
@@ -225,8 +629,9 @@ export function ScientificDocumentsPanel() {
                       <th>TT</th>
                       <th>{t("Số hiệu")}</th>
                       <th>{t("Tên văn bản / Biểu mẫu")}</th>
-                      <th>{t("Ngày ban hành")}</th>
-                      <th>{t("Ngày hiệu lực")}</th>
+                      <th>{t("Năm KH")}</th>
+                      <th>{t("Hiệu lực|column")}</th>
+                      <th>{t("Trạng thái")}</th>
                       <th>{t("Tệp đính kèm")}</th>
                       <th>{t("Thao tác")}</th>
                     </tr>
@@ -234,32 +639,78 @@ export function ScientificDocumentsPanel() {
                   <tbody>
                     {items.map((item, index) => {
                       const badge = fileBadge(item.fileName);
+                      const versionNumber = item.version ?? 1;
+                      const isRowBusy = Boolean(busyIds[item.id]);
                       return (
                         <tr key={item.id}>
                           <td>{index + 1}</td>
-                          <td><span className="doc-number">{item.documentNumber}</span></td>
+                          <td>
+                            <span className="doc-number">{item.documentNumber}</span>
+                            <div style={{ marginTop: 6 }}>
+                              <span className="status-badge info">v{versionNumber}</span>
+                            </div>
+                          </td>
                           <td>
                             <a className="doc-link" href={getScientificDocumentDownloadUrl(item.id)} target="_blank" rel="noopener noreferrer" title={t("Tải văn bản này về")}>
                               {item.title}
                               <Download size={12} aria-hidden="true" />
                             </a>
                             {item.description ? <p className="doc-description">{item.description}</p> : null}
+                            {item.issuingAuthority || item.organizationUnit ? (
+                              <span className="record-meta">
+                                {[item.issuingAuthority, item.organizationUnit?.name].filter(Boolean).join(" · ")}
+                              </span>
+                            ) : null}
                           </td>
-                          <td>{formatDate(item.issuedDate)}</td>
-                          <td>{formatDate(item.effectiveDate)}</td>
+                          <td>{item.planYear ?? "—"}</td>
+                          <td>
+                            <div>{t("Ban hành")}: {formatDate(item.issuedDate)}</div>
+                            <span className="record-meta">{t("Hiệu lực|date")}: {formatDate(item.effectiveDate)}</span>
+                            <span className="record-meta">{t("Hết hiệu lực|date")}: {formatDate(item.expiryDate)}</span>
+                          </td>
+                          <td>
+                            <span className={`status-badge ${item.status === "ACTIVE" ? "success" : "danger"}`}>
+                              {t(item.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực")}
+                            </span>
+                          </td>
                           <td>
                             <span className={`file-type ${badge.tone}`}>{badge.label}</span>
                             <span className="file-size">{formatFileSize(item.fileSize)}</span>
                           </td>
                           <td>
                             <div className="row-actions">
-                              <button className="button" type="button" onClick={() => setViewing(item)}>{t("Chi tiết")}</button>
+                              <button className="button" type="button" onClick={() => void openDetailById(item.id, item)}>
+                                {t("Chi tiết")}
+                              </button>
                               {canManage ? (
                                 <>
-                                  <button className="button icon-button" type="button" onClick={() => openForm({ document: item, category: key })} title={t("Chỉnh sửa")} aria-label={tf("Chỉnh sửa {no}", { no: item.documentNumber })}>
+                                  <button
+                                    className="button"
+                                    type="button"
+                                    disabled={isRowBusy}
+                                    onClick={() => void handleToggleStatus(item)}
+                                    title={t(item.status === "ACTIVE" ? "Ngừng hiệu lực" : "Khôi phục hiệu lực")}
+                                  >
+                                    {t(item.status === "ACTIVE" ? "Ngừng hiệu lực" : "Khôi phục")}
+                                  </button>
+                                  <button
+                                    className="button icon-button"
+                                    type="button"
+                                    disabled={isRowBusy}
+                                    onClick={() => openForm({ document: item, category: key })}
+                                    title={t("Chỉnh sửa")}
+                                    aria-label={tf("Chỉnh sửa {no}", { no: item.documentNumber })}
+                                  >
                                     <Pencil size={16} aria-hidden="true" />
                                   </button>
-                                  <button className="button icon-button danger" type="button" onClick={() => void handleDelete(item)} title={t("Xóa văn bản")} aria-label={tf("Xóa {no}", { no: item.documentNumber })}>
+                                  <button
+                                    className="button icon-button danger"
+                                    type="button"
+                                    disabled={isRowBusy}
+                                    onClick={() => void handleDelete(item)}
+                                    title={t("Xóa văn bản")}
+                                    aria-label={tf("Xóa {no}", { no: item.documentNumber })}
+                                  >
                                     <Trash2 size={16} aria-hidden="true" />
                                   </button>
                                 </>
@@ -278,21 +729,21 @@ export function ScientificDocumentsPanel() {
       }) : null}
 
       {form ? (
-        <Dialog className="form-dialog" label={t(editing ? "Chỉnh sửa văn bản / biểu mẫu" : "Tải lên văn bản / biểu mẫu")} onClose={() => { if (!isSubmitting) setForm(null); }}>
+        <Dialog className="form-dialog" label={t(editing ? "Chỉnh sửa văn bản / biểu mẫu" : "Tải lên văn bản / biểu mẫu")} onClose={() => { if (!isSubmitting) closeForm(); }}>
           <SectionCard
-            action={<button className="button" type="button" onClick={() => setForm(null)} disabled={isSubmitting}>{t("Đóng")}</button>}
+            action={<button className="button" type="button" onClick={closeForm} disabled={isSubmitting}>{t("Đóng")}</button>}
             title={editing ? "Chỉnh sửa văn bản / biểu mẫu" : "Tải lên văn bản / biểu mẫu"}
             subtitle="Tệp cho phép: .pdf, .doc, .docx, .xls, .xlsx"
           >
             <form className="admin-form" key={editing?.id ?? "create"} onSubmit={(event) => void handleSubmit(event)}>
               <label className="field">
                 <span>{t("Số hiệu văn bản *")}</span>
-                <input name="documentNumber" required maxLength={100} placeholder="VD: 05/2023/TT-BKHCN, BM-01/NCKH" defaultValue={editing?.documentNumber ?? ""} />
+                <input name="documentNumber" required maxLength={100} placeholder={t("VD: 05/2023/TT-BKHCN, BM-01/NCKH")} defaultValue={editing?.documentNumber ?? ""} />
               </label>
               <label className="field">
                 <span>{t("Mục phân loại *")}</span>
                 <select name="category" defaultValue={form.category}>
-                  {CATEGORY_KEYS.map((key) => <option key={key} value={key}>{t(CATEGORIES[key].label).slice(3)}</option>)}
+                  {CATEGORY_KEYS.map((key) => <option key={key} value={key}>{t(CATEGORIES[key].label).replace(/^\d+\.\s*/, "")}</option>)}
                 </select>
               </label>
               <label className="field">
@@ -304,6 +755,24 @@ export function ScientificDocumentsPanel() {
                 <input name="issuingAuthority" maxLength={255} placeholder={t("VD: Bộ Khoa học và Công nghệ, Học viện Quân y")} defaultValue={editing?.issuingAuthority ?? ""} />
               </label>
               <label className="field">
+                <span>{t("Năm kế hoạch")}</span>
+                <input name="planYear" type="number" min={2000} max={2100} placeholder={t("VD: 2026")} defaultValue={editing?.planYear ?? ""} />
+              </label>
+              <label className="field">
+                <span>{t("Đơn vị áp dụng")}</span>
+                <select name="organizationUnitId" value={formOrganizationUnitId} onChange={(event) => setFormOrganizationUnitId(event.target.value)}>
+                  <option value="">{t("Toàn Học viện / Chung")}</option>
+                  {unitOptions.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name} ({unit.code})
+                    </option>
+                  ))}
+                  {formOrganizationUnitId && !unitOptions.some((u) => u.id === formOrganizationUnitId) ? (
+                    <option value={formOrganizationUnitId}>{formOrganizationUnitId}</option>
+                  ) : null}
+                </select>
+              </label>
+              <label className="field">
                 <span>{t("Ngày ban hành")}</span>
                 <input name="issuedDate" type="date" defaultValue={editing?.issuedDate?.slice(0, 10) ?? ""} />
               </label>
@@ -312,13 +781,55 @@ export function ScientificDocumentsPanel() {
                 <input name="effectiveDate" type="date" defaultValue={editing?.effectiveDate?.slice(0, 10) ?? ""} />
               </label>
               <label className="field">
+                <span>{t("Ngày hết hiệu lực")}</span>
+                <input name="expiryDate" type="date" defaultValue={editing?.expiryDate?.slice(0, 10) ?? ""} />
+              </label>
+              <label className="field">
+                <span>{t("Văn bản thay thế")}</span>
+                <select name="replacedByDocumentId" value={formReplacedByDocumentId} onChange={(event) => setFormReplacedByDocumentId(event.target.value)}>
+                  <option value="">{t("Không có")}</option>
+                  {replacementOptions.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.documentNumber} — {doc.title}
+                    </option>
+                  ))}
+                  {formReplacedByDocumentId && !replacementOptions.some((d) => d.id === formReplacedByDocumentId) ? (
+                    <option value={formReplacedByDocumentId}>{formReplacedByDocumentId}</option>
+                  ) : null}
+                </select>
+              </label>
+              {editing ? (
+                <label className="field">
+                  <span>{t("Trạng thái hiệu lực")}</span>
+                  <select name="status" defaultValue={editing.status === "INACTIVE" ? "INACTIVE" : "ACTIVE"}>
+                    <option value="ACTIVE">{t("Còn hiệu lực")}</option>
+                    <option value="INACTIVE">{t("Hết hiệu lực")}</option>
+                  </select>
+                </label>
+              ) : null}
+              <label className="field">
                 <span>{t("Mô tả / Tóm tắt nội dung")}</span>
                 <textarea name="description" rows={3} maxLength={5000} defaultValue={editing?.description ?? ""} />
               </label>
               <label className="field">
                 <span>{editing ? tf("Thay tệp đính kèm (để trống nếu giữ tệp hiện tại: {name})", { name: editing.fileName }) : t("Tệp đính kèm *")}</span>
-                <input name="file" type="file" required={!editing} accept=".pdf,.doc,.docx,.xls,.xlsx" />
+                <input
+                  name="file"
+                  type="file"
+                  required={!editing}
+                  accept=".pdf,.doc,.docx,.xls,.xlsx"
+                  onChange={(event) => {
+                    const picked = event.currentTarget.files?.[0];
+                    setHasReplacementFile(Boolean(picked && picked.name.length > 0));
+                  }}
+                />
               </label>
+              {editing && hasReplacementFile ? (
+                <label className="field">
+                  <span>{t("Ghi chú thay đổi phiên bản")}</span>
+                  <input name="changeNote" maxLength={500} placeholder={t("VD: Cập nhật biểu mẫu theo thông tư mới")} />
+                </label>
+              ) : null}
               {formError ? <p className="form-error" role="alert">{t(formError)}</p> : null}
               <button className="button primary" type="submit" disabled={isSubmitting}>
                 {t(isSubmitting ? "Đang lưu" : editing ? "Lưu thay đổi" : "Lưu và tải lên")}
@@ -329,40 +840,138 @@ export function ScientificDocumentsPanel() {
       ) : null}
 
       {viewing ? (
-        <Dialog className="form-dialog" label={t("Chi tiết văn bản / biểu mẫu")} onClose={() => setViewing(null)}>
-          <SectionCard action={<button className="button" type="button" onClick={() => setViewing(null)}>{t("Đóng")}</button>} title={viewing.title} subtitle={viewing.documentNumber}>
-            <div className="meta-grid">
-              <div className="meta-item">
-                <span className="meta-label">{t("Mục phân loại")}</span>
-                <span className="meta-value">{t(CATEGORIES[categoryKey(viewing.category)].label)}</span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-label">{t("Trạng thái")}</span>
-                <span className="meta-value">{t(viewing.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực")}</span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-label">{t("Cơ quan ban hành")}</span>
-                <span className="meta-value">{viewing.issuingAuthority || "—"}</span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-label">{t("Ngày ban hành")}</span>
-                <span className="meta-value">{formatDate(viewing.issuedDate)}</span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-label">{t("Ngày hiệu lực")}</span>
-                <span className="meta-value">{formatDate(viewing.effectiveDate)}</span>
-              </div>
-            </div>
-            {viewing.description ? <p className="doc-description">{viewing.description}</p> : null}
-            <div className="doc-file-row">
-              <div>
-                <strong>{viewing.fileName}</strong>
-                <span className="file-size">{formatFileSize(viewing.fileSize)}</span>
-              </div>
-              <a className="button primary" href={getScientificDocumentDownloadUrl(viewing.id)} target="_blank" rel="noopener noreferrer">
-                <Download size={16} aria-hidden="true" />
-                {t("Tải về")}
-              </a>
+        <Dialog className="form-dialog" label={t("Chi tiết văn bản / biểu mẫu")} onClose={closeDetail}>
+          <SectionCard
+            action={<button className="button" type="button" onClick={closeDetail}>{t("Đóng")}</button>}
+            title={viewing.title || "Chi tiết văn bản / biểu mẫu"}
+            subtitle={viewing.documentNumber || undefined}
+          >
+            {hasDetailBody ? (
+              <>
+                <div className="meta-grid">
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Mục phân loại")}</span>
+                    <span className="meta-value">{t(CATEGORIES[categoryKey(viewing.category)].label)}</span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Trạng thái")}</span>
+                    <span className="meta-value">
+                      <span className={`status-badge ${viewing.status === "ACTIVE" ? "success" : "danger"}`}>
+                        {t(viewing.status === "ACTIVE" ? "Còn hiệu lực" : "Hết hiệu lực")}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Phiên bản hiện tại")}</span>
+                    <span className="meta-value">
+                      v{viewing.version ?? 1} ({tf("{count} phiên bản", { count: viewing.versionCount ?? viewing.versions?.length ?? viewing.version ?? 1 })})
+                    </span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Năm kế hoạch")}</span>
+                    <span className="meta-value">{viewing.planYear ?? "—"}</span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Cơ quan ban hành")}</span>
+                    <span className="meta-value">{viewing.issuingAuthority || "—"}</span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Đơn vị áp dụng")}</span>
+                    <span className="meta-value">
+                      {viewing.organizationUnit ? `${viewing.organizationUnit.name} (${viewing.organizationUnit.code})` : "—"}
+                    </span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Ngày ban hành")}</span>
+                    <span className="meta-value">{formatDate(viewing.issuedDate)}</span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Ngày hiệu lực")}</span>
+                    <span className="meta-value">{formatDate(viewing.effectiveDate)}</span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Ngày hết hiệu lực")}</span>
+                    <span className="meta-value">{formatDate(viewing.expiryDate)}</span>
+                  </div>
+                  <div className="meta-item">
+                    <span className="meta-label">{t("Văn bản thay thế")}</span>
+                    <span className="meta-value">
+                      {viewing.replacedBy ? (
+                        <button
+                          type="button"
+                          className="doc-link"
+                          style={{ background: "none", border: 0, padding: 0, cursor: "pointer", textAlign: "left" }}
+                          onClick={() => void openDetailById(viewing.replacedBy!.id, undefined, viewing.replacedBy!)}
+                        >
+                          {viewing.replacedBy.documentNumber} — {viewing.replacedBy.title}
+                        </button>
+                      ) : "—"}
+                    </span>
+                  </div>
+                </div>
+                {viewing.description ? <p className="doc-description">{viewing.description}</p> : null}
+                <div className="doc-file-row">
+                  <div>
+                    <strong>{viewing.fileName}</strong>
+                    <span className="file-size">{formatFileSize(viewing.fileSize)}</span>
+                  </div>
+                  <a className="button primary" href={getScientificDocumentDownloadUrl(viewing.id)} target="_blank" rel="noopener noreferrer">
+                    <Download size={16} aria-hidden="true" />
+                    {t("Tải về")}
+                  </a>
+                </div>
+              </>
+            ) : null}
+            <div style={{ marginTop: 16 }}>
+              <h3 className="section-title" style={{ fontSize: 15, marginBottom: 8 }}>{t("Lịch sử phiên bản")}</h3>
+              {detailState === "loading" ? <p className="state-message" role="status">{t("Đang tải lịch sử phiên bản...")}</p> : null}
+              {detailError ? <p className="state-message error" role="alert">{t(detailError)}</p> : null}
+              {detailState === "ready" && (!viewing.versions || viewing.versions.length === 0) ? (
+                <p className="record-meta">{t("Chưa có lịch sử phiên bản.")}</p>
+              ) : null}
+              {viewing.versions && viewing.versions.length > 0 ? (
+                <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Lịch sử phiên bản")}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{t("Phiên bản")}</th>
+                        <th>{t("Tên tệp")}</th>
+                        <th>{t("Ghi chú thay đổi")}</th>
+                        <th>{t("Người tải lên")}</th>
+                        <th>{t("Thời gian")}</th>
+                        <th>{t("Thao tác")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {viewing.versions.map((ver) => (
+                        <tr key={ver.id}>
+                          <td>
+                            <span className="status-badge info">v{ver.versionNumber}</span>
+                          </td>
+                          <td>
+                            <strong>{ver.fileName}</strong>
+                            <span className="file-size">{formatFileSize(ver.fileSize)}</span>
+                          </td>
+                          <td>{ver.changeNote || "—"}</td>
+                          <td>{ver.uploadedBy?.displayName || "—"}</td>
+                          <td>{formatDateTime(ver.uploadedAt)}</td>
+                          <td>
+                            <a
+                              className="button"
+                              href={getScientificDocumentVersionDownloadUrl(viewing.id, ver.id)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <Download size={14} aria-hidden="true" />
+                              {t("Tải về")}
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
             </div>
           </SectionCard>
         </Dialog>
