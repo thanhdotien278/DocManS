@@ -17,13 +17,14 @@ import { NotificationsModule } from "./notifications/notifications.module.js";
 import { ProposalEvaluationsModule } from "./proposal-evaluations/proposal-evaluations.module.js";
 import { RegistrationModule } from "./registration/registration.module.js";
 import { ProposalIntakePeriodsModule } from "./proposal-intake-periods/proposal-intake-periods.module.js";
+import { RelatedDocumentsModule } from "./related-documents/related-documents.module.js";
 import { ResearchProposalsModule } from "./research-proposals/research-proposals.module.js";
 import { StudentResearchModule } from "./student-research/student-research.module.js";
 import { ScientificDocumentsModule } from "./scientific-documents/scientific-documents.module.js";
 import { ResearcherProfilesModule } from "./researcher-profiles/researcher-profiles.module.js";
 
 @Module({
-  imports: [AuthModule, AdminModule, ApprovalsModule, ApprovedProjectsModule, ConferencesModule, DashboardModule, FilesModule, KhqsReportsModule, ManagementPortfoliosModule, NotificationsModule, ProposalIntakePeriodsModule, ResearchProposalsModule, ProposalEvaluationsModule, ResearcherProfilesModule, RegistrationModule, ScientificDocumentsModule, StudentResearchModule],
+  imports: [AuthModule, AdminModule, ApprovalsModule, ApprovedProjectsModule, ConferencesModule, DashboardModule, FilesModule, KhqsReportsModule, ManagementPortfoliosModule, NotificationsModule, ProposalIntakePeriodsModule, RelatedDocumentsModule, ResearchProposalsModule, ProposalEvaluationsModule, ResearcherProfilesModule, RegistrationModule, ScientificDocumentsModule, StudentResearchModule],
   controllers: [HealthController],
   providers: [PrismaService, MinioObjectStorageService, { provide: APP_FILTER, useClass: AppExceptionFilter }]
 })

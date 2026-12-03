@@ -14,7 +14,9 @@ import { isInternalResearcherEligible } from "../../proposals-shared/proposal-ac
 import { ProposalManagementOfficerService } from "../../proposals-shared/proposal-management-officer.service.js";
 import { ProposalReviewAccessService } from "../../proposals-shared/proposal-review-access.service.js";
 import { ProposalParticipationService } from "../../research-proposals/proposal-participation.service.js";
-import { ACCEPTANCE_DOSSIER_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, EVALUATION_FILE_PURPOSES, FUNDING_VOUCHER_PURPOSE, RESEARCH_PROPOSAL_ENTITY_TYPE } from "./files.dto.js";
+import { ACCEPTANCE_DOSSIER_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, EVALUATION_FILE_PURPOSES, FUNDING_VOUCHER_PURPOSE, RESEARCH_PROPOSAL_ENTITY_TYPE, SCIENTIFIC_CONFERENCE_ENTITY_TYPE } from "./files.dto.js";
+import { canConference, canReadConferenceManagement, isConferenceParticipant } from "../../conferences/conference-access.js";
+import { CONFERENCE_INCLUDE, conferenceFacts } from "../../conferences/conference-support.js";
 import { assertValidUpload, defaultFileConfig, FILE_MAX_UPLOAD_PARAMETER_KEY, readMaxUploadBytes, readUploadFileName, type FileModuleConfig } from "./file-validation.js";
 import { ACCEPTANCE_CONTRIBUTION, ACCEPTANCE_DOSSIER_DRAFT, ACCEPTANCE_DOSSIER_SUPPLEMENT, ACCEPTANCE_FILE_PURPOSES } from "../../approved-projects/acceptance-dossiers.service.js";
 import { ACCEPTANCE_MINUTES } from "../../approved-projects/acceptance-council.service.js";
@@ -120,10 +122,52 @@ export class FilesService {
     }
   }
 
+  private async mutateConference<T>(actor: SafeUserContext, conferenceId: string, expected: unknown, work: (service: FilesService, actor: SafeUserContext) => Promise<T>): Promise<T> {
+    let uploadedKey: string | undefined;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
+        await tx.$queryRaw`SELECT id FROM scientific_conferences WHERE id = ${conferenceId} FOR UPDATE`;
+        const user = await tx.user.findUnique({ where: { id: actor.id }, include: { organizationScopes: { include: { organizationUnit: true } } } });
+        const conference = await tx.scientificConference.findUnique({ where: { id: conferenceId }, include: CONFERENCE_INCLUDE });
+        if (!user || user.status !== "active") throw new ForbiddenException({ code: "ACCOUNT_INACTIVE" });
+        if (!conference) throw new NotFoundException({ message: "Không tìm thấy hội nghị." });
+        if (expected !== undefined && expected !== null && expected !== "") {
+          const expectedVersion = typeof expected === "string"
+            ? expected
+            : typeof expected === "object" && expected !== null && typeof (expected as { version?: unknown }).version === "string"
+              ? (expected as { version: string }).version
+              : null;
+          if (!expectedVersion || expectedVersion !== conference.updatedAt.toISOString()) {
+            throw new ConflictException({ code: "CONTEXT_VERSION_MISMATCH", message: "Hội nghị đã thay đổi. Vui lòng tải lại và thực hiện lại thao tác." });
+          }
+        }
+        const currentActor: SafeUserContext = {
+          id: user.id,
+          username: user.username ?? "",
+          displayName: user.displayName,
+          systemRole: user.systemRole as SafeUserContext["systemRole"],
+          unit: user.unit,
+          organizationScopes: user.organizationScopes
+            .filter((scope) => scope.organizationUnit.status === "active")
+            .map((scope) => ({ id: scope.organizationUnit.id, code: scope.organizationUnit.code, name: scope.organizationUnit.name }))
+        };
+        const scoped = new FilesService(joinedTransaction(tx), this.objectStorage, new AuditLogService(joinedTransaction(tx)), new ProposalParticipationService(joinedTransaction(tx)), new ProposalReviewAccessService(joinedTransaction(tx)), this.config, new ProposalManagementOfficerService(joinedTransaction(tx)));
+        scoped.transactional = true;
+        try { return await work(scoped, currentActor); } finally { uploadedKey = scoped.uploadedObjectKey; }
+      }, { isolationLevel: "Serializable", timeout: 15000 });
+    } catch (error) {
+      if (uploadedKey) await this.objectStorage.deleteObject?.(uploadedKey).catch(() => undefined);
+      if (isSerializationFailure(error)) throw new ConflictException({ code: "CONTEXT_VERSION_MISMATCH", message: "Hội nghị đã thay đổi. Vui lòng tải lại và thực hiện lại thao tác." });
+      throw error;
+    }
+  }
+
   async uploadFile(actor: SafeUserContext, input: FileUploadInput): Promise<any> {
     if (!this.transactional && input.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) return this.mutateProject(actor, input.relatedEntityId, input.contextVersion, (s, a) => s.uploadFile(a, input));
     if (!this.transactional && input.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE) return this.mutateProject(actor, (await this.findEthicsDossier(input.relatedEntityId)).projectId, input.contextVersion, (s, a) => s.uploadFile(a, input));
     if (!this.transactional && input.relatedEntityType === ACCEPTANCE_DOSSIER_ENTITY_TYPE) return this.mutateProject(actor, (await this.findAcceptanceDossier(input.relatedEntityId)).projectId, input.contextVersion, (s, a) => s.uploadFile(a, input));
+    if (!this.transactional && input.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) return this.mutateConference(actor, input.relatedEntityId, input.contextVersion, (s, a) => s.uploadFile(a, input));
     if (!this.transactional) return this.mutate(actor, input.relatedEntityId, input.contextVersion, (s, a) => s.uploadFile(a, input));
     this.assertSupportedEntity(input.relatedEntityType);
     const originalFileName = this.readFileName(input.originalFileName ?? input.fileName);
@@ -225,6 +269,11 @@ export class FilesService {
       const records = await this.prisma.fileRecord.findMany({ where: { relatedEntityType: input.relatedEntityType, relatedEntityId: input.relatedEntityId, status: "active", deletedAt: null }, include: { uploadedBy: { select: { displayName: true } } }, orderBy: { createdAt: "desc" } });
       return Promise.all(records.map(async (record) => this.toFileResponse(record, { canMutate: await this.canMutateFile(actor, record) })));
     }
+    if (input.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) {
+      await this.hideUnreadable("Không tìm thấy hội nghị.", () => this.assertCanRead(actor, input.relatedEntityType, input.relatedEntityId));
+      const records = await this.prisma.fileRecord.findMany({ where: { relatedEntityType: input.relatedEntityType, relatedEntityId: input.relatedEntityId, status: "active", deletedAt: null }, include: { uploadedBy: { select: { displayName: true } } }, orderBy: { createdAt: "desc" } });
+      return Promise.all(records.map(async (record) => this.toFileResponse(record, { canMutate: await this.canMutateFile(actor, record) })));
+    }
     const proposal = await this.hideUnreadable("Không tìm thấy hồ sơ đề xuất.", () => new ResearchProposalsService(this.prisma, this.auditLog, this.participation, this.reviewAccess, this.managementOfficers).getProposal(actor, input.relatedEntityId));
     return proposal.attachments;
   }
@@ -256,6 +305,11 @@ export class FilesService {
   }
 
   private async assertUnsubmittedFile(record: FileRecord) {
+    const pinnedRelated = await this.prisma.relatedDocument?.findFirst({
+      where: { fileRecordId: record.id, deletedAt: null },
+      select: { id: true }
+    });
+    if (pinnedRelated) throw new BadRequestException({ code: "EVIDENCE_PINNED", message: "Tệp đang được gắn vào văn bản liên quan nên được giữ nguyên." });
     if (EVALUATION_FILE_PURPOSES.includes(record.filePurpose)) throw new BadRequestException({ message: "Tệp hành chính đánh giá được giữ nguyên. Hãy tải lên phiên bản mới." });
     if (record.relatedEntityType === ACCEPTANCE_DOSSIER_ENTITY_TYPE) {
       // Biên bản hội đồng: quyền chủ tịch đã gồm trạng thái; có kết quả thì đề tài rời `pending_acceptance` và biên bản bị ghim.
@@ -276,6 +330,14 @@ export class FilesService {
       if (report || request || funding) throw new BadRequestException({ code: "EVIDENCE_PINNED", message: "Tệp minh chứng đã nộp được giữ nguyên. Hãy tải lên phiên bản mới." });
       return;
     }
+    if (record.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) {
+      const [paperVersion, proceedings] = await Promise.all([
+        this.prisma.conferencePaperVersion?.findFirst({ where: { fileId: record.id }, select: { id: true } }),
+        this.prisma.conferenceProceedings?.findFirst({ where: { fileId: record.id }, select: { id: true } })
+      ]);
+      if (paperVersion || proceedings) throw new BadRequestException({ code: "EVIDENCE_PINNED", message: "Tệp đã gắn vào bài tham luận hoặc kỷ yếu hội nghị nên được giữ nguyên." });
+      return;
+    }
     const events = await this.prisma.proposalSubmissionEvent.findMany({ where: { proposalId: record.relatedEntityId }, select: { snapshot: true } });
     if (events.some((event) => {
       const files = (event.snapshot as { attachments?: Array<{ id: string }> } | null)?.attachments;
@@ -284,7 +346,12 @@ export class FilesService {
   }
 
   async updateFile(actor: SafeUserContext, fileId: string, input: { description: string | null; contextVersion?: unknown }): Promise<any> {
-    if (!this.transactional) { const file = await this.findReadableFile(actor, fileId); const projectId = await this.mutationProjectId(file); return projectId ? this.mutateProject(actor, projectId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input)) : this.mutate(actor, file.relatedEntityId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input)); }
+    if (!this.transactional) {
+      const file = await this.findReadableFile(actor, fileId);
+      if (file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) return this.mutateConference(actor, file.relatedEntityId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input));
+      const projectId = await this.mutationProjectId(file);
+      return projectId ? this.mutateProject(actor, projectId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input)) : this.mutate(actor, file.relatedEntityId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input));
+    }
     const record = await this.findReadableFile(actor, fileId);
     // Chỉ chứng từ kinh phí xét quyền theo mục đích; tệp hành chính đánh giá giữ cổng tải tệp hồ sơ (thư ký bị từ chối trước khi xét bất biến).
     await this.assertCanUpload(actor, record.relatedEntityType, record.relatedEntityId, [FUNDING_VOUCHER_PURPOSE, ACCEPTANCE_MINUTES].includes(record.filePurpose) ? record.filePurpose : undefined);
@@ -319,7 +386,12 @@ export class FilesService {
   }
 
   async deleteFile(actor: SafeUserContext, fileId: string, contextVersion?: unknown): Promise<any> {
-    if (!this.transactional) { const file = await this.findReadableFile(actor, fileId); const projectId = await this.mutationProjectId(file); return projectId ? this.mutateProject(actor, projectId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion)) : this.mutate(actor, file.relatedEntityId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion)); }
+    if (!this.transactional) {
+      const file = await this.findReadableFile(actor, fileId);
+      if (file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) return this.mutateConference(actor, file.relatedEntityId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion));
+      const projectId = await this.mutationProjectId(file);
+      return projectId ? this.mutateProject(actor, projectId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion)) : this.mutate(actor, file.relatedEntityId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion));
+    }
     const record = await this.findReadableFile(actor, fileId);
     // Chỉ chứng từ kinh phí xét quyền theo mục đích; tệp hành chính đánh giá giữ cổng tải tệp hồ sơ (thư ký bị từ chối trước khi xét bất biến).
     await this.assertCanUpload(actor, record.relatedEntityType, record.relatedEntityId, [FUNDING_VOUCHER_PURPOSE, ACCEPTANCE_MINUTES].includes(record.filePurpose) ? record.filePurpose : undefined);
@@ -359,7 +431,7 @@ export class FilesService {
   }
 
   private assertSupportedEntity(relatedEntityType: string) {
-    if (![RESEARCH_PROPOSAL_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, ACCEPTANCE_DOSSIER_ENTITY_TYPE].includes(relatedEntityType)) {
+    if (![RESEARCH_PROPOSAL_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, ACCEPTANCE_DOSSIER_ENTITY_TYPE, SCIENTIFIC_CONFERENCE_ENTITY_TYPE].includes(relatedEntityType)) {
       throw new BadRequestException({ message: "Loại thực thể liên kết chưa được hỗ trợ." });
     }
   }
@@ -414,6 +486,13 @@ export class FilesService {
       if (!project.viewerAuthorization.allowedActions.includes("project.evidence.contribute")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
       return;
     }
+    if (relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) {
+      const conference = await this.findConference(relatedEntityId);
+      if (!canConference(actor, conferenceFacts(conference), "edit")) {
+        throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng hoặc chuyên viên phụ trách được tải hoặc chỉnh sửa tệp hội nghị." });
+      }
+      return conference.officers[0]?.userId === actor.id ? "CONFERENCE_OFFICER" : "RESEARCH_MANAGEMENT_HEAD";
+    }
     if (filePurpose && EVALUATION_FILE_PURPOSES.includes(filePurpose)) return this.assertCanUploadEvaluationFile(actor, relatedEntityType, relatedEntityId, filePurpose);
     if (relatedEntityType === RESEARCH_PROPOSAL_ENTITY_TYPE && !isInternalResearcherEligible(actor)) {
       throw new ForbiddenException({ message: "Chỉ PI hoặc thư ký nội bộ được tải tệp cho hồ sơ đề xuất." });
@@ -467,6 +546,18 @@ export class FilesService {
       if (["LEADERSHIP_APPROVAL_AUTHORITY", "RESEARCH_OVERSIGHT_AUTHORITY"].includes(actor.systemRole)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
       await new ApprovedProjectsService(this.prisma, this.auditLog).getProject(actor, relatedEntityId);
       return;
+    }
+    if (relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) {
+      const conference = await this.findConference(relatedEntityId);
+      if (canReadConferenceManagement(actor, conferenceFacts(conference))) return;
+      const invitation = conference.status === "draft"
+        ? null
+        : await this.prisma.conferenceInvitation.findFirst({
+            where: { conferenceId: relatedEntityId, userId: actor.id, status: { in: ["sent", "accepted"] } },
+            select: { userId: true, status: true }
+          });
+      if (isConferenceParticipant(actor, invitation)) return;
+      throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem tệp của hội nghị này." });
     }
     return new ResearchProposalsService(this.prisma, this.auditLog, this.participation, this.reviewAccess, this.managementOfficers).getProposal(actor, relatedEntityId);
   }
@@ -549,6 +640,12 @@ export class FilesService {
     if (record.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE) return (await this.findEthicsDossier(record.relatedEntityId)).projectId;
     if (record.relatedEntityType === ACCEPTANCE_DOSSIER_ENTITY_TYPE) return (await this.findAcceptanceDossier(record.relatedEntityId)).projectId;
     return null;
+  }
+
+  private async findConference(conferenceId: string) {
+    const conference = await this.prisma.scientificConference.findUnique({ where: { id: conferenceId }, include: CONFERENCE_INCLUDE });
+    if (!conference) throw new NotFoundException({ message: "Không tìm thấy hội nghị." });
+    return conference;
   }
 
   private async findRelatedProposal(relatedEntityType: string, relatedEntityId: string) {
