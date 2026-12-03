@@ -107,6 +107,9 @@ model User {
   conferenceEvents             ConferenceEvent[]           @relation("ConferenceEventActor")
   publishedConferencePrograms  ConferenceProgramVersion[]  @relation("ConferenceProgramPublisher")
   uploadedConferenceProceedings ConferenceProceedings[]    @relation("ConferenceProceedingsUploader")
+  managementPortfolios         ManagementPortfolio[]       @relation("ManagementPortfolioOfficer")
+  assignedManagementPortfolios ManagementPortfolio[]       @relation("ManagementPortfolioAssigner")
+  revokedManagementPortfolios  ManagementPortfolio[]       @relation("ManagementPortfolioRevoker")
 
   @@map("users")
 }
@@ -1829,4 +1832,23 @@ model LoginChallenge {
   @@index([userId])
   @@index([expiresAt])
   @@map("login_challenges")
+}
+
+model ManagementPortfolio {
+  id                 String    @id @default(uuid())
+  officerUserId      String    @map("officer_user_id")
+  officer            User      @relation("ManagementPortfolioOfficer", fields: [officerUserId], references: [id], onDelete: Restrict)
+  proposalTypeCode   String?   @map("proposal_type_code")
+  proposalNatureCode String?   @map("proposal_nature_code")
+  assignedById       String    @map("assigned_by_id")
+  assignedBy         User      @relation("ManagementPortfolioAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  revokedAt          DateTime? @map("revoked_at")
+  revokedById        String?   @map("revoked_by_id")
+  revokedBy          User?     @relation("ManagementPortfolioRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([officerUserId, revokedAt])
+  @@index([proposalTypeCode, proposalNatureCode, revokedAt])
+  @@map("management_portfolios")
 }
