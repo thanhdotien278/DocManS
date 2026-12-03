@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import type { ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
@@ -14,6 +14,40 @@ import type {
 } from "./scientific-documents.dto.js";
 
 const MANAGER_ROLES: string[] = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"];
+const DOCUMENT_INCLUDE = {
+  createdBy: {
+    select: {
+      id: true,
+      displayName: true,
+      username: true,
+      unit: true
+    }
+  },
+  organizationUnit: {
+    select: {
+      id: true,
+      code: true,
+      name: true
+    }
+  }
+} as const;
+
+const VERSION_SELECT = {
+  id: true,
+  versionNumber: true,
+  fileName: true,
+  fileSize: true,
+  mimeType: true,
+  changeNote: true,
+  uploadedAt: true,
+  uploadedBy: {
+    select: {
+      id: true,
+      displayName: true,
+      username: true
+    }
+  }
+} as const;
 
 /** Ngày từ DTO đã kiểm tra: chuỗi rỗng = xoá ngày. */
 function toDate(value: string | undefined) {
@@ -26,11 +60,44 @@ export class ScientificDocumentsService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly storage: ObjectStorage,
-    private readonly fileConfig: FileModuleConfig = defaultFileConfig()
+    @Optional() @Inject("SCIENTIFIC_DOCUMENTS_FILE_CONFIG") private readonly fileConfig: FileModuleConfig = defaultFileConfig()
   ) {}
 
   private canManage(actor: SafeUserContext) {
     return MANAGER_ROLES.includes(actor.systemRole);
+  }
+
+  /** Chặn lộ sự tồn tại của văn bản đã ngừng hiệu lực đối với người dùng không thuộc nhóm quản lý. */
+  private readableWhere(actor: SafeUserContext, id: string) {
+    return this.canManage(actor) ? { id, deletedAt: null } : { id, deletedAt: null, status: "ACTIVE" };
+  }
+
+  private async validateRelations(
+    documentId: string | null,
+    organizationUnitId?: string | null,
+    replacedByDocumentId?: string | null
+  ) {
+    if (organizationUnitId) {
+      const unit = await this.prisma.organizationUnit.findUnique({
+        where: { id: organizationUnitId },
+        select: { id: true }
+      });
+      if (!unit) {
+        throw new BadRequestException({ message: "Đơn vị áp dụng không tồn tại." });
+      }
+    }
+    if (replacedByDocumentId) {
+      if (documentId && replacedByDocumentId === documentId) {
+        throw new BadRequestException({ message: "Văn bản thay thế không được trùng với chính văn bản hiện tại." });
+      }
+      const replacement = await this.prisma.scientificDocument.findFirst({
+        where: { id: replacedByDocumentId, deletedAt: null },
+        select: { id: true }
+      });
+      if (!replacement) {
+        throw new BadRequestException({ message: "Văn bản thay thế không tồn tại hoặc đã bị xoá." });
+      }
+    }
   }
 
   assertCanManage(actor: SafeUserContext) {
@@ -53,6 +120,16 @@ export class ScientificDocumentsService {
     // Văn bản hết hiệu lực chỉ hiện cho người quản lý; người dùng khác luôn chỉ thấy văn bản đang hiệu lực.
     where.status = query.status && this.canManage(actor) ? query.status : "ACTIVE";
 
+    if (query.planYear !== undefined) {
+      where.planYear = query.planYear;
+    }
+    if (query.organizationUnitId?.trim()) {
+      where.organizationUnitId = query.organizationUnitId.trim();
+    }
+    if (query.issuingAuthority?.trim()) {
+      where.issuingAuthority = { contains: query.issuingAuthority.trim(), mode: "insensitive" };
+    }
+
     if (query.search?.trim()) {
       const searchTerm = query.search.trim();
       where.OR = [
@@ -66,13 +143,9 @@ export class ScientificDocumentsService {
     const documents = await this.prisma.scientificDocument.findMany({
       where,
       include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            username: true,
-            unit: true
-          }
+        ...DOCUMENT_INCLUDE,
+        _count: {
+          select: { versions: true }
         }
       },
       orderBy: [
@@ -81,20 +154,32 @@ export class ScientificDocumentsService {
       ]
     });
 
-    return documents;
+    return documents.map((doc) => {
+      const { _count, ...rest } = doc as typeof doc & { _count?: { versions?: number } };
+      return {
+        ...rest,
+        versionCount: _count?.versions ?? doc.version ?? 1
+      };
+    });
   }
 
   async getDocument(actor: SafeUserContext, id: string) {
     const doc = await this.prisma.scientificDocument.findFirst({
-      where: { id, deletedAt: null },
+      where: this.readableWhere(actor, id),
       include: {
-        createdBy: {
+        ...DOCUMENT_INCLUDE,
+        replacedBy: {
           select: {
             id: true,
-            displayName: true,
-            username: true,
-            unit: true
+            documentNumber: true,
+            title: true,
+            status: true,
+            deletedAt: true
           }
+        },
+        versions: {
+          orderBy: { versionNumber: "desc" },
+          select: VERSION_SELECT
         }
       }
     });
@@ -103,7 +188,26 @@ export class ScientificDocumentsService {
       throw new NotFoundException({ message: "Không tìm thấy văn bản hoặc biểu mẫu." });
     }
 
-    return doc;
+    const docWithRelations = doc as typeof doc & {
+      replacedBy?: { id: string; documentNumber: string; title: string; status: string; deletedAt: Date | null } | null;
+      versions?: Array<unknown>;
+    };
+    const replacedBy =
+      docWithRelations.replacedBy &&
+      !docWithRelations.replacedBy.deletedAt &&
+      (this.canManage(actor) || docWithRelations.replacedBy.status === "ACTIVE")
+        ? {
+            id: docWithRelations.replacedBy.id,
+            documentNumber: docWithRelations.replacedBy.documentNumber,
+            title: docWithRelations.replacedBy.title
+          }
+        : null;
+
+    return {
+      ...doc,
+      replacedBy,
+      versionCount: docWithRelations.versions?.length ?? doc.version ?? 1
+    };
   }
 
   async createDocument(
@@ -127,40 +231,63 @@ export class ScientificDocumentsService {
     }
 
     const docId = randomUUID();
+    const organizationUnitId = dto.organizationUnitId?.trim() || null;
+    const replacedByDocumentId = dto.replacedByDocumentId?.trim() || null;
+    await this.validateRelations(docId, organizationUnitId, replacedByDocumentId);
+
     const stored = await this.storeFile(docId, file);
     const { fileName: safeOriginalName, objectKey } = stored;
 
     const issuedDate = toDate(dto.issuedDate);
     const effectiveDate = toDate(dto.effectiveDate);
+    const expiryDate = toDate(dto.expiryDate);
 
-    const created = await this.withObjectCleanup(objectKey, () => this.prisma.scientificDocument.create({
-      data: {
-        id: docId,
-        documentNumber: dto.documentNumber.trim(),
-        title: dto.title.trim(),
-        category: dto.category.trim(),
-        issuingAuthority: dto.issuingAuthority?.trim() || null,
-        issuedDate,
-        effectiveDate,
-        description: dto.description?.trim() || null,
-        status: "ACTIVE",
-        fileName: safeOriginalName,
-        fileSize: file.size,
-        mimeType: file.mimetype,
-        storageObjectKey: objectKey,
-        createdById: actor.id
-      },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            username: true,
-            unit: true
-          }
-        }
-      }
-    }));
+    const created = await this.withObjectCleanup(objectKey, () =>
+      this.prisma.$transaction(async (tx) => {
+        const doc = await tx.scientificDocument.create({
+          data: {
+            id: docId,
+            documentNumber: dto.documentNumber.trim(),
+            title: dto.title.trim(),
+            category: dto.category.trim(),
+            issuingAuthority: dto.issuingAuthority?.trim() || null,
+            issuedDate,
+            effectiveDate,
+            expiryDate,
+            planYear: dto.planYear ?? null,
+            version: 1,
+            organizationUnitId,
+            replacedByDocumentId,
+            description: dto.description?.trim() || null,
+            status: "ACTIVE",
+            fileName: safeOriginalName,
+            fileSize: file.size,
+            mimeType: file.mimetype,
+            storageObjectKey: objectKey,
+            createdById: actor.id
+          },
+          include: DOCUMENT_INCLUDE
+        });
+        const initialVersion = await tx.scientificDocumentVersion.create({
+          data: {
+            documentId: doc.id,
+            versionNumber: 1,
+            fileName: safeOriginalName,
+            fileSize: file.size,
+            mimeType: file.mimetype,
+            storageObjectKey: objectKey,
+            changeNote: dto.changeNote?.trim() || null,
+            uploadedById: actor.id
+          },
+          select: VERSION_SELECT
+        });
+        return {
+          ...doc,
+          versionCount: 1,
+          versions: initialVersion ? [initialVersion] : []
+        };
+      })
+    );
 
     await this.auditLog.record({
       action: "create-scientific-document",
@@ -190,6 +317,10 @@ export class ScientificDocumentsService {
       throw new NotFoundException({ message: "Không tìm thấy văn bản để cập nhật." });
     }
 
+    const organizationUnitId = dto.organizationUnitId !== undefined ? (dto.organizationUnitId?.trim() || null) : undefined;
+    const replacedByDocumentId = dto.replacedByDocumentId !== undefined ? (dto.replacedByDocumentId?.trim() || null) : undefined;
+    await this.validateRelations(id, organizationUnitId, replacedByDocumentId);
+
     const data: Record<string, unknown> = {};
     if (dto.documentNumber !== undefined) data.documentNumber = dto.documentNumber.trim();
     if (dto.title !== undefined) data.title = dto.title.trim();
@@ -199,6 +330,10 @@ export class ScientificDocumentsService {
     if (dto.status !== undefined) data.status = dto.status;
     if (dto.issuedDate !== undefined) data.issuedDate = toDate(dto.issuedDate);
     if (dto.effectiveDate !== undefined) data.effectiveDate = toDate(dto.effectiveDate);
+    if (dto.expiryDate !== undefined) data.expiryDate = toDate(dto.expiryDate);
+    if (dto.planYear !== undefined) data.planYear = dto.planYear;
+    if (organizationUnitId !== undefined) data.organizationUnitId = organizationUnitId;
+    if (replacedByDocumentId !== undefined) data.replacedByDocumentId = replacedByDocumentId;
 
     // Tệp mới luôn có khoá riêng: tệp cũ (kể cả cùng tên) vẫn nằm nguyên trên MinIO, không bị ghi đè.
     let newObjectKey: string | null = null;
@@ -209,22 +344,36 @@ export class ScientificDocumentsService {
       data.fileSize = file.size;
       data.mimeType = file.mimetype;
       data.storageObjectKey = stored.objectKey;
+      data.version = { increment: 1 };
     }
 
-    const updated = await this.withObjectCleanup(newObjectKey, () => this.prisma.scientificDocument.update({
-      where: { id },
-      data: data,
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            username: true,
-            unit: true
-          }
+    const updated = await this.withObjectCleanup(newObjectKey, () =>
+      this.prisma.$transaction(async (tx) => {
+        const doc = await tx.scientificDocument.update({
+          where: { id },
+          data,
+          include: DOCUMENT_INCLUDE
+        });
+        if (newObjectKey) {
+          await tx.scientificDocumentVersion.create({
+            data: {
+              documentId: doc.id,
+              versionNumber: doc.version,
+              fileName: doc.fileName,
+              fileSize: doc.fileSize,
+              mimeType: doc.mimeType,
+              storageObjectKey: doc.storageObjectKey,
+              changeNote: dto.changeNote?.trim() || null,
+              uploadedById: actor.id
+            }
+          });
         }
-      }
-    }));
+        return {
+          ...doc,
+          versionCount: doc.version ?? 1
+        };
+      })
+    );
 
     await this.auditLog.record({
       action: "update-scientific-document",
@@ -233,7 +382,7 @@ export class ScientificDocumentsService {
       targetEntity: "scientific-document",
       targetEntityId: updated.id,
       username: actor.username,
-      reason: `Updated ${updated.category}: ${updated.documentNumber}${newObjectKey ? ` (thay tệp, bản trước: ${existing.storageObjectKey})` : ""}`
+      reason: `Updated ${updated.category}: ${updated.documentNumber}${newObjectKey ? ` (thay tệp v${updated.version}, bản trước: ${existing.storageObjectKey})` : ""}`
     });
 
     return updated;
@@ -272,7 +421,7 @@ export class ScientificDocumentsService {
 
   async downloadDocument(actor: SafeUserContext, id: string) {
     const doc = await this.prisma.scientificDocument.findFirst({
-      where: { id, deletedAt: null }
+      where: this.readableWhere(actor, id)
     });
 
     if (!doc) {
@@ -296,6 +445,45 @@ export class ScientificDocumentsService {
       fileName: doc.fileName,
       mimeType: doc.mimeType,
       size: doc.fileSize
+    };
+  }
+
+  async downloadVersion(actor: SafeUserContext, documentId: string, versionId: string) {
+    const doc = await this.prisma.scientificDocument.findFirst({
+      where: this.readableWhere(actor, documentId),
+      select: { id: true }
+    });
+
+    if (!doc) {
+      throw new NotFoundException({ message: "Không tìm thấy phiên bản văn bản." });
+    }
+
+    const version = await this.prisma.scientificDocumentVersion.findFirst({
+      where: { id: versionId, documentId: doc.id }
+    });
+
+    if (!version) {
+      throw new NotFoundException({ message: "Không tìm thấy phiên bản văn bản." });
+    }
+
+    const content = await this.storage.getObject(version.storageObjectKey);
+
+    await this.auditLog.record({
+      action: "download-scientific-document",
+      result: "success",
+      actorId: actor.id,
+      targetEntity: "scientific-document",
+      targetEntityId: doc.id,
+      username: actor.username,
+      reason: `Downloaded v${version.versionNumber}: ${version.fileName}`,
+      afterFacts: { versionId: version.id, versionNumber: version.versionNumber }
+    });
+
+    return {
+      stream: content,
+      fileName: version.fileName,
+      mimeType: version.mimeType,
+      size: version.fileSize
     };
   }
 

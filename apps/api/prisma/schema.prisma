@@ -13,6 +13,7 @@ model User {
   ledStudentResearchTopics StudentResearchTopic[] @relation("StudentResearchTopicLeader")
   studentResearchMemberships StudentResearchTopicMember[]
   createdScientificDocuments ScientificDocument[] @relation("ScientificDocumentCreator")
+  uploadedScientificDocumentVersions ScientificDocumentVersion[] @relation("ScientificDocumentVersionUploader")
   researcherProfile ResearcherProfile? @relation("ResearcherProfileAccount")
   id                 String                  @id @default(uuid())
   username           String?                 @unique
@@ -146,6 +147,7 @@ model OrganizationUnit {
   ethicsDossiers EthicsDossier[]
   hostedConferences ScientificConference[] @relation("ConferenceHostUnit")
   conferenceInvitations ConferenceInvitation[] @relation("ConferenceInviteeUnit")
+  scientificDocuments ScientificDocument[] @relation("ScientificDocumentUnit")
 
   @@index([parentId])
   @@map("organization_units")
@@ -795,30 +797,60 @@ model ProposalDecision {
 
 /// Golden Flow 4: an approved proposal becomes an independent, explicitly activated project.
 model ScientificDocument {
-  id               String    @id @default(uuid())
-  documentNumber   String    @map("document_number")
-  title            String
-  category         String
-  issuingAuthority String?   @map("issuing_authority")
-  issuedDate       DateTime? @map("issued_date")
-  effectiveDate    DateTime? @map("effective_date")
-  description      String?
-  status           String    @default("ACTIVE")
-  fileName         String    @map("file_name")
-  fileSize         Int       @map("file_size")
-  mimeType         String    @map("mime_type")
-  storageObjectKey String    @map("storage_object_key")
-  createdById      String    @map("created_by_id")
-  createdBy        User      @relation("ScientificDocumentCreator", fields: [createdById], references: [id])
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-  deletedAt        DateTime? @map("deleted_at")
+  id                   String                      @id @default(uuid())
+  documentNumber       String                      @map("document_number")
+  title                String
+  category             String
+  issuingAuthority     String?                     @map("issuing_authority")
+  issuedDate           DateTime?                   @map("issued_date")
+  effectiveDate        DateTime?                   @map("effective_date")
+  expiryDate           DateTime?                   @map("expiry_date")
+  planYear             Int?                        @map("plan_year")
+  version              Int                         @default(1)
+  description          String?
+  status               String                      @default("ACTIVE")
+  fileName             String                      @map("file_name")
+  fileSize             Int                         @map("file_size")
+  mimeType             String                      @map("mime_type")
+  storageObjectKey     String                      @map("storage_object_key")
+  organizationUnitId   String?                     @map("organization_unit_id")
+  organizationUnit     OrganizationUnit?           @relation("ScientificDocumentUnit", fields: [organizationUnitId], references: [id], onDelete: Restrict)
+  replacedByDocumentId String?                     @map("replaced_by_document_id")
+  replacedBy           ScientificDocument?         @relation("ScientificDocumentReplacement", fields: [replacedByDocumentId], references: [id], onDelete: SetNull)
+  replaces             ScientificDocument[]        @relation("ScientificDocumentReplacement")
+  createdById          String                      @map("created_by_id")
+  createdBy            User                        @relation("ScientificDocumentCreator", fields: [createdById], references: [id])
+  createdAt            DateTime                    @default(now()) @map("created_at")
+  updatedAt            DateTime                    @updatedAt @map("updated_at")
+  deletedAt            DateTime?                   @map("deleted_at")
+  versions             ScientificDocumentVersion[]
 
   @@index([category])
   @@index([status])
+  @@index([planYear])
+  @@index([organizationUnitId])
   @@index([createdById])
   @@index([deletedAt])
   @@map("scientific_documents")
+}
+
+model ScientificDocumentVersion {
+  id               String             @id @default(uuid())
+  documentId       String             @map("document_id")
+  document         ScientificDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  versionNumber    Int                @map("version_number")
+  fileName         String             @map("file_name")
+  fileSize         Int                @map("file_size")
+  mimeType         String             @map("mime_type")
+  storageObjectKey String             @map("storage_object_key")
+  changeNote       String?            @map("change_note")
+  uploadedById     String             @map("uploaded_by_id")
+  uploadedBy       User               @relation("ScientificDocumentVersionUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  uploadedAt       DateTime           @default(now()) @map("uploaded_at")
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, uploadedAt])
+  @@map("scientific_document_versions")
 }
 
 model ApprovedProject {

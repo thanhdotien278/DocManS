@@ -3,6 +3,7 @@ import { BadRequestException, type PipeTransform } from "@nestjs/common";
 export const DOCUMENT_CATEGORIES = {
   LAW_REGULATION: "LAW_REGULATION",
   INTERNAL_REGULATION: "INTERNAL_REGULATION",
+  PLAN: "PLAN",
   DOCUMENT_TEMPLATE: "DOCUMENT_TEMPLATE",
   PROPOSAL_TEMPLATE: "PROPOSAL_TEMPLATE",
   EVALUATION_TEMPLATE: "EVALUATION_TEMPLATE",
@@ -23,6 +24,11 @@ export type CreateScientificDocumentDto = {
   issuingAuthority?: string;
   issuedDate?: string;
   effectiveDate?: string;
+  expiryDate?: string;
+  planYear?: number | null;
+  organizationUnitId?: string | null;
+  replacedByDocumentId?: string | null;
+  changeNote?: string;
   description?: string;
 };
 
@@ -33,6 +39,11 @@ export type UpdateScientificDocumentDto = {
   issuingAuthority?: string;
   issuedDate?: string;
   effectiveDate?: string;
+  expiryDate?: string;
+  planYear?: number | null;
+  organizationUnitId?: string | null;
+  replacedByDocumentId?: string | null;
+  changeNote?: string;
   description?: string;
   status?: string;
 };
@@ -41,6 +52,9 @@ export type QueryScientificDocumentsDto = {
   category?: string;
   search?: string;
   status?: string;
+  planYear?: number;
+  issuingAuthority?: string;
+  organizationUnitId?: string;
 };
 
 export type UploadedDocumentFile = {
@@ -50,8 +64,30 @@ export type UploadedDocumentFile = {
   buffer: Buffer;
 };
 
-const LIMITS = { documentNumber: 100, title: 500, issuingAuthority: 255, description: 5000, search: 200 };
-const CREATE_FIELDS = ["documentNumber", "title", "category", "issuingAuthority", "issuedDate", "effectiveDate", "description"];
+const LIMITS = {
+  documentNumber: 100,
+  title: 500,
+  issuingAuthority: 255,
+  description: 5000,
+  changeNote: 500,
+  organizationUnitId: 100,
+  replacedByDocumentId: 100,
+  search: 200
+};
+const CREATE_FIELDS = [
+  "documentNumber",
+  "title",
+  "category",
+  "issuingAuthority",
+  "issuedDate",
+  "effectiveDate",
+  "expiryDate",
+  "planYear",
+  "organizationUnitId",
+  "replacedByDocumentId",
+  "changeNote",
+  "description"
+];
 
 function invalid(message: string): never {
   throw new BadRequestException({ message });
@@ -75,8 +111,41 @@ function text(input: Record<string, unknown>, key: keyof typeof LIMITS, label: s
   return trimmed;
 }
 
+function nullableId(input: Record<string, unknown>, key: "organizationUnitId" | "replacedByDocumentId", label: string) {
+  const value = input[key];
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") invalid(`${label} không hợp lệ.`);
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > LIMITS[key]) invalid(`${label} tối đa ${LIMITS[key]} ký tự.`);
+  return trimmed;
+}
+
+function parsePlanYear(value: unknown, emptyAsUndefined: true): number | undefined;
+function parsePlanYear(value: unknown, emptyAsUndefined: false): number | null | undefined;
+function parsePlanYear(value: unknown, emptyAsUndefined: boolean): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return emptyAsUndefined ? undefined : null;
+  let parsed: number;
+  if (typeof value === "number") {
+    parsed = value;
+  } else if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return emptyAsUndefined ? undefined : null;
+    if (!/^\d+$/.test(trimmed)) invalid("Năm kế hoạch phải là số nguyên từ 2000 đến 2100.");
+    parsed = Number(trimmed);
+  } else {
+    invalid("Năm kế hoạch phải là số nguyên từ 2000 đến 2100.");
+  }
+  if (!Number.isInteger(parsed) || parsed < 2000 || parsed > 2100) {
+    invalid("Năm kế hoạch phải là số nguyên từ 2000 đến 2100.");
+  }
+  return parsed;
+}
+
 /** Ngày dạng YYYY-MM-DD (hoặc ISO). Chuỗi rỗng = xoá ngày, nên được giữ để service ghi null. */
-function date(input: Record<string, unknown>, key: "issuedDate" | "effectiveDate", label: string) {
+function date(input: Record<string, unknown>, key: "issuedDate" | "effectiveDate" | "expiryDate", label: string) {
   const value = input[key];
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "string") invalid(`${label} không hợp lệ.`);
@@ -103,6 +172,11 @@ function documentFields(input: Record<string, unknown>, required: boolean) {
     issuingAuthority: text(input, "issuingAuthority", "Cơ quan ban hành", false),
     issuedDate: date(input, "issuedDate", "Ngày ban hành"),
     effectiveDate: date(input, "effectiveDate", "Ngày hiệu lực"),
+    expiryDate: date(input, "expiryDate", "Ngày hết hiệu lực"),
+    planYear: parsePlanYear(input.planYear, false),
+    organizationUnitId: nullableId(input, "organizationUnitId", "Đơn vị áp dụng"),
+    replacedByDocumentId: nullableId(input, "replacedByDocumentId", "Văn bản thay thế"),
+    changeNote: text(input, "changeNote", "Ghi chú phiên bản", false),
     description: text(input, "description", "Mô tả", false)
   };
 }
@@ -131,7 +205,7 @@ export const updateScientificDocumentPipe: PipeTransform<unknown, UpdateScientif
 export const queryScientificDocumentsPipe: PipeTransform<unknown, QueryScientificDocumentsDto> = {
   transform(value) {
     const input = record(value ?? {});
-    const read = (key: "category" | "search" | "status") => {
+    const read = (key: "category" | "search" | "status" | "issuingAuthority" | "organizationUnitId") => {
       const item = input[key];
       if (item === undefined) return undefined;
       if (typeof item !== "string") invalid("Tham số tìm kiếm không hợp lệ.");
@@ -145,6 +219,22 @@ export const queryScientificDocumentsPipe: PipeTransform<unknown, QueryScientifi
     if (categoryValue && categoryValue !== "ALL" && !Object.values(DOCUMENT_CATEGORIES).includes(categoryValue as DocumentCategory)) {
       invalid("Phân loại văn bản không hợp lệ.");
     }
-    return { category: categoryValue || undefined, search: search || undefined, status: status || undefined };
+    const issuingAuthority = read("issuingAuthority");
+    if (issuingAuthority && issuingAuthority.length > LIMITS.issuingAuthority) {
+      invalid(`Cơ quan ban hành tối đa ${LIMITS.issuingAuthority} ký tự.`);
+    }
+    const organizationUnitId = read("organizationUnitId");
+    if (organizationUnitId && organizationUnitId.length > LIMITS.organizationUnitId) {
+      invalid(`Đơn vị áp dụng tối đa ${LIMITS.organizationUnitId} ký tự.`);
+    }
+    const planYear = parsePlanYear(input.planYear, true);
+    return {
+      category: categoryValue || undefined,
+      search: search || undefined,
+      status: status || undefined,
+      planYear,
+      issuingAuthority: issuingAuthority || undefined,
+      organizationUnitId: organizationUnitId || undefined
+    };
   }
 };

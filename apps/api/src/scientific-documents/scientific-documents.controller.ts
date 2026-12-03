@@ -64,7 +64,23 @@ export class ScientificDocumentsController {
 
   @Get(":id/download")
   async downloadDocument(@Req() request: RequestWithCurrentUser, @Param("id") id: string, @Res() response: DownloadResponse) {
-    const file = await this.service.downloadDocument(request.currentUser!, id);
+    await this.sendDownload(response, await this.service.downloadDocument(request.currentUser!, id));
+  }
+
+  @Get(":id/versions/:versionId/download")
+  async downloadVersion(
+    @Req() request: RequestWithCurrentUser,
+    @Param("id") id: string,
+    @Param("versionId") versionId: string,
+    @Res() response: DownloadResponse
+  ) {
+    await this.sendDownload(response, await this.service.downloadVersion(request.currentUser!, id, versionId));
+  }
+
+  private async sendDownload(
+    response: DownloadResponse,
+    file: Awaited<ReturnType<ScientificDocumentsService["downloadDocument"]>>
+  ) {
     response.setHeader("Content-Type", file.mimeType);
     response.setHeader("Content-Disposition", buildContentDisposition(file.fileName));
     await sendObjectContent(response, file.stream);
