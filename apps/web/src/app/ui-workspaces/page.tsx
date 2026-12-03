@@ -148,8 +148,8 @@ const workspaces: WorkspaceMockup[] = [
     ],
     queueTitle: "Hàng đợi vận hành",
     queue: [
-      { title: "HVQY-2026-021 chờ bổ sung tài liệu bắt buộc", meta: "Đơn vị chủ trì đã được thông báo", status: "Bổ sung", tone: "warning" },
-      { title: "HVQY-2026-014 quá hạn reviewer 1 ngày", meta: "Cần nhắc hội đồng Kiểm soát nhiễm khuẩn", status: "Quá hạn", tone: "danger" },
+      { title: "DT-2026-021 chờ bổ sung tài liệu bắt buộc", meta: "Đơn vị chủ trì đã được thông báo", status: "Bổ sung", tone: "warning" },
+      { title: "DT-2026-014 quá hạn reviewer 1 ngày", meta: "Cần nhắc hội đồng Kiểm soát nhiễm khuẩn", status: "Quá hạn", tone: "danger" },
       { title: "Tổng hợp đợt tiếp nhận 1/2026", meta: "Hạn chốt 03/05/2026", status: "Báo cáo", tone: "info" }
     ],
     focusTitle: "Pipeline hồ sơ",
@@ -188,7 +188,7 @@ const workspaces: WorkspaceMockup[] = [
     ],
     queueTitle: "Quyết định cần xử lý",
     queue: [
-      { title: "HVQY-2026-001 chờ quyết định phê duyệt", meta: "Đã đủ tổng hợp thẩm định, hạn 30/04/2026", status: "Approve/Reject", tone: "warning" },
+      { title: "DT-2026-001 chờ quyết định phê duyệt", meta: "Đã đủ tổng hợp thẩm định, hạn 30/04/2026", status: "Approve/Reject", tone: "warning" },
       { title: "Hồ sơ y đức chờ quyết định", meta: "Cần xem lịch sử xử lý và file hội đồng", status: "Y đức", tone: "info" },
       { title: "Đề tài chậm báo cáo tiến độ quý II", meta: "Cần ý kiến chỉ đạo hoặc giao việc", status: "Chậm", tone: "danger" }
     ],
@@ -269,8 +269,8 @@ const workspaces: WorkspaceMockup[] = [
     ],
     queueTitle: "Hồ sơ cần đánh giá",
     queue: [
-      { title: "HVQY-2026-014 cần bổ sung đánh giá tiêu chí ứng dụng", meta: "Hạn nộp 29/04/2026", status: "Lưu nháp", tone: "warning" },
-      { title: "HVQY-2026-021 cần xác nhận điểm thành phần", meta: "Hạn nộp 30/04/2026", status: "Chấm điểm", tone: "danger" },
+      { title: "DT-2026-014 cần bổ sung đánh giá tiêu chí ứng dụng", meta: "Hạn nộp 29/04/2026", status: "Lưu nháp", tone: "warning" },
+      { title: "DT-2026-021 cần xác nhận điểm thành phần", meta: "Hạn nộp 30/04/2026", status: "Chấm điểm", tone: "danger" },
       { title: "Hồ sơ y đức đợt 1/2026", meta: "Chỉ hiện hồ sơ được giao", status: "Y đức", tone: "info" }
     ],
     focusTitle: "Màn đánh giá chi tiết",

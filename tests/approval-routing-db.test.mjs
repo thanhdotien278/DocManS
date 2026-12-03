@@ -819,7 +819,7 @@ test("6.13.4: thu hồi ≤ giải ngân; GĐ chỉ ký khi quyết toán + thu 
   await sign();
   const signed = await db.projectLiquidation.findUnique({ where: { id: liquidation.id } });
   assert.deepEqual([signed.status, String(signed.approvedBudget), String(signed.totalDisbursed), String(signed.totalSettled), String(signed.recoveredAmount)], ["SIGNED", "500", "500", "485", "15"]);
-  assert.match(signed.liquidationNumber, /^\d+\/BBTL-HVQY\/\d{4}$/);
+  assert.match(signed.liquidationNumber, /^\d+\/BBTL-DOCMANS\/\d{4}$/);
   assert.equal((await f.reload()).status, "closed");
   const hidden = (await service.getProject(people.oversight, f.project.id)).liquidation.current;
   assert.deepEqual([hidden.recoveredAmount, hidden.approvedBudget, hidden.totalDisbursed, hidden.totalSettled, hidden.status], [null, null, null, null, "SIGNED"], "PGĐ-TD không thấy số tiền thanh lý");

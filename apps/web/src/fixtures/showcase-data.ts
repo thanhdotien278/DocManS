@@ -86,8 +86,8 @@ export type DashboardSnapshot = {
 
 export const proposals: Proposal[] = [
   {
-    id: "hvqy-2026-001",
-    code: "HVQY-2026-001",
+    id: "dt-2026-001",
+    code: "DT-2026-001",
     title: "Đánh giá hiệu quả can thiệp phục hồi chức năng sau chấn thương chi dưới",
     unit: "Khoa Chấn thương chỉnh hình",
     owner: "TS. Nguyễn Minh Đức",
@@ -97,8 +97,8 @@ export const proposals: Proposal[] = [
     dueDate: "30/04/2026"
   },
   {
-    id: "hvqy-2026-014",
-    code: "HVQY-2026-014",
+    id: "dt-2026-014",
+    code: "DT-2026-014",
     title: "Ứng dụng mô hình dự báo nguy cơ nhiễm khuẩn bệnh viện",
     unit: "Khoa Kiểm soát nhiễm khuẩn",
     owner: "PGS. Trần Thu Hà",
@@ -108,8 +108,8 @@ export const proposals: Proposal[] = [
     dueDate: "28/04/2026"
   },
   {
-    id: "hvqy-2026-021",
-    code: "HVQY-2026-021",
+    id: "dt-2026-021",
+    code: "DT-2026-021",
     title: "Nghiên cứu chỉ số sinh học trong chẩn đoán sớm tổn thương thận cấp",
     unit: "Bộ môn Sinh lý bệnh",
     owner: "ThS. Lê Quốc Huy",
@@ -119,8 +119,8 @@ export const proposals: Proposal[] = [
     dueDate: "27/04/2026"
   },
   {
-    id: "hvqy-2026-032",
-    code: "HVQY-2026-032",
+    id: "dt-2026-032",
+    code: "DT-2026-032",
     title: "Tối ưu quy trình huấn luyện cấp cứu chiến thuật",
     unit: "Trung tâm Huấn luyện kỹ năng y khoa",
     owner: "Đại tá, TS. Phạm Văn Dũng",
@@ -134,8 +134,8 @@ export const proposals: Proposal[] = [
 export const tasks: Task[] = [
   {
     id: "T-1024",
-    title: "Rà soát hồ sơ chờ phê duyệt HVQY-2026-001",
-    linkedRecord: "HVQY-2026-001",
+    title: "Rà soát hồ sơ chờ phê duyệt DT-2026-001",
+    linkedRecord: "DT-2026-001",
     assignee: "Phòng Quản lý khoa học",
     priority: "high",
     status: "pending-approval",
@@ -144,7 +144,7 @@ export const tasks: Task[] = [
   {
     id: "T-1025",
     title: "Nhắc reviewer hoàn tất đánh giá đề tài nhiễm khuẩn",
-    linkedRecord: "HVQY-2026-014",
+    linkedRecord: "DT-2026-014",
     assignee: "CN. Vũ Lan",
     priority: "medium",
     status: "overdue",
@@ -153,7 +153,7 @@ export const tasks: Task[] = [
   {
     id: "T-1026",
     title: "Kiểm tra minh chứng bổ sung của đề tài thận cấp",
-    linkedRecord: "HVQY-2026-021",
+    linkedRecord: "DT-2026-021",
     assignee: "ThS. Hoàng Mai",
     priority: "medium",
     status: "needs-supplement",
@@ -195,7 +195,7 @@ export const timeline = [
 
 export const submittedFiles = [
   {
-    name: "Thuyet-minh-de-cuong-HVQY-2026-001.pdf",
+    name: "Thuyet-minh-de-cuong-DT-2026-001.pdf",
     meta: "PDF - 2.4 MB - TS. Nguyễn Minh Đức - 22/04/2026"
   },
   {
@@ -251,7 +251,7 @@ export function getDashboardSnapshot(role: UserRole): DashboardSnapshot {
             subtitle: "Theo dõi các mục cần nhắc việc và tổng hợp",
             items: [
               { title: "Hội đồng Kiểm soát nhiễm khuẩn chưa nộp đủ biên bản", meta: "Hạn tổng hợp 29/04/2026" },
-              { title: "Hồ sơ HVQY-2026-021 đang chờ bổ sung tài liệu bắt buộc", meta: "Đơn vị chủ trì đã được thông báo" },
+              { title: "Hồ sơ DT-2026-021 đang chờ bổ sung tài liệu bắt buộc", meta: "Đơn vị chủ trì đã được thông báo" },
               { title: "Báo cáo tổng hợp đợt 1/2026 cần chốt trước 03/05/2026", meta: "Phòng Quản lý khoa học phụ trách" }
             ]
           },
@@ -366,7 +366,7 @@ export function getDashboardSnapshot(role: UserRole): DashboardSnapshot {
       return {
         eyebrow: "Điều hành",
         title: "Dashboard lãnh đạo",
-        description: "Tổng hợp hồ sơ chờ phê duyệt, đề tài chậm tiến độ, việc quá hạn và báo cáo tổng hợp trong phạm vi Học viện Quân y.",
+        description: "Tổng hợp hồ sơ chờ phê duyệt, đề tài chậm tiến độ, việc quá hạn và báo cáo tổng hợp trong phạm vi toàn đơn vị.",
         primaryActionLabel: "Mở hồ sơ chờ phê duyệt",
         primaryActionHref: "/approvals",
         kpis: [
@@ -397,8 +397,8 @@ export function getDashboardSnapshot(role: UserRole): DashboardSnapshot {
             title: "Cảnh báo ưu tiên",
             subtitle: "Các tín hiệu cần xử lý hoặc cần theo dõi sát",
             items: [
-              { title: "Reviewer quá hạn đánh giá hồ sơ HVQY-2026-014", meta: "Quá hạn 1 ngày - cần nhắc xử lý" },
-              { title: "Hồ sơ HVQY-2026-001 đang chờ quyết định phê duyệt", meta: "Hạn xử lý 30/04/2026" },
+              { title: "Reviewer quá hạn đánh giá hồ sơ DT-2026-014", meta: "Quá hạn 1 ngày - cần nhắc xử lý" },
+              { title: "Hồ sơ DT-2026-001 đang chờ quyết định phê duyệt", meta: "Hạn xử lý 30/04/2026" },
               { title: "Báo cáo tiến độ quý II sắp đến hạn", meta: "12 báo cáo cần theo dõi trong 7 ngày tới" }
             ]
           },
