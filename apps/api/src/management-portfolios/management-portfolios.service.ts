@@ -2,17 +2,27 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
+import { notifyUsers } from "../notifications/notification-events.js";
+import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import {
   getOrganizationScopeIds,
   isResearchBoardHead,
   isResearchManagementHead
 } from "../proposals-shared/proposal-access.js";
 import {
+  MANAGEMENT_OFFICER_STATUS,
+  replaceProposalManagementOfficer
+} from "../proposals-shared/proposal-management-officer.service.js";
+import {
+  countActiveProposalsByOfficer,
+  FINISHED_PROPOSAL_STATUSES,
+  resolvePortfolioOfficerForProposal
+} from "./management-portfolio-resolver.js";
+import {
   normalizeCreateManagementPortfolioInput,
   type CreateManagementPortfolioDto
 } from "./management-portfolios.dto.js";
 
-const FINISHED_PROPOSAL_STATUSES = ["draft", "approved", "rejected"];
 const ACTIVE_PROJECT_STATUSES = ["preparing", "executing", "paused"];
 
 function countByOfficer(rows: Array<{ officerUserId: string }>) {
@@ -118,18 +128,9 @@ export class ManagementPortfoliosService {
     ]);
 
     const officerIds = officerRows.map((o) => o.id);
-    const [proposalOfficerRows, projectOfficerRows] = officerIds.length
+    const [proposalCounts, projectOfficerRows] = officerIds.length
       ? await Promise.all([
-          this.prisma.proposalManagementOfficer.findMany({
-            where: {
-              officerUserId: { in: officerIds },
-              status: "ACTIVE",
-              effectiveFrom: { lte: now },
-              OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }],
-              proposal: { status: { notIn: FINISHED_PROPOSAL_STATUSES } }
-            },
-            select: { officerUserId: true }
-          }),
+          countActiveProposalsByOfficer(this.prisma, officerIds, now),
           this.prisma.projectManagementOfficer.findMany({
             where: {
               officerUserId: { in: officerIds },
@@ -141,9 +142,8 @@ export class ManagementPortfoliosService {
             select: { officerUserId: true }
           })
         ])
-      : [[], []];
+      : [new Map<string, number>(), []];
 
-    const proposalCounts = countByOfficer(proposalOfficerRows);
     const projectCounts = countByOfficer(projectOfficerRows);
 
     const officers = officerRows.map((officer) => ({
@@ -337,5 +337,125 @@ export class ManagementPortfoliosService {
     });
 
     return { ok: true };
+  }
+
+  async assignUnassigned(actor: SafeUserContext) {
+    this.assertAuthorized(actor);
+    const callerScopeIds = getOrganizationScopeIds(actor);
+
+    if (callerScopeIds.length === 0) {
+      return { assignedCount: 0, skippedCount: 0, assignments: [] };
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const now = await readTransactionClockV1(tx);
+      const proposals = await tx.researchProposal.findMany({
+        where: {
+          hostOrganizationUnitId: { in: callerScopeIds },
+          status: { notIn: FINISHED_PROPOSAL_STATUSES },
+          managementOfficers: {
+            none: {
+              status: MANAGEMENT_OFFICER_STATUS.active,
+              effectiveFrom: { lte: now },
+              OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }]
+            }
+          }
+        },
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          ownerId: true,
+          hostOrganizationUnitId: true,
+          proposalTypeCode: true,
+          proposalNatureCode: true
+        },
+        orderBy: [{ submittedAt: "asc" }, { createdAt: "asc" }, { id: "asc" }]
+      });
+
+      if (proposals.length === 0) {
+        return { assignedCount: 0, skippedCount: 0, assignments: [] };
+      }
+
+      const activeOfficers = await tx.user.findMany({
+        where: {
+          status: "active",
+          systemRole: "RESEARCH_MANAGEMENT_STAFF",
+          organizationScopes: { some: { organizationUnitId: { in: callerScopeIds } } }
+        },
+        select: { id: true }
+      });
+
+      const officerIds = activeOfficers.map((officer) => officer.id);
+      const workloadOverrides = await countActiveProposalsByOfficer(tx, officerIds, now);
+      for (const id of officerIds) {
+        if (!workloadOverrides.has(id)) workloadOverrides.set(id, 0);
+      }
+
+      let skippedCount = 0;
+      const assignments: Array<{
+        proposalId: string;
+        proposalCode: string | null;
+        officerUserId: string;
+        officerDisplayName: string;
+      }> = [];
+
+      for (const proposal of proposals) {
+        const matched = await resolvePortfolioOfficerForProposal(tx, proposal, { now, workloadOverrides });
+        if (!matched) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const officer = await replaceProposalManagementOfficer(tx as unknown as PrismaService, {
+          proposalId: proposal.id,
+          officerUserId: matched.officerUserId,
+          assignedById: actor.id,
+          reason: "Phân công hàng loạt theo mảng phụ trách",
+          now
+        });
+
+        workloadOverrides.set(matched.officerUserId, (workloadOverrides.get(matched.officerUserId) ?? 0) + 1);
+
+        await this.auditLog.record(
+          {
+            action: "assign-proposal-management-officer",
+            result: "success",
+            actorId: actor.id,
+            username: actor.username,
+            targetEntity: "proposal-management-officer",
+            targetEntityId: officer.id,
+            reason: JSON.stringify({
+              proposalId: proposal.id,
+              officerUserId: matched.officerUserId,
+              trigger: "bulk-assign-portfolio",
+              specificity: matched.specificity
+            })
+          },
+          tx
+        );
+
+        await notifyUsers(tx, {
+          userIds: [matched.officerUserId],
+          exclude: [actor.id],
+          type: "proposal.officer-assigned",
+          title: "Bạn được giao phụ trách hồ sơ",
+          body: proposal.title,
+          link: `/proposals/${proposal.id}`,
+          sourceType: "proposal",
+          sourceId: proposal.id,
+          idempotencyKey: `officer:${officer.id}`
+        });
+
+        assignments.push({
+          proposalId: proposal.id,
+          proposalCode: proposal.code ?? null,
+          officerUserId: matched.officerUserId,
+          officerDisplayName: matched.officerDisplayName
+        });
+      }
+
+      return { assignedCount: assignments.length, skippedCount, assignments };
+    });
   }
 }

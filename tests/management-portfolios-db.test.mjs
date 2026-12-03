@@ -6,17 +6,31 @@ import { PrismaService } from "../dist/apps/api/infrastructure/prisma/prisma.ser
 import { AuditLogService } from "../dist/apps/api/auth/audit-log.service.js";
 import { ManagementPortfoliosService } from "../dist/apps/api/management-portfolios/management-portfolios.service.js";
 import { createManagementPortfolioPipe } from "../dist/apps/api/management-portfolios/management-portfolios.dto.js";
+import { ResearchProposalsService } from "../dist/apps/api/research-proposals/research-proposals.service.js";
+import { ProposalParticipationService } from "../dist/apps/api/research-proposals/proposal-participation.service.js";
+import { ProposalReviewAccessService } from "../dist/apps/api/proposals-shared/proposal-review-access.service.js";
+import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-shared/proposal-management-officer.service.js";
+import { proposalContextVersion } from "../dist/apps/api/proposals-shared/proposal-mutation.js";
 
 let database;
 let db;
 let service;
+let proposalService;
 const originalUrl = process.env.DATABASE_URL;
 
 before(async () => {
   database = await createMigratedDatabase("mgmt_portfolios");
   process.env.DATABASE_URL = database.url;
   db = new PrismaService();
-  service = new ManagementPortfoliosService(db, new AuditLogService(db));
+  const auditLog = new AuditLogService(db);
+  service = new ManagementPortfoliosService(db, auditLog);
+  proposalService = new ResearchProposalsService(
+    db,
+    auditLog,
+    new ProposalParticipationService(db),
+    new ProposalReviewAccessService(db),
+    new ProposalManagementOfficerService(db)
+  );
 });
 
 after(async () => {
@@ -327,4 +341,383 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   assert.equal(listedB.unassignedCount, 1);
   assert.ok(pUnassigned1.id);
   assert.ok(staffB.id);
+});
+
+async function makeReadyDraft(intakeId, owner, unit, title, proposalTypeCode, proposalNatureCode) {
+  return db.researchProposal.create({
+    data: {
+      intakePeriodId: intakeId,
+      ownerId: owner.id,
+      hostOrganizationUnitId: unit.id,
+      title,
+      status: "draft",
+      researchFieldCode: "f",
+      proposalTypeCode,
+      proposalNatureCode,
+      startDate: new Date("2027-01-01"),
+      endDate: new Date("2027-12-01"),
+      objectives: "mục tiêu",
+      summary: "tóm tắt",
+      budgetMetadata: { amount: 1 }
+    }
+  });
+}
+
+async function ctxFor(proposalId) {
+  return proposalContextVersion(await db.researchProposal.findUnique({ where: { id: proposalId } }));
+}
+
+test("15.2 Case 1: Đợt có CV active (D-038) luôn được ưu tiên dù có ManagementPortfolio khớp CV khác", async () => {
+  const unit = await makeUnit("U152-1", "Đơn vị 15.2-1");
+  await db.catalogItem.createMany({
+    data: [
+      { type: "proposal-type", code: "cap-152-1", name: "Cấp 15.2-1", status: "active" },
+      { type: "proposal-nature", code: "tinh-152-1", name: "Tính chất 15.2-1", status: "active" }
+    ]
+  });
+
+  const head = await makeUser("tp-152-1", "RESEARCH_MANAGEMENT_HEAD", unit);
+  const pi = await makeUser("pi-152-1", "RESEARCHER_INTERNAL_USER", unit);
+  const intakeOfficer = await makeUser("cv-dot-1", "RESEARCH_MANAGEMENT_STAFF", unit);
+  const portfolioOfficer = await makeUser("cv-mang-1", "RESEARCH_MANAGEMENT_STAFF", unit);
+
+  await service.create(head, {
+    officerUserId: portfolioOfficer.id,
+    proposalTypeCode: "cap-152-1",
+    proposalNatureCode: "tinh-152-1"
+  });
+
+  const intake = await db.proposalIntakePeriod.create({
+    data: {
+      code: "DOT-15-2-1",
+      title: "Đợt có CV",
+      status: "open",
+      startsAt: new Date("2026-01-01"),
+      endsAt: new Date("2027-12-31"),
+      requiredPackage: [],
+      responsibleOfficerUserId: intakeOfficer.id,
+      responsibleOfficerAssignedById: head.id
+    }
+  });
+
+  const proposal = await makeReadyDraft(intake.id, pi, unit, "HS ưu tiên D-038", "cap-152-1", "tinh-152-1");
+  await proposalService.submitProposal(pi, proposal.id, { contextVersion: await ctxFor(proposal.id) });
+
+  const activeOfficers = await db.proposalManagementOfficer.findMany({
+    where: { proposalId: proposal.id, status: "ACTIVE" }
+  });
+  assert.deepEqual(activeOfficers.map((r) => r.officerUserId), [intakeOfficer.id]);
+
+  const audit = await db.auditLog.findFirst({
+    where: { action: "assign-proposal-management-officer", targetEntityId: activeOfficers[0].id }
+  });
+  assert.ok(audit);
+  assert.equal(JSON.parse(audit.reason).trigger, "submit-proposal");
+});
+
+test("15.2 Case 2: Đợt không có CV -> ưu tiên mảng độ cụ thể 2 hơn độ cụ thể 1, tăng version & gửi thông báo", async () => {
+  const unit = await makeUnit("U152-2", "Đơn vị 15.2-2");
+  await db.catalogItem.createMany({
+    data: [
+      { type: "proposal-type", code: "cap-152-2", name: "Cấp 15.2-2", status: "active" },
+      { type: "proposal-nature", code: "tinh-152-2", name: "Tính chất 15.2-2", status: "active" }
+    ]
+  });
+
+  const head = await makeUser("tp-152-2", "RESEARCH_MANAGEMENT_HEAD", unit);
+  const pi = await makeUser("pi-152-2", "RESEARCHER_INTERNAL_USER", unit);
+  const cvSpec1 = await makeUser("cv-spec1-2", "RESEARCH_MANAGEMENT_STAFF", unit);
+  const cvSpec2 = await makeUser("cv-spec2-2", "RESEARCH_MANAGEMENT_STAFF", unit);
+
+  // cvSpec1 khớp 1 tiêu chí (chỉ cấp), cvSpec2 khớp 2 tiêu chí (cấp + tính chất)
+  await service.create(head, {
+    officerUserId: cvSpec1.id,
+    proposalTypeCode: "cap-152-2",
+    proposalNatureCode: null
+  });
+  await service.create(head, {
+    officerUserId: cvSpec2.id,
+    proposalTypeCode: "cap-152-2",
+    proposalNatureCode: "tinh-152-2"
+  });
+
+  const intake = await db.proposalIntakePeriod.create({
+    data: {
+      code: "DOT-15-2-2",
+      title: "Đợt không CV",
+      status: "open",
+      startsAt: new Date("2026-01-01"),
+      endsAt: new Date("2027-12-31"),
+      requiredPackage: []
+    }
+  });
+
+  const proposal = await makeReadyDraft(intake.id, pi, unit, "HS theo mảng 2 tiêu chí", "cap-152-2", "tinh-152-2");
+  const beforeVersion = proposal.authorizationRelationshipVersion;
+
+  await proposalService.submitProposal(pi, proposal.id, { contextVersion: await ctxFor(proposal.id) });
+
+  const activeOfficers = await db.proposalManagementOfficer.findMany({
+    where: { proposalId: proposal.id, status: "ACTIVE" }
+  });
+  assert.deepEqual(activeOfficers.map((r) => r.officerUserId), [cvSpec2.id]);
+
+  const afterProposal = await db.researchProposal.findUnique({ where: { id: proposal.id } });
+  assert.equal(afterProposal.authorizationRelationshipVersion, beforeVersion + 1);
+
+  const audit = await db.auditLog.findFirst({
+    where: { action: "assign-proposal-management-officer", targetEntityId: activeOfficers[0].id }
+  });
+  assert.ok(audit);
+  assert.equal(audit.actorId, null);
+  const parsedReason = JSON.parse(audit.reason);
+  assert.equal(parsedReason.trigger, "submit-proposal-portfolio");
+  assert.equal(parsedReason.specificity, 2);
+
+  // Story 11.1: đúng 1 thông báo proposal.submitted cho CV vừa gán
+  const notifs = await db.userNotification.findMany({ where: { userId: cvSpec2.id } });
+  assert.deepEqual(notifs.map((n) => [n.type, n.sourceId]), [["proposal.submitted", proposal.id]]);
+  assert.equal(await db.userNotification.count({ where: { userId: cvSpec1.id } }), 0);
+});
+
+test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung đột (owner/member/reviewer) & ngoài đơn vị, không khớp vẫn nộp được", async () => {
+  const unitA = await makeUnit("U152-3A", "Đơn vị 15.2-3A");
+  const unitB = await makeUnit("U152-3B", "Đơn vị 15.2-3B");
+  await db.catalogItem.createMany({
+    data: [
+      { type: "proposal-type", code: "cap-152-3", name: "Cấp 15.2-3", status: "active" },
+      { type: "proposal-nature", code: "tinh-152-3", name: "Tính chất 15.2-3", status: "active" },
+      { type: "proposal-type", code: "cap-khong-khop", name: "Cấp không khớp", status: "active" }
+    ]
+  });
+
+  const headA = await makeUser("tp-152-3a", "RESEARCH_MANAGEMENT_HEAD", unitA);
+  const headB = await makeUser("tp-152-3b", "RESEARCH_MANAGEMENT_HEAD", unitB);
+  const pi = await makeUser("pi-152-3", "RESEARCHER_INTERNAL_USER", unitA);
+
+  // CV là owner/member/reviewer/ngoài đơn vị đều phải bị loại
+  const cvBusy = await makeUser("cv-busy-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  const cvLessBusy = await makeUser("cv-less-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  const cvMember = await makeUser("cv-member-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  const cvReviewer = await makeUser("cv-reviewer-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  const cvOtherUnit = await makeUser("cv-other-3", "RESEARCH_MANAGEMENT_STAFF", unitB);
+
+  for (const cv of [cvBusy, cvLessBusy, cvMember, cvReviewer]) {
+    await service.create(headA, {
+      officerUserId: cv.id,
+      proposalTypeCode: "cap-152-3",
+      proposalNatureCode: "tinh-152-3"
+    });
+  }
+  await service.create(headB, {
+    officerUserId: cvOtherUnit.id,
+    proposalTypeCode: "cap-152-3",
+    proposalNatureCode: "tinh-152-3"
+  });
+
+  const intake = await db.proposalIntakePeriod.create({
+    data: {
+      code: "DOT-15-2-3",
+      title: "Đợt 15.2-3",
+      status: "open",
+      startsAt: new Date("2026-01-01"),
+      endsAt: new Date("2027-12-31"),
+      requiredPackage: []
+    }
+  });
+
+  // Tạo tải ban đầu cho cvBusy (1 hồ sơ submitted đã có officer)
+  const existingProp = await db.researchProposal.create({
+    data: {
+      intakePeriodId: intake.id,
+      ownerId: pi.id,
+      hostOrganizationUnitId: unitA.id,
+      title: "HS đang xử lý sẵn",
+      status: "submitted",
+      submittedAt: new Date()
+    }
+  });
+  await db.proposalManagementOfficer.create({
+    data: {
+      proposalId: existingProp.id,
+      officerUserId: cvBusy.id,
+      assignedById: headA.id,
+      status: "ACTIVE",
+      effectiveFrom: new Date(Date.now() - 60_000)
+    }
+  });
+
+  // 1) Đánh dấu cvMember làm thành viên active, cvReviewer làm phản biện trên pConflict
+  const pConflict = await makeReadyDraft(intake.id, pi, unitA, "HS cân bằng tải & xung đột", "cap-152-3", "tinh-152-3");
+  await db.proposalMember.create({
+    data: {
+      proposalId: pConflict.id,
+      userId: cvMember.id,
+      name: cvMember.displayName,
+      role: "TOPIC_MEMBER",
+      participationRole: "TOPIC_MEMBER",
+      status: "ACTIVE",
+      effectiveFrom: new Date(Date.now() - 60_000),
+      organization: unitA.name
+    }
+  });
+  await db.proposalReviewAssignment.create({
+    data: {
+      proposalId: pConflict.id,
+      reviewerUserId: cvReviewer.id,
+      assignedById: headA.id,
+      status: "assigned"
+    }
+  });
+
+  // Mặc dù cvMember & cvReviewer có 0 hồ sơ nhưng bị xung đột; cvBusy có 1 hồ sơ -> chọn cvLessBusy (0 hồ sơ)
+  await proposalService.submitProposal(pi, pConflict.id, { contextVersion: await ctxFor(pConflict.id) });
+  const assignedConflict = await db.proposalManagementOfficer.findMany({
+    where: { proposalId: pConflict.id, status: "ACTIVE" }
+  });
+  assert.deepEqual(assignedConflict.map((r) => r.officerUserId), [cvLessBusy.id]);
+
+  // 2) Nếu chính CV là owner của hồ sơ, và chỉ mình CV đó khớp mảng -> loại bỏ owner, hồ sơ vẫn nộp thành công không CV
+  const cvOwner = await makeUser("cv-owner-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  await service.create(headA, {
+    officerUserId: cvOwner.id,
+    proposalTypeCode: "cap-khong-khop",
+    proposalNatureCode: null
+  });
+  const pSelfOwned = await makeReadyDraft(intake.id, cvOwner, unitA, "HS do CV tự nộp", "cap-khong-khop", "tinh-152-3");
+  const submittedSelf = await proposalService.submitProposal(cvOwner, pSelfOwned.id, { contextVersion: await ctxFor(pSelfOwned.id) });
+  assert.equal(submittedSelf.status, "submitted");
+  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pSelfOwned.id, status: "ACTIVE" } }), 0);
+
+  // 3) Hồ sơ không khớp mảng nào -> nộp thành công và không có CV
+  const pNoMatch = await makeReadyDraft(intake.id, pi, unitA, "HS không khớp mảng", "cap-khong-co-cv", "tinh-khong-co-cv");
+  const submittedNoMatch = await proposalService.submitProposal(pi, pNoMatch.id, { contextVersion: await ctxFor(pNoMatch.id) });
+  assert.equal(submittedNoMatch.status, "submitted");
+  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pNoMatch.id, status: "ACTIVE" } }), 0);
+});
+
+test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ tiến, giữ nguyên HS đã có CV, đúng phạm vi đơn vị", async () => {
+  const unitA = await makeUnit("U152-4A", "Đơn vị 15.2-4A");
+  const unitB = await makeUnit("U152-4B", "Đơn vị 15.2-4B");
+  await db.catalogItem.createMany({
+    data: [
+      { type: "proposal-type", code: "cap-152-4", name: "Cấp 15.2-4", status: "active" },
+      { type: "proposal-nature", code: "tinh-152-4", name: "Tính chất 15.2-4", status: "active" }
+    ]
+  });
+
+  const boardA = await makeUser("tp-152-4a", "RESEARCH_MANAGEMENT_HEAD", unitA);
+  const pi = await makeUser("pi-152-4", "RESEARCHER_INTERNAL_USER", unitA);
+  const cv1 = await makeUser("cv-an-4", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  const cv2 = await makeUser("cv-binh-4", "RESEARCH_MANAGEMENT_STAFF", unitA);
+  const cvB = await makeUser("cv-unitb-4", "RESEARCH_MANAGEMENT_STAFF", unitB);
+  const headB = await makeUser("tp-152-4b", "RESEARCH_MANAGEMENT_HEAD", unitB);
+
+  await service.create(boardA, { officerUserId: cv1.id, proposalTypeCode: "cap-152-4", proposalNatureCode: "tinh-152-4" });
+  await service.create(boardA, { officerUserId: cv2.id, proposalTypeCode: "cap-152-4", proposalNatureCode: "tinh-152-4" });
+  await service.create(headB, { officerUserId: cvB.id, proposalTypeCode: "cap-152-4", proposalNatureCode: "tinh-152-4" });
+
+  // Vai trò không phải TP/TB bị từ chối 403
+  await assert.rejects(() => service.assignUnassigned(cv1), hasStatus(403));
+
+  const intake = await db.proposalIntakePeriod.create({
+    data: {
+      code: "DOT-15-2-4",
+      title: "Đợt 15.2-4",
+      status: "open",
+      startsAt: new Date("2026-01-01"),
+      endsAt: new Date("2027-12-31"),
+      requiredPackage: []
+    }
+  });
+
+  const makeSubmitted = (title, unit, typeCode, natureCode, code = null, status = "submitted") =>
+    db.researchProposal.create({
+      data: {
+        intakePeriodId: intake.id,
+        ownerId: pi.id,
+        hostOrganizationUnitId: unit.id,
+        code,
+        title,
+        status,
+        proposalTypeCode: typeCode,
+        proposalNatureCode: natureCode,
+        submittedAt: status === "draft" ? null : new Date()
+      }
+    });
+
+  // Hồ sơ đã có CV (cv1 có sẵn 1 hồ sơ -> tải ban đầu cv1 = 1, cv2 = 0)
+  const alreadyAssigned = await makeSubmitted("HS đã có CV", unitA, "cap-152-4", "tinh-152-4", "DX-EXIST");
+  await db.proposalManagementOfficer.create({
+    data: {
+      proposalId: alreadyAssigned.id,
+      officerUserId: cv1.id,
+      assignedById: boardA.id,
+      status: "ACTIVE",
+      effectiveFrom: new Date(Date.now() - 60_000)
+    }
+  });
+
+  // 3 hồ sơ chưa có CV khớp mảng trong unitA + 1 hồ sơ không khớp mảng + 1 nháp + 1 ngoài đơn vị
+  const p1 = await makeSubmitted("HS bulk 1", unitA, "cap-152-4", "tinh-152-4", "DX-001");
+  const p2 = await makeSubmitted("HS bulk 2", unitA, "cap-152-4", "tinh-152-4", "DX-002");
+  const p3 = await makeSubmitted("HS bulk 3", unitA, "cap-152-4", "tinh-152-4", "DX-003", "under_review");
+  const pSkip = await makeSubmitted("HS không khớp mảng", unitA, null, null, "DX-SKIP");
+  const pDraft = await makeSubmitted("HS nháp", unitA, "cap-152-4", "tinh-152-4", null, "draft");
+  const pUnitB = await makeSubmitted("HS đơn vị B", unitB, "cap-152-4", "tinh-152-4", "DX-B");
+
+  const result = await service.assignUnassigned(boardA);
+  assert.equal(result.assignedCount, 3);
+  assert.equal(result.skippedCount, 1);
+  assert.equal(result.assignments.length, 3);
+  assert.deepEqual(
+    result.assignments.map((a) => a.proposalCode),
+    ["DX-001", "DX-002", "DX-003"]
+  );
+
+  // Tải luỹ tiến:
+  // Đầu: cv1=1, cv2=0
+  // p1 -> cv2 (cv2 thành 1)
+  // p2 -> tie (cv1=1, cv2=1), tie-break theo tên ("cv-an-4" < "cv-binh-4") -> cv1 (cv1 thành 2)
+  // p3 -> cv2 (cv2 thành 2)
+  assert.deepEqual(
+    result.assignments.map((a) => a.officerUserId),
+    [cv2.id, cv1.id, cv2.id]
+  );
+
+  // Không gán đè hồ sơ đã có CV, không gán nháp, không gán ngoài đơn vị, không gán hồ sơ không khớp
+  const existingOfficer = await db.proposalManagementOfficer.findMany({
+    where: { proposalId: alreadyAssigned.id, status: "ACTIVE" }
+  });
+  assert.deepEqual(existingOfficer.map((o) => o.officerUserId), [cv1.id]);
+  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pSkip.id } }), 0);
+  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pDraft.id } }), 0);
+  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pUnitB.id } }), 0);
+
+  // Kiểm tra AuditLog & UserNotification cho các hồ sơ vừa gán
+  const bulkOfficers = await db.proposalManagementOfficer.findMany({
+    where: { proposalId: { in: [p1.id, p2.id, p3.id] }, status: "ACTIVE" }
+  });
+  assert.equal(bulkOfficers.length, 3);
+
+  const bulkAudits = await db.auditLog.findMany({
+    where: {
+      action: "assign-proposal-management-officer",
+      targetEntityId: { in: bulkOfficers.map((o) => o.id) }
+    }
+  });
+  assert.equal(bulkAudits.length, 3);
+  for (const audit of bulkAudits) {
+    assert.equal(audit.actorId, boardA.id);
+    assert.equal(JSON.parse(audit.reason).trigger, "bulk-assign-portfolio");
+  }
+
+  const cv1Notifs = await db.userNotification.findMany({
+    where: { userId: cv1.id, type: "proposal.officer-assigned" }
+  });
+  const cv2Notifs = await db.userNotification.findMany({
+    where: { userId: cv2.id, type: "proposal.officer-assigned" }
+  });
+  assert.deepEqual(cv1Notifs.map((n) => n.sourceId), [p2.id]);
+  assert.deepEqual(new Set(cv2Notifs.map((n) => n.sourceId)), new Set([p1.id, p3.id]));
 });

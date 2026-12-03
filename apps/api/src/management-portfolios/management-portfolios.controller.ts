@@ -31,4 +31,10 @@ export class ManagementPortfoliosController {
   async revoke(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {
     return this.managementPortfoliosService.revoke(request.currentUser!, id);
   }
+
+  @Post("assign-unassigned")
+  @HttpCode(HttpStatus.OK)
+  async assignUnassigned(@Req() request: RequestWithCurrentUser) {
+    return this.managementPortfoliosService.assignUnassigned(request.currentUser!);
+  }
 }
