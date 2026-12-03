@@ -83,6 +83,6 @@ export class ScientificDocumentsController {
   ) {
     response.setHeader("Content-Type", file.mimeType);
     response.setHeader("Content-Disposition", buildContentDisposition(file.fileName));
-    await sendObjectContent(response, file.stream);
+    await sendObjectContent(response, file.stream, file.size);
   }
 }

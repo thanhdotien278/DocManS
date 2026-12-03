@@ -3,6 +3,7 @@ import { AuditLogService } from "../auth/audit-log.service.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { MinioObjectStorageService } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
+import type { FileModuleConfig } from "../modules/files/file-validation.js";
 import { ScientificDocumentsController } from "./scientific-documents.controller.js";
 import { ScientificDocumentsService } from "./scientific-documents.service.js";
 
@@ -15,8 +16,18 @@ import { ScientificDocumentsService } from "./scientific-documents.service.js";
     MinioObjectStorageService,
     {
       provide: ScientificDocumentsService,
-      useFactory: (prisma: PrismaService, auditLog: AuditLogService, storage: MinioObjectStorageService) => new ScientificDocumentsService(prisma, auditLog, storage),
-      inject: [PrismaService, AuditLogService, MinioObjectStorageService]
+      useFactory: (
+        prisma: PrismaService,
+        auditLog: AuditLogService,
+        storage: MinioObjectStorageService,
+        fileConfig?: FileModuleConfig
+      ) => new ScientificDocumentsService(prisma, auditLog, storage, fileConfig),
+      inject: [
+        PrismaService,
+        AuditLogService,
+        MinioObjectStorageService,
+        { token: "SCIENTIFIC_DOCUMENTS_FILE_CONFIG", optional: true }
+      ]
     }
   ]
 })

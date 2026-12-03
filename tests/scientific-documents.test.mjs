@@ -1,8 +1,20 @@
-import { describe, it } from "node:test";
+import "dotenv/config";
+import "reflect-metadata";
+import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { BadRequestException } from "@nestjs/common";
+import { readdirSync, readFileSync } from "node:fs";
+import { PassThrough, Readable } from "node:stream";
+import { Client } from "pg";
+import { BadRequestException, NotFoundException, RequestMethod, ServiceUnavailableException } from "@nestjs/common";
+import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants.js";
+import { SessionAuthGuard } from "../dist/apps/api/auth/session-auth.guard.js";
+import { AuditLogService } from "../dist/apps/api/auth/audit-log.service.js";
+import { PrismaService } from "../dist/apps/api/infrastructure/prisma/prisma.service.js";
+import { ScientificDocumentsController } from "../dist/apps/api/scientific-documents/scientific-documents.controller.js";
+import { ScientificDocumentsModule } from "../dist/apps/api/scientific-documents/scientific-documents.module.js";
 import { ScientificDocumentsService } from "../dist/apps/api/scientific-documents/scientific-documents.service.js";
 import { createScientificDocumentPipe, queryScientificDocumentsPipe, updateScientificDocumentPipe } from "../dist/apps/api/scientific-documents/scientific-documents.dto.js";
+import { createMigratedDatabase } from "./helpers/disposable-database.mjs";
 
 // Nội dung tệp thử mang đúng chữ ký đầu tệp theo đuôi (PDF hoặc ZIP của docx/xlsx).
 const fileBytes = (name, size) => Buffer.concat([name.endsWith(".pdf") ? Buffer.from("%PDF") : Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(size - 4, "x")]);
@@ -738,5 +750,432 @@ describe("ScientificDocumentsService", () => {
     });
     assert.equal(queryScientificDocumentsPipe.transform({ planYear: "" }).planYear, undefined);
     assert.throws(() => queryScientificDocumentsPipe.transform({ planYear: "1999" }), BadRequestException);
+
+    // expiryDate: null clears date via ""; rolled-over invalid calendar dates are rejected
+    assert.deepEqual(updateScientificDocumentPipe.transform({ expiryDate: null, issuedDate: null }), {
+      issuedDate: "",
+      expiryDate: ""
+    });
+    assert.throws(() => createScientificDocumentPipe.transform({ ...valid, expiryDate: "2026-02-31" }), BadRequestException);
+    assert.throws(() => createScientificDocumentPipe.transform({ ...valid, issuedDate: "2026-02-29" }), BadRequestException);
+    assert.equal(createScientificDocumentPipe.transform({ ...valid, expiryDate: "2024-02-29" }).expiryDate, "2024-02-29");
+  });
+
+  it("redacts replacedBy and replacedByDocumentId in getDocument and listDocuments when replacement is INACTIVE (non-manager) or deleted", async () => {
+    const activeReplacement = { id: "rep-active", documentNumber: "01/KH", title: "Kế hoạch mới", status: "ACTIVE", deletedAt: null };
+    const inactiveReplacement = { id: "rep-inactive", documentNumber: "02/KH", title: "Kế hoạch ẩn", status: "INACTIVE", deletedAt: null };
+    const deletedReplacement = { id: "rep-deleted", documentNumber: "03/KH", title: "Kế hoạch đã xoá", status: "DELETED", deletedAt: new Date("2026-03-01") };
+
+    const makeRows = () => [
+      { ...sampleDoc, id: "d-active", replacedByDocumentId: activeReplacement.id, replacedBy: activeReplacement, _count: { versions: 1 } },
+      { ...sampleDoc, id: "d-inactive", replacedByDocumentId: inactiveReplacement.id, replacedBy: inactiveReplacement, _count: { versions: 1 } },
+      { ...sampleDoc, id: "d-deleted", replacedByDocumentId: deletedReplacement.id, replacedBy: deletedReplacement, _count: { versions: 1 } }
+    ];
+
+    const prisma = {
+      scientificDocument: {
+        findMany: async () => makeRows(),
+        findFirst: async ({ where }) => makeRows().find((r) => r.id === where.id) ?? null
+      }
+    };
+    const service = new ScientificDocumentsService(prisma, { record: async () => {} }, {}, fileConfig);
+
+    const listForResearcher = await service.listDocuments(researcherActor, {});
+    assert.equal(listForResearcher[0].replacedByDocumentId, "rep-active");
+    assert.equal(listForResearcher[1].replacedByDocumentId, null);
+    assert.equal(listForResearcher[2].replacedByDocumentId, null);
+    assert.ok(listForResearcher.every((item) => !("replacedBy" in item)));
+
+    const listForManager = await service.listDocuments(staffActor, {});
+    assert.equal(listForManager[0].replacedByDocumentId, "rep-active");
+    assert.equal(listForManager[1].replacedByDocumentId, "rep-inactive");
+    assert.equal(listForManager[2].replacedByDocumentId, null);
+
+    const detailInactiveNonMgr = await service.getDocument(researcherActor, "d-inactive");
+    assert.equal(detailInactiveNonMgr.replacedBy, null);
+    assert.equal(detailInactiveNonMgr.replacedByDocumentId, null);
+
+    const detailInactiveMgr = await service.getDocument(staffActor, "d-inactive");
+    assert.deepEqual(detailInactiveMgr.replacedBy, { id: "rep-inactive", documentNumber: "02/KH", title: "Kế hoạch ẩn" });
+    assert.equal(detailInactiveMgr.replacedByDocumentId, "rep-inactive");
+
+    const detailDeleted = await service.getDocument(staffActor, "d-deleted");
+    assert.equal(detailDeleted.replacedBy, null);
+    assert.equal(detailDeleted.replacedByDocumentId, null);
+  });
+
+  it("handles metadata-only updateDocument, clears nullable fields, rejects cycles/0-byte file/orphan changeNote, and cleans up on DB errors", async () => {
+    const docs = new Map([
+      ["doc-a", { ...sampleDoc, id: "doc-a", version: 1, planYear: 2025, expiryDate: new Date("2025-12-31"), organizationUnitId: "unit-1", replacedByDocumentId: null }],
+      ["doc-b", { ...sampleDoc, id: "doc-b", version: 1, replacedByDocumentId: "doc-a" }],
+      ["doc-c", { ...sampleDoc, id: "doc-c", version: 1, replacedByDocumentId: "doc-b" }]
+    ]);
+    const units = new Map([["unit-1", { id: "unit-1", code: "KHQS", name: "Phòng KHQS" }]]);
+    const versions = [];
+    const puts = [];
+    const deletes = [];
+    let failVersionCreate = false;
+    let simulateConcurrentDelete = false;
+
+    const prisma = {
+      $transaction: async (work) => work(prisma),
+      organizationUnit: { findUnique: async ({ where }) => units.get(where.id) ?? null },
+      scientificDocument: {
+        findFirst: async ({ where }) => {
+          const found = docs.get(where.id);
+          if (!found || found.deletedAt !== null) return null;
+          return found;
+        },
+        update: async ({ where, data }) => {
+          if (simulateConcurrentDelete || where.deletedAt !== null) {
+            throw Object.assign(new Error("Record to update not found"), { code: "P2025" });
+          }
+          const row = docs.get(where.id);
+          for (const [k, v] of Object.entries(data)) {
+            row[k] = v && typeof v === "object" && "increment" in v ? (row[k] ?? 0) + v.increment : v;
+          }
+          return { ...row };
+        }
+      },
+      scientificDocumentVersion: {
+        create: async ({ data }) => {
+          if (failVersionCreate) throw new Error("version write failed");
+          const row = { id: `ver-${versions.length + 1}`, ...data };
+          versions.push(row);
+          return row;
+        }
+      }
+    };
+    const storage = {
+      putObject: async (args) => puts.push(args),
+      deleteObject: async (key) => deletes.push(key)
+    };
+    const service = new ScientificDocumentsService(prisma, { record: async () => {} }, storage, fileConfig);
+
+    // 0-byte file and changeNote without file are rejected
+    await assert.rejects(
+      () => service.updateDocument(staffActor, "doc-a", {}, { originalname: "empty.pdf", mimetype: "application/pdf", size: 0, buffer: Buffer.alloc(0) }),
+      (err) => err.status === 400
+    );
+    await assert.rejects(
+      () => service.updateDocument(staffActor, "doc-a", { changeNote: "Sửa metadata thôi" }),
+      (err) => err.status === 400
+    );
+
+    // Multi-hop cycle (doc-a -> doc-c -> doc-b -> doc-a) rejected before uploading
+    await assert.rejects(
+      () => service.updateDocument(staffActor, "doc-a", { replacedByDocumentId: "doc-c" }, upload("a-v2.pdf", "application/pdf")),
+      (err) => err.status === 400
+    );
+    assert.equal(puts.length, 0);
+
+    // Metadata-only update setting then clearing planYear, expiryDate, organizationUnitId, replacedByDocumentId without creating a version
+    const updatedMeta = await service.updateDocument(staffActor, "doc-a", {
+      planYear: null,
+      expiryDate: "",
+      organizationUnitId: null,
+      replacedByDocumentId: null,
+      changeNote: "   "
+    });
+    assert.equal(updatedMeta.version, 1);
+    assert.equal(updatedMeta.planYear, null);
+    assert.equal(updatedMeta.expiryDate, null);
+    assert.equal(updatedMeta.organizationUnitId, null);
+    assert.equal(updatedMeta.replacedByDocumentId, null);
+    assert.equal(versions.length, 0);
+
+    // DB error during updateDocument version write cleans up uploaded object
+    failVersionCreate = true;
+    await assert.rejects(
+      () => service.updateDocument(staffActor, "doc-a", {}, upload("fail.pdf", "application/pdf")),
+      /version write failed/
+    );
+    assert.equal(puts.length, 1);
+    assert.deepEqual(deletes, [puts[0].objectKey]);
+    failVersionCreate = false;
+
+    // Concurrent soft-delete during updateDocument maps P2025 -> 404 NotFoundException and cleans up uploaded object
+    simulateConcurrentDelete = true;
+    await assert.rejects(
+      () => service.updateDocument(staffActor, "doc-a", {}, upload("race.pdf", "application/pdf")),
+      (err) => err instanceof NotFoundException && err.status === 404
+    );
+    assert.equal(puts.length, 2);
+    assert.deepEqual(deletes, [puts[0].objectKey, puts[1].objectKey]);
+  });
+
+  it("maps storage read errors via storageReadFailure and destroys open Readable streams if auditLog fails", async () => {
+    const doc = { ...sampleDoc, id: "doc-stream", fileSize: 12 };
+    const ver = { id: "ver-stream", documentId: doc.id, versionNumber: 1, fileName: "s.pdf", fileSize: 12, mimeType: "application/pdf", storageObjectKey: "k1" };
+    const prisma = {
+      scientificDocument: { findFirst: async () => doc },
+      scientificDocumentVersion: { findFirst: async () => ver }
+    };
+
+    // Missing object / generic storage error -> 404 NotFoundException; ServiceUnavailableException preserved
+    const missingStorage = { getObject: async () => { throw new Error("NoSuchKey"); } };
+    const svcMissing = new ScientificDocumentsService(prisma, { record: async () => {} }, missingStorage, fileConfig);
+    await assert.rejects(() => svcMissing.downloadDocument(researcherActor, doc.id), (err) => err instanceof NotFoundException && err.status === 404);
+    await assert.rejects(() => svcMissing.downloadVersion(researcherActor, doc.id, ver.id), (err) => err instanceof NotFoundException && err.status === 404);
+
+    const outageStorage = { getObject: async () => { throw new ServiceUnavailableException("MinIO down"); } };
+    const svcOutage = new ScientificDocumentsService(prisma, { record: async () => {} }, outageStorage, fileConfig);
+    await assert.rejects(() => svcOutage.downloadDocument(researcherActor, doc.id), (err) => err instanceof ServiceUnavailableException && err.status === 503);
+
+    // Opened Readable stream is destroyed when auditLog.record throws
+    const openedStreams = [];
+    const streamStorage = {
+      getObject: async () => {
+        const s = Readable.from([Buffer.from("%PDF-content")]);
+        openedStreams.push(s);
+        return s;
+      }
+    };
+    const failingAudit = { record: async () => { throw new Error("audit failed"); } };
+    const svcAuditFail = new ScientificDocumentsService(prisma, failingAudit, streamStorage, fileConfig);
+    await assert.rejects(() => svcAuditFail.downloadVersion(researcherActor, doc.id, ver.id), /audit failed/);
+    assert.equal(openedStreams.length, 1);
+    assert.equal(openedStreams[0].destroyed, true);
+  });
+
+  it("wires ScientificDocumentsController routes, SessionAuthGuard, DTO pipes, download headers, and optional module config", async () => {
+    assert.equal(Reflect.getMetadata(PATH_METADATA, ScientificDocumentsController), "api/v1/scientific-documents");
+    assert.ok((Reflect.getMetadata(GUARDS_METADATA, ScientificDocumentsController) ?? []).includes(SessionAuthGuard));
+    assert.equal(Reflect.getMetadata(PATH_METADATA, ScientificDocumentsController.prototype.downloadVersion), ":id/versions/:versionId/download");
+    assert.equal(Reflect.getMetadata(METHOD_METADATA, ScientificDocumentsController.prototype.downloadVersion), RequestMethod.GET);
+
+    const dlVerArgs = Object.values(Reflect.getMetadata(ROUTE_ARGS_METADATA, ScientificDocumentsController, "downloadVersion"));
+    assert.ok(dlVerArgs.some((a) => a.index === 1 && a.data === "id"));
+    assert.ok(dlVerArgs.some((a) => a.index === 2 && a.data === "versionId"));
+
+    const listArgs = Object.values(Reflect.getMetadata(ROUTE_ARGS_METADATA, ScientificDocumentsController, "listDocuments"));
+    assert.ok(listArgs.some((a) => a.pipes?.includes(queryScientificDocumentsPipe)));
+    const createArgs = Object.values(Reflect.getMetadata(ROUTE_ARGS_METADATA, ScientificDocumentsController, "createDocument"));
+    assert.ok(createArgs.some((a) => a.pipes?.includes(createScientificDocumentPipe)));
+    const updateArgs = Object.values(Reflect.getMetadata(ROUTE_ARGS_METADATA, ScientificDocumentsController, "updateDocument"));
+    assert.ok(updateArgs.some((a) => a.pipes?.includes(updateScientificDocumentPipe)));
+
+    // Verify Content-Type, Content-Disposition, and Content-Length when streaming Readable via downloadVersion
+    const payload = Buffer.from("%PDF-streamed-v1");
+    const mockService = {
+      downloadVersion: async (actor, id, versionId) => {
+        assert.equal(actor.id, researcherActor.id);
+        assert.equal(id, "doc-1");
+        assert.equal(versionId, "ver-1");
+        return {
+          stream: Readable.from([payload]),
+          fileName: "Kế hoạch 2026.pdf",
+          mimeType: "application/pdf",
+          size: payload.length
+        };
+      }
+    };
+    const controller = new ScientificDocumentsController(mockService);
+    const headers = {};
+    const chunks = [];
+    const writableResponse = new PassThrough();
+    writableResponse.setHeader = (k, v) => { headers[k] = v; };
+    writableResponse.send = () => assert.fail("expected stream pipeline, not buffered send");
+    writableResponse.on("data", (c) => chunks.push(c));
+
+    await controller.downloadVersion({ currentUser: researcherActor }, "doc-1", "ver-1", writableResponse);
+    assert.equal(headers["Content-Type"], "application/pdf");
+    assert.match(headers["Content-Disposition"], /^attachment; filename="Ke hoach 2026\.pdf"; filename\*=UTF-8''/);
+    assert.equal(headers["Content-Length"], String(payload.length));
+    assert.deepEqual(Buffer.concat(chunks), payload);
+
+    // Verify module factory forwards optional SCIENTIFIC_DOCUMENTS_FILE_CONFIG token
+    const providers = Reflect.getMetadata("providers", ScientificDocumentsModule);
+    const factoryProvider = providers.find((p) => p?.provide === ScientificDocumentsService);
+    assert.ok(factoryProvider);
+    assert.deepEqual(factoryProvider.inject[3], { token: "SCIENTIFIC_DOCUMENTS_FILE_CONFIG", optional: true });
+    const customConfig = { allowedExtensions: [".pdf"], maxFileSizeBytes: 1234 };
+    const createdDefault = factoryProvider.useFactory({}, {}, {}, undefined);
+    const createdCustom = factoryProvider.useFactory({}, {}, {}, customConfig);
+    assert.ok(createdDefault instanceof ScientificDocumentsService);
+    assert.ok(createdCustom instanceof ScientificDocumentsService);
+    assert.notEqual(createdDefault, createdCustom);
+  });
+});
+
+describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
+  let database;
+  let prisma;
+  const originalUrl = process.env.DATABASE_URL;
+
+  before(async () => {
+    database = await createMigratedDatabase("sci_docs_19_1");
+    process.env.DATABASE_URL = database.url;
+    prisma = new PrismaService();
+  });
+
+  after(async () => {
+    await prisma?.$disconnect();
+    process.env.DATABASE_URL = originalUrl;
+    await database?.drop();
+  });
+
+  it("backfills pre-existing scientific_documents rows into scientific_document_versions in an isolated schema and executes real CRUD/transaction/controller checks", async () => {
+    // 1. Verify migration SQL backfill against pre-existing scientific_documents rows in an isolated schema
+    const bfClient = new Client({ connectionString: database.url });
+    await bfClient.connect();
+    try {
+      await bfClient.query(`CREATE SCHEMA "backfill_check"`);
+      await bfClient.query(`SET search_path TO "backfill_check", public`);
+      const migrationDirs = readdirSync(new URL("../apps/api/prisma/migrations", import.meta.url))
+        .filter((name) => !name.endsWith(".toml"))
+        .sort();
+      for (const dir of migrationDirs) {
+        if (dir >= "20261204010000_scientific_document_plans_versions") continue;
+        const sql = readFileSync(new URL(`../apps/api/prisma/migrations/${dir}/migration.sql`, import.meta.url), "utf8");
+        await bfClient.query(sql);
+      }
+      await bfClient.query(
+        `INSERT INTO "users" ("id", "username", "username_key", "display_name", "password_hash", "status", "system_role", "unit", "updated_at")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+        ["u-legacy", "legacy", "legacy", "Legacy Creator", "hash", "active", "SYSTEM_ADMIN", "HVQY"]
+      );
+      await bfClient.query(
+        `INSERT INTO "scientific_documents" ("id", "document_number", "title", "category", "file_name", "file_size", "mime_type", "storage_object_key", "created_by_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        ["doc-legacy", "01/QD", "Legacy Document", "LAW_REGULATION", "legacy.pdf", 256, "application/pdf", "scientific-documents/doc-legacy/legacy.pdf", "u-legacy"]
+      );
+      const targetMigrationSql = readFileSync(
+        new URL("../apps/api/prisma/migrations/20261204010000_scientific_document_plans_versions/migration.sql", import.meta.url),
+        "utf8"
+      );
+      await bfClient.query(targetMigrationSql);
+      const backfilled = await bfClient.query(
+        `SELECT "version_number", "file_name", "file_size", "mime_type", "storage_object_key", "uploaded_by_id"
+         FROM "backfill_check"."scientific_document_versions"
+         WHERE "document_id" = $1`,
+        ["doc-legacy"]
+      );
+      assert.equal(backfilled.rows.length, 1);
+      assert.equal(backfilled.rows[0].version_number, 1);
+      assert.equal(backfilled.rows[0].file_name, "legacy.pdf");
+      assert.equal(backfilled.rows[0].file_size, 256);
+      assert.equal(backfilled.rows[0].uploaded_by_id, "u-legacy");
+    } finally {
+      await bfClient.query(`DROP SCHEMA IF EXISTS "backfill_check" CASCADE`).catch(() => undefined);
+      await bfClient.end();
+    }
+
+    // 2. Real PrismaService CRUD, $transaction rollback, filtering, redaction, INACTIVE 404, and controller check
+    const unit = await prisma.organizationUnit.create({ data: { code: "KHQS-19-1", name: "Phòng KHQS" } });
+    const staff = await prisma.user.create({
+      data: { username: "staff19_1", usernameKey: "staff19_1", displayName: "Staff 19.1", passwordHash: "x", status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF", unit: unit.name }
+    });
+    const researcher = await prisma.user.create({
+      data: { username: "res19_1", usernameKey: "res19_1", displayName: "Researcher 19.1", passwordHash: "x", status: "active", systemRole: "RESEARCHER_INTERNAL_USER", unit: unit.name }
+    });
+    const staffActor = { id: staff.id, username: staff.username, displayName: staff.displayName, systemRole: staff.systemRole, unit: staff.unit, organizationScopes: [] };
+    const resActor = { id: researcher.id, username: researcher.username, displayName: researcher.displayName, systemRole: researcher.systemRole, unit: researcher.unit, organizationScopes: [] };
+
+    const objectStore = new Map();
+    const storage = {
+      putObject: async ({ objectKey, content }) => { objectStore.set(objectKey, content); },
+      getObject: async (key) => {
+        const value = objectStore.get(key);
+        if (!value) throw new Error("NoSuchKey");
+        return Readable.from([value]);
+      },
+      deleteObject: async (key) => { objectStore.delete(key); }
+    };
+    const service = new ScientificDocumentsService(prisma, new AuditLogService(prisma), storage, {
+      allowedExtensions: [".pdf", ".docx"],
+      maxFileSizeBytes: 1024 * 1024
+    });
+    const controller = new ScientificDocumentsController(service);
+
+    const pdf1 = fileBytes("plan-v1.pdf", 64);
+    const pdf2 = fileBytes("plan-v2.pdf", 72);
+
+    const inactiveTarget = await service.createDocument(
+      staffActor,
+      { documentNumber: "KH-TARGET", title: "Kế hoạch thay thế", category: "PLAN", planYear: 2027 },
+      { originalname: "target.pdf", mimetype: "application/pdf", size: pdf1.length, buffer: pdf1 }
+    );
+    await service.updateDocument(staffActor, inactiveTarget.id, { status: "INACTIVE" });
+
+    const planDoc = await service.createDocument(
+      staffActor,
+      {
+        documentNumber: "KH-2026-01",
+        title: "Kế hoạch NCKH 2026",
+        category: "PLAN",
+        issuingAuthority: "Học viện Quân y",
+        planYear: 2026,
+        expiryDate: "2026-12-31",
+        organizationUnitId: unit.id,
+        replacedByDocumentId: inactiveTarget.id,
+        changeNote: "Ban hành lần 1"
+      },
+      { originalname: "kh-v1.pdf", mimetype: "application/pdf", size: pdf1.length, buffer: pdf1 }
+    );
+    assert.equal(planDoc.version, 1);
+
+    // Cycle A -> B -> A rejected on real DB
+    await assert.rejects(
+      () => service.updateDocument(staffActor, inactiveTarget.id, { replacedByDocumentId: planDoc.id }),
+      (err) => err.status === 400
+    );
+
+    // Upload v2 and verify versions + redaction of INACTIVE replacement for non-manager
+    const updated = await service.updateDocument(
+      staffActor,
+      planDoc.id,
+      { changeNote: "Bổ sung kinh phí" },
+      { originalname: "kh-v2.pdf", mimetype: "application/pdf", size: pdf2.length, buffer: pdf2 }
+    );
+    assert.equal(updated.version, 2);
+
+    const detailRes = await service.getDocument(resActor, planDoc.id);
+    assert.deepEqual(detailRes.versions.map((v) => v.versionNumber), [2, 1]);
+    assert.equal(detailRes.replacedBy, null);
+    assert.equal(detailRes.replacedByDocumentId, null);
+
+    const detailMgr = await service.getDocument(staffActor, planDoc.id);
+    assert.equal(detailMgr.replacedBy.id, inactiveTarget.id);
+    assert.equal(detailMgr.replacedByDocumentId, inactiveTarget.id);
+
+    const listRes = await service.listDocuments(resActor, {
+      category: "PLAN",
+      planYear: 2026,
+      issuingAuthority: "Quân y",
+      organizationUnitId: unit.id
+    });
+    assert.equal(listRes.length, 1);
+    assert.equal(listRes[0].replacedByDocumentId, null);
+    assert.equal(listRes[0].versionCount, 2);
+
+    // Real controller downloadVersion streams v1 with Content-Length
+    const v1 = detailRes.versions.find((v) => v.versionNumber === 1);
+    const headers = {};
+    const outChunks = [];
+    const mockRes = new PassThrough();
+    mockRes.setHeader = (k, v) => { headers[k] = v; };
+    mockRes.on("data", (c) => outChunks.push(c));
+    await controller.downloadVersion({ currentUser: resActor }, planDoc.id, v1.id, mockRes);
+    assert.equal(headers["Content-Length"], String(pdf1.length));
+    assert.deepEqual(Buffer.concat(outChunks), pdf1);
+
+    // $transaction rollback check: invalid actor id triggers FK failure on ScientificDocumentVersion, rolling back ScientificDocument + cleaning MinIO
+    const keysBeforeRollback = objectStore.size;
+    await assert.rejects(() =>
+      service.createDocument(
+        { ...staffActor, id: "non-existent-user-id" },
+        { documentNumber: "KH-FAIL", title: "Rollback doc", category: "PLAN" },
+        { originalname: "rb.pdf", mimetype: "application/pdf", size: pdf1.length, buffer: pdf1 }
+      )
+    );
+    assert.equal(await prisma.scientificDocument.count({ where: { documentNumber: "KH-FAIL" } }), 0);
+    assert.equal(objectStore.size, keysBeforeRollback);
+
+    // INACTIVE isolation: researcher gets 404 on getDocument, downloadDocument, downloadVersion
+    await service.updateDocument(staffActor, planDoc.id, { status: "INACTIVE" });
+    await assert.rejects(() => service.getDocument(resActor, planDoc.id), (err) => err.status === 404);
+    await assert.rejects(() => service.downloadDocument(resActor, planDoc.id), (err) => err.status === 404);
+    await assert.rejects(() => service.downloadVersion(resActor, planDoc.id, v1.id), (err) => err.status === 404);
   });
 });
