@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Version tags (`v*`) publish pre-built `docmans-api` and `docmans-web` images to GHCR, and `docker-compose.ghcr.yml` runs a release from them (#84).
+### Changed
+
+- **Breaking:** when `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME` and `INSTITUTION_OFFICE_NAME` are unset or empty, the API and web app now fall back to the neutral `DocManS Research Institute` / `DOCMANS` / `Research Management Office` instead of the original academy's names (#83).
+
+### Upgrade notes
+
+- Deployments that relied on the old defaults must set all three `INSTITUTION_*` values in `.env` (the original values were `Học viện Quân y`, `HVQY`, `Phòng Khoa học quân sự`) and rebuild the web image. Otherwise new decision numbers use the `DOCMANS` suffix and titles, emails and exports show the placeholder name.
 
 ### Documentation
 
