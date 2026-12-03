@@ -1,4 +1,4 @@
-import { ResearchProposalsPanel } from "@/components/research-proposals/research-proposals-panel";
+import { ReviewsWorkspace } from "@/components/research-proposals/reviews-workspace";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -11,7 +11,7 @@ export default function ReviewsPage() {
         title="Đánh giá hồ sơ"
         description="Mở sẵn danh sách hồ sơ chờ kiểm tra đầy đủ; đổi bộ lọc Công việc đánh giá để xem các bước khác."
       />
-      <ResearchProposalsPanel allowCreate={false} initialReviewQueue="recheck" />
+      <ReviewsWorkspace />
     </>
   );
 }
