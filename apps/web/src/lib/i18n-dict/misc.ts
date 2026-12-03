@@ -326,5 +326,19 @@ export const EN: Record<string, string> = {
   "Đang tải lịch sử phiên bản...": "Loading version history...",
   "Chưa có lịch sử phiên bản.": "No version history available.",
   "Ghi chú thay đổi": "Change note",
-  "Xác nhận xóa văn bản": "Confirm delete document"
+  "Xác nhận xóa văn bản": "Confirm delete document",
+  "TT": "No.",
+  "Hết hiệu lực|status": "Inactive",
+  "Không thể tải lên văn bản / biểu mẫu.": "Could not upload document / form.",
+  "Không thể cập nhật văn bản / biểu mẫu.": "Could not update document / form.",
+  "Không thể xóa văn bản / biểu mẫu.": "Could not delete document / form.",
+  "Vui lòng nhập đầy đủ số hiệu và tên văn bản.": "Please enter both the document number and title.",
+  "Năm kế hoạch từ 2000 đến 2100": "Plan year from 2000 to 2100",
+  "Số hiệu văn bản không được để trống.": "Document number is required.",
+  "Tiêu đề văn bản không được để trống.": "Document title is required.",
+  "Văn bản thay thế không tồn tại hoặc đã bị xoá.": "The replacement document does not exist or was deleted.",
+  "Chuỗi văn bản thay thế không được tạo vòng lặp.": "The replacement document chain cannot form a cycle.",
+  "Văn bản thay thế không được trùng với chính văn bản hiện tại.": "A document cannot replace itself.",
+  "Đơn vị áp dụng không tồn tại.": "The applicable unit does not exist.",
+  "Chỉ được nhập ghi chú phiên bản khi tải lên tệp thay thế mới.": "Version change note is only allowed when uploading a replacement file."
 };

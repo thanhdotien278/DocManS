@@ -70,16 +70,31 @@ async function request<T>(path: string, init: RequestInit | undefined, fallback:
   return body as T;
 }
 
+function normalizePlanYearParam(planYear?: number | string): string | undefined {
+  if (typeof planYear === "number") {
+    return Number.isInteger(planYear) && planYear >= 2000 && planYear <= 2100 ? String(planYear) : undefined;
+  }
+  if (typeof planYear === "string") {
+    const trimmed = planYear.trim();
+    if (!/^\d{4}$/.test(trimmed)) return undefined;
+    const year = Number(trimmed);
+    return year >= 2000 && year <= 2100 ? String(year) : undefined;
+  }
+  return undefined;
+}
+
+function requireDocumentId(id: string) {
+  const trimmedId = id.trim();
+  if (!trimmedId) throw new Error("Không tìm thấy văn bản hoặc biểu mẫu.");
+  return trimmedId;
+}
+
 export async function listScientificDocuments(filters: ListScientificDocumentsFilters = {}) {
   const params = new URLSearchParams();
   if (filters.category && filters.category !== "ALL") params.set("category", filters.category);
   if (filters.status) params.set("status", filters.status);
-  if (typeof filters.planYear === "number") {
-    if (Number.isInteger(filters.planYear)) params.set("planYear", String(filters.planYear));
-  } else if (typeof filters.planYear === "string") {
-    const trimmedPlanYear = filters.planYear.trim();
-    if (trimmedPlanYear) params.set("planYear", trimmedPlanYear);
-  }
+  const planYear = normalizePlanYearParam(filters.planYear);
+  if (planYear) params.set("planYear", planYear);
   if (filters.issuingAuthority?.trim()) params.set("issuingAuthority", filters.issuingAuthority.trim());
   if (filters.organizationUnitId?.trim()) params.set("organizationUnitId", filters.organizationUnitId.trim());
   if (filters.search?.trim()) params.set("search", filters.search.trim());
@@ -94,9 +109,9 @@ export async function listScientificDocuments(filters: ListScientificDocumentsFi
 }
 
 export async function getScientificDocument(id: string) {
-  if (!id.trim()) throw new Error("Không tìm thấy văn bản hoặc biểu mẫu.");
+  const trimmedId = requireDocumentId(id);
   const body = await request<{ document?: ScientificDocument }>(
-    `/${encodeURIComponent(id)}`,
+    `/${encodeURIComponent(trimmedId)}`,
     undefined,
     "Không thể tải chi tiết văn bản / biểu mẫu."
   );
@@ -108,18 +123,20 @@ export function createScientificDocument(formData: FormData) {
   return request<{ document?: ScientificDocument }>("", { method: "POST", body: formData }, "Không thể tải lên văn bản / biểu mẫu.");
 }
 
-export function updateScientificDocument(id: string, formData: FormData) {
-  return request<{ document?: ScientificDocument }>(`/${encodeURIComponent(id)}`, { method: "PATCH", body: formData }, "Không thể cập nhật văn bản / biểu mẫu.");
+export async function updateScientificDocument(id: string, formData: FormData) {
+  const trimmedId = requireDocumentId(id);
+  return request<{ document?: ScientificDocument }>(`/${encodeURIComponent(trimmedId)}`, { method: "PATCH", body: formData }, "Không thể cập nhật văn bản / biểu mẫu.");
 }
 
-export function deleteScientificDocument(id: string) {
-  return request(`/${encodeURIComponent(id)}`, { method: "DELETE" }, "Không thể xóa văn bản / biểu mẫu.");
+export async function deleteScientificDocument(id: string) {
+  const trimmedId = requireDocumentId(id);
+  return request(`/${encodeURIComponent(trimmedId)}`, { method: "DELETE" }, "Không thể xóa văn bản / biểu mẫu.");
 }
 
 export function getScientificDocumentDownloadUrl(id: string) {
-  return `${getApiBaseUrl()}/scientific-documents/${encodeURIComponent(id)}/download`;
+  return `${getApiBaseUrl()}/scientific-documents/${encodeURIComponent(id.trim())}/download`;
 }
 
 export function getScientificDocumentVersionDownloadUrl(documentId: string, versionId: string) {
-  return `${getApiBaseUrl()}/scientific-documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/download`;
+  return `${getApiBaseUrl()}/scientific-documents/${encodeURIComponent(documentId.trim())}/versions/${encodeURIComponent(versionId.trim())}/download`;
 }
