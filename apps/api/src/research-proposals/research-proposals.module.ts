@@ -12,6 +12,6 @@ import { ResearchProposalsService } from "./research-proposals.service.js";
   imports: [AuthModule],
   controllers: [ResearchProposalsController],
   providers: [ResearchProposalsService, ProposalParticipationService, ProposalReviewAccessService, ProposalManagementOfficerService, AuditLogService, PrismaService],
-  exports: [ProposalParticipationService, ProposalReviewAccessService, ProposalManagementOfficerService]
+  exports: [ResearchProposalsService, ProposalParticipationService, ProposalReviewAccessService, ProposalManagementOfficerService]
 })
 export class ResearchProposalsModule {}
