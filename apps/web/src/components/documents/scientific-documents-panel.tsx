@@ -145,7 +145,7 @@ export function ScientificDocumentsPanel() {
   const formRequestId = useRef(0);
   const viewingIdRef = useRef<string | null>(null);
   const busyIdsRef = useRef(new Set<string>());
-  const hasMounted = useRef(false);
+  const lastFetchedFilterKey = useRef<string | null>(null);
   const hasLoadedRef = useRef(false);
 
   function setRowBusy(id: string, busy: boolean) {
@@ -224,12 +224,15 @@ export function ScientificDocumentsPanel() {
 
   useEffect(() => {
     const filters = buildApiFilters();
-    if (!hasMounted.current) {
-      hasMounted.current = true;
+    const filterKey = JSON.stringify(filters);
+    if (lastFetchedFilterKey.current === filterKey) return;
+    if (lastFetchedFilterKey.current === null) {
+      lastFetchedFilterKey.current = filterKey;
       void refresh(filters);
       return;
     }
     const timer = window.setTimeout(() => {
+      lastFetchedFilterKey.current = filterKey;
       void refresh(filters);
     }, 250);
     return () => window.clearTimeout(timer);
@@ -485,6 +488,7 @@ export function ScientificDocumentsPanel() {
         if (canManage && statusFilter !== "ACTIVE") {
           setStatusFilter("ACTIVE");
           nextFilters = { ...buildApiFilters(), status: "ACTIVE" };
+          lastFetchedFilterKey.current = JSON.stringify(nextFilters);
         }
         if (focused !== "ALL" && focused !== createdCategory) {
           setFocused(createdCategory);
@@ -646,7 +650,7 @@ export function ScientificDocumentsPanel() {
             </label>
           ) : null}
         </div>
-        <div className="profile-tabs" aria-label={t("Phân mục văn bản và biểu mẫu")}>
+        <div className="profile-tabs" aria-label={t("Phân mục văn bản và biểu mẫu")} style={{ flexWrap: "wrap", overflowX: "visible" }}>
           <button className={`button ${focused === "ALL" ? "primary" : ""}`} type="button" aria-pressed={focused === "ALL"} onClick={() => setFocused("ALL")}>
             {t("Tất cả")} ({CATEGORY_KEYS.reduce((total, key) => total + grouped[key].length, 0)})
           </button>
@@ -682,7 +686,7 @@ export function ScientificDocumentsPanel() {
           >
             {items.length === 0 ? (
               <EmptyState
-                title={isRefreshing ? "Đang tải văn bản và biểu mẫu..." : "Chưa có văn bản"}
+                title={isRefreshing ? "Đang lọc" : "Chưa có văn bản"}
                 message={
                   isRefreshing
                     ? "Đang tải văn bản và biểu mẫu..."
