@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MailService } from "../dist/apps/api/notifications/mail.service.js";
 
-const SUBJECT = "Phòng Khoa học quân sự - Học viện Quân y: Kích hoạt tài khoản";
+const SUBJECT = "Research Management Office - DocManS Research Institute: Kích hoạt tài khoản";
 const URL_WITH_AMP = "https://rtms.example.vn/password-reset?mode=activation&token=abc123";
 
 async function send(template, displayName = "Cao Thị Oanh") {
@@ -27,8 +27,8 @@ describe("activation email", () => {
       assert.match(part, /Trân trọng,/);
       assert.match(part, /quản trị viên hệ thống/);
     }
-    assert.equal(mail.html.match(/Phòng Khoa học quân sự - Học viện Quân y/g).length >= 3, true);
-    assert.doesNotMatch(mail.subject, /DocManS/);
+    assert.equal(mail.html.match(/Research Management Office - DocManS Research Institute/g).length >= 3, true);
+    assert.doesNotMatch(mail.subject, /tài khoản DocManS/); // không quay lại tiêu đề cũ gắn tên sản phẩm
   });
 
   it("escapes dynamic values in HTML but not in plain text, including active template body", async () => {
@@ -51,7 +51,7 @@ describe("activation email", () => {
     service.sendText = async (input) => { sent.push(input); };
     await service.sendAccountApproved({ to: "a@b.vn", displayName: "<i>Gang</i>", username: "g&g", loginUrl: "https://rtms.example.vn/login?a=1&b=2" });
     const mail = sent[0];
-    assert.equal(mail.subject, "Phòng Khoa học quân sự - Học viện Quân y: Tài khoản đã được duyệt");
+    assert.equal(mail.subject, "Research Management Office - DocManS Research Institute: Tài khoản đã được duyệt");
     assert.match(mail.html, />Đăng nhập<\/a>/);
     assert.equal(mail.html.split("a=1&amp;b=2").length - 1, 3);
     assert.match(mail.html, /Tên đăng nhập: <strong>g&amp;g<\/strong>/);

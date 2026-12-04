@@ -120,13 +120,13 @@ The legal bases and template wording reflect Vietnamese regulations and the orig
 
 ## 5. Institution name and branding
 
-Set these in `.env` before building. Empty values keep the original defaults, so existing deployments do not change.
+Set these in `.env` before building. Empty values fall back to neutral placeholders, so every deployment should set all three.
 
 | Variable | Default | Used in |
 | --- | --- | --- |
-| `INSTITUTION_NAME` | `Học viện Quân y` | Page title and header, email sender and footer, report headers, Word and Excel exports (upper-cased where the form requires it) |
-| `INSTITUTION_SHORT_NAME` | `HVQY` | Document number suffixes: `QĐ-<short>`, `BBTL-<short>`, `BC-<short>` |
-| `INSTITUTION_OFFICE_NAME` | `Phòng Khoa học quân sự` | Email sender name and report headers |
+| `INSTITUTION_NAME` | `DocManS Research Institute` | Page title and header, email sender and footer, report headers, Word and Excel exports (upper-cased where the form requires it) |
+| `INSTITUTION_SHORT_NAME` | `DOCMANS` | Document number suffixes: `QĐ-<short>`, `BBTL-<short>`, `BC-<short>` |
+| `INSTITUTION_OFFICE_NAME` | `Research Management Office` | Email sender name and report headers |
 
 - The API reads `INSTITUTION_*` at runtime (`apps/api/src/infrastructure/institution.ts`).
 - The web app reads `NEXT_PUBLIC_INSTITUTION_*` (`apps/web/src/lib/institution.ts`). Next.js embeds these at build time, so rebuild the web app after changing them. `docker-compose.prod.yml` passes the `INSTITUTION_*` values from `.env` as build arguments, so you set them once. For `npm run dev:web`, put the `NEXT_PUBLIC_INSTITUTION_*` values in `apps/web/.env.local`.

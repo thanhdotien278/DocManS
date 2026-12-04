@@ -1,0 +1,10 @@
+# Run a tagged release from the pre-built GHCR images instead of building from source:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml pull api web
+#   docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml up -d --no-build
+# DOCMANS_VERSION picks the tag (e.g. 1.4.0 or 1.4); default latest. The web image shows the neutral institution
+# names and calls the API at /api/v1 through nginx; build from source to bake in your own NEXT_PUBLIC_* values.
+services:
+  api:
+    image: ghcr.io/thanhdotien278/docmans-api:${DOCMANS_VERSION:-latest}
+  web:
+    image: ghcr.io/thanhdotien278/docmans-web:${DOCMANS_VERSION:-latest}

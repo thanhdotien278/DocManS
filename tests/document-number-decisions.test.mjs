@@ -34,7 +34,7 @@ describe("Automatic document numbering", () => {
     assert.equal(formatProposalCode(2026, "KHTH", 7), "2026-KHTH-007");
 
     const counters = new Map();
-    const takenDecisions = new Set(["001/QĐ-HVQY/2026", "105/QĐ-HVQY"]);
+    const takenDecisions = new Set(["001/QĐ-DOCMANS/2026", "105/QĐ-DOCMANS"]);
     const takenProposals = new Set(["2026-KHTH-001"]);
     const takenLiquidations = new Set();
 
@@ -62,19 +62,19 @@ describe("Automatic document numbering", () => {
     // Skips existing 2026-KHTH-001 and returns 002
     assert.equal(await allocateProposalCode(tx, "KHTH", new Date("2026-05-01T00:00:00Z")), "2026-KHTH-002");
 
-    // Skips taken 001/QĐ-HVQY/2026 and returns 002/QĐ-HVQY/2026
-    assert.equal(await resolveDecisionNumber(tx, { year: 2026 }), "002/QĐ-HVQY/2026");
+    // Skips taken 001/QĐ-DOCMANS/2026 and returns 002/QĐ-DOCMANS/2026
+    assert.equal(await resolveDecisionNumber(tx, { year: 2026 }), "002/QĐ-DOCMANS/2026");
 
     // Duplicate manual decision number rejects with 409 DECISION_NUMBER_TAKEN
     await assert.rejects(
-      () => resolveDecisionNumber(tx, { requested: "105/QĐ-HVQY", year: 2026 }),
+      () => resolveDecisionNumber(tx, { requested: "105/QĐ-DOCMANS", year: 2026 }),
       (err) => err instanceof ConflictException && err.getResponse().code === "DECISION_NUMBER_TAKEN"
     );
 
     // Explicit unused number is preserved without advancing counter
-    assert.equal(await resolveDecisionNumber(tx, { requested: " 208/QĐ-HVQY ", year: 2026 }), "208/QĐ-HVQY");
+    assert.equal(await resolveDecisionNumber(tx, { requested: " 208/QĐ-DOCMANS ", year: 2026 }), "208/QĐ-DOCMANS");
 
-    assert.equal(await allocateLiquidationNumber(tx, 2026), "1/BBTL-HVQY/2026");
+    assert.equal(await allocateLiquidationNumber(tx, 2026), "1/BBTL-DOCMANS/2026");
     assert.equal(
       formatAcademicTitleFromProfile({
         academicRankCatalogItem: { code: "associate-professor", name: "PGS" },
@@ -177,7 +177,7 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
         decisions: []
       })
     );
-    assert.match(approvalDraftHtml, /Số:.*\/QĐ-HVQY/);
+    assert.match(approvalDraftHtml, /Số:.*\/QĐ-DOCMANS/);
     assert.match(approvalDraftHtml, /150\.000\.000 đồng/);
     assert.match(approvalDraftHtml, /Thông tư 14\/2022\/TT-BQP/);
 
