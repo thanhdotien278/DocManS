@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, CalendarRange, Download, FileCode, Pencil, Plus, Scale, ScrollText, Trash2, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarRange, Download, FileCode, FolderKanban, Pencil, Plus, Scale, ScrollText, Trash2, type LucideIcon } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
+import { RelatedDocumentsDirectory } from "@/components/documents/related-documents-directory";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -100,6 +101,7 @@ function fileBadge(fileName: string) {
   return { label: extension.toUpperCase() || "FILE", tone: "" };
 }
 
+type DocumentsTab = "repository" | "related";
 type FormTarget = { document: ScientificDocument | null; category: CategoryKey };
 
 export function ScientificDocumentsPanel() {
@@ -110,6 +112,8 @@ export function ScientificDocumentsPanel() {
   const canFetchCatalogUnits =
     canManage && (CATALOG_MANAGER_ROLES.includes(account?.systemRole ?? "") || Boolean(account?.researcherProfileId));
 
+  const [activeTab, setActiveTab] = useState<DocumentsTab>("repository");
+  const tabButtonRefs = useRef<Record<DocumentsTab, HTMLButtonElement | null>>({ repository: null, related: null });
   const [documents, setDocuments] = useState<ScientificDocument[]>([]);
   const [activeDocsCache, setActiveDocsCache] = useState<ScientificDocument[]>([]);
   const [catalogUnits, setCatalogUnits] = useState<UnitOption[]>([]);
@@ -367,6 +371,30 @@ export function ScientificDocumentsPanel() {
     setDetailError("");
   }
 
+  function selectTab(next: DocumentsTab) {
+    setActiveTab(next);
+    if (next === "related") {
+      closeForm();
+      closeDetail();
+    }
+  }
+
+  function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, current: DocumentsTab) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const next: DocumentsTab =
+      event.key === "Home"
+        ? "repository"
+        : event.key === "End"
+          ? "related"
+          : current === "repository"
+            ? "related"
+            : "repository";
+    selectTab(next);
+    tabButtonRefs.current[next]?.focus();
+  }
+
   function openForm(target: FormTarget) {
     formRequestId.current += 1;
     const reqId = formRequestId.current;
@@ -575,7 +603,42 @@ export function ScientificDocumentsPanel() {
 
   return (
     <div className="grid">
-      {message ? <p className="state-message success" role="status">{t(message)}</p> : null}
+      <div className="tabs-nav" role="tablist" aria-label={t("Danh mục văn bản và biểu mẫu")}>
+        <button
+          id="documents-tab-repository"
+          ref={(node) => { tabButtonRefs.current.repository = node; }}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "repository"}
+          aria-controls={activeTab === "repository" ? "documents-panel-repository" : undefined}
+          tabIndex={activeTab === "repository" ? 0 : -1}
+          className={`tab-btn ${activeTab === "repository" ? "active" : ""}`}
+          onClick={() => selectTab("repository")}
+          onKeyDown={(event) => handleTabKeyDown(event, "repository")}
+        >
+          <BookOpen size={16} aria-hidden="true" />
+          <span>{t("Kho Kế hoạch, Pháp lý & Biểu mẫu")}</span>
+        </button>
+        <button
+          id="documents-tab-related"
+          ref={(node) => { tabButtonRefs.current.related = node; }}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "related"}
+          aria-controls={activeTab === "related" ? "documents-panel-related" : undefined}
+          tabIndex={activeTab === "related" ? 0 : -1}
+          className={`tab-btn ${activeTab === "related" ? "active" : ""}`}
+          onClick={() => selectTab("related")}
+          onKeyDown={(event) => handleTabKeyDown(event, "related")}
+        >
+          <FolderKanban size={16} aria-hidden="true" />
+          <span>{t("Văn bản Đề tài & Hội nghị")}</span>
+        </button>
+      </div>
+
+      {activeTab === "repository" ? (
+        <div id="documents-panel-repository" className="grid" role="tabpanel" aria-labelledby="documents-tab-repository">
+          {message ? <p className="state-message success" role="status">{t(message)}</p> : null}
       {pageError ? (
         <p className="state-message error" role="alert">
           {t(pageError)}{" "}
@@ -1075,6 +1138,12 @@ export function ScientificDocumentsPanel() {
           </section>
         </Dialog>
       ) : null}
+        </div>
+      ) : (
+        <div id="documents-panel-related" className="grid" role="tabpanel" aria-labelledby="documents-tab-related">
+          <RelatedDocumentsDirectory />
+        </div>
+      )}
     </div>
   );
 }

@@ -441,5 +441,25 @@ export const EN: Record<string, string> = {
   "Tệp đính kèm không tồn tại hoặc không hợp lệ cho đối tượng này.": "The attachment does not exist or is invalid for this record.",
   "Không có quyền chỉnh sửa văn bản liên quan của đối tượng này.": "You do not have permission to edit related documents for this record.",
   "Không có quyền xoá văn bản liên quan của đối tượng này.": "You do not have permission to delete related documents for this record.",
-  "Không tìm thấy tệp văn bản liên quan.": "Related document file not found."
+  "Không tìm thấy tệp văn bản liên quan.": "Related document file not found.",
+
+  // Tab tra cứu tập trung văn bản Đề tài & Hội nghị trên /documents (Story 20.3)
+  "Danh mục văn bản và biểu mẫu": "Document and form sections",
+  "Kho Kế hoạch, Pháp lý & Biểu mẫu": "Plans, Legal & Forms Repository",
+  "Văn bản Đề tài & Hội nghị": "Project & Conference Documents",
+  "Tra cứu tập trung các quyết định, kế hoạch, hợp đồng, thông báo, biên bản gắn với đề tài, hồ sơ đề xuất và hội nghị thuộc phạm vi truy cập của bạn.": "Centralized lookup of decisions, plans, contracts, announcements, and minutes linked to projects, proposals, and conferences you have access to.",
+  "Tìm theo số hiệu, tên văn bản, cơ quan ban hành...": "Search by number, document title, issuing authority...",
+  "Loại đối tượng|relatedDoc": "Entity type",
+  "Đề tài thực hiện": "Approved projects",
+  "Đối tượng liên kết": "Linked record",
+  "Tệp / Nguồn": "File / Source",
+  "Đề tài|relatedEntity": "Project",
+  "Hồ sơ|relatedEntity": "Proposal",
+  "Hội nghị|relatedEntity": "Conference",
+  "{count} văn bản": "{count} documents",
+  "Đang lọc văn bản liên quan...": "Filtering related documents...",
+  "Không tìm thấy văn bản liên quan phù hợp": "No matching related documents",
+  "Không có văn bản đề tài hoặc hội nghị nào khớp với bộ lọc hiện tại.": "No project or conference documents match the current filters.",
+  "Chưa có văn bản nào được gắn với các đề tài, hồ sơ đề xuất hoặc hội nghị thuộc phạm vi truy cập của bạn.": "No documents have been linked to projects, proposals, or conferences within your access scope yet.",
+  "Danh sách văn bản Đề tài & Hội nghị": "Project and conference documents list"
 };

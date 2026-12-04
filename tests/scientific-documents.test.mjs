@@ -1375,6 +1375,9 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
       if (specifier === "react/jsx-runtime") return jsxRuntime;
       if (specifier === "lucide-react") return iconProxy;
       if (specifier === "@/components/auth/session-provider") return { useSession: () => ({ account }) };
+      if (specifier === "@/components/documents/related-documents-directory") {
+        return { RelatedDocumentsDirectory: () => jsx("div", { "data-testid": "related-documents-directory" }) };
+      }
       if (specifier === "@/components/ui/confirm-dialog") {
         return {
           useConfirm: () => async (message, options) => {
@@ -2179,5 +2182,179 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     await harness.flushMicrotasks();
     view = harness.render();
     assert.match(view.html, /Lỗi xóa văn bản/);
+  });
+
+  it("renders repository and related-documents top tabs (VI/EN), supports click and keyboard navigation, and closes repository modals on switch", async () => {
+    const enDict = loadFullEnDict();
+    let repoListCalls = 0;
+    let resolvePendingDetail = null;
+    const harness = createPanelHarness({
+      account: { id: "u-tab", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] },
+      apiMocks: {
+        listScientificDocuments: async () => {
+          repoListCalls += 1;
+          return [{ id: "d1", documentNumber: "01/KH", title: "Kế hoạch 2026", category: "PLAN", status: "ACTIVE", fileName: "kh.pdf", fileSize: 100, version: 1 }];
+        },
+        getScientificDocument: async () =>
+          await new Promise((resolve) => {
+            resolvePendingDetail = resolve;
+          }),
+        loadResearcherProfileCatalogs: async () => ({ organizationUnitOptions: [] }),
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+
+    harness.render();
+    await harness.flush();
+    let view = harness.render();
+    assert.match(view.html, /Kho Kế hoạch, Pháp lý &amp; Biểu mẫu/);
+    assert.match(view.html, /Văn bản Đề tài &amp; Hội nghị/);
+    assert.doesNotMatch(view.html, /data-testid="related-documents-directory"/);
+
+    // Conditional aria-controls: active tab exposes aria-controls, inactive tab omits it
+    const getTabButtons = (tree) => ({
+      repoTab: findElements(tree, (el) => el.type === "button" && el.props?.id === "documents-tab-repository")[0],
+      relatedTab: findElements(tree, (el) => el.type === "button" && el.props?.id === "documents-tab-related")[0]
+    });
+    let tabs = getTabButtons(view.tree);
+    assert.equal(tabs.repoTab.props["aria-selected"], true);
+    assert.equal(tabs.repoTab.props["aria-controls"], "documents-panel-repository");
+    assert.equal(tabs.relatedTab.props["aria-selected"], false);
+    assert.equal(tabs.relatedTab.props["aria-controls"], undefined);
+
+    // Modifier keys (Alt/Ctrl/Meta/Shift) must not intercept browser shortcuts or switch tabs
+    for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
+      let prevented = false;
+      tabs.repoTab.props.onKeyDown({
+        key: "ArrowRight",
+        [modifier]: true,
+        preventDefault() {
+          prevented = true;
+        }
+      });
+      view = harness.render();
+      assert.equal(prevented, false);
+      assert.doesNotMatch(view.html, /data-testid="related-documents-directory"/);
+    }
+
+    // Open upload modal, then switch to related tab via ArrowRight -> modal closes, directory mounts, no extra repo fetch
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0].props.onClick();
+    view = harness.render();
+    assert.match(view.html, /<dialog /);
+
+    const callsBeforeSwitch = repoListCalls;
+    tabs = getTabButtons(view.tree);
+    let rightPrevented = false;
+    tabs.repoTab.props.onKeyDown({
+      key: "ArrowRight",
+      preventDefault() {
+        rightPrevented = true;
+      }
+    });
+    view = harness.render();
+    assert.equal(rightPrevented, true);
+    assert.match(view.html, /data-testid="related-documents-directory"/);
+    assert.doesNotMatch(view.html, /<dialog /);
+    assert.doesNotMatch(view.html, /Kho văn bản &amp; biểu mẫu/);
+    assert.equal(repoListCalls, callsBeforeSwitch);
+
+    tabs = getTabButtons(view.tree);
+    assert.equal(tabs.repoTab.props["aria-selected"], false);
+    assert.equal(tabs.repoTab.props["aria-controls"], undefined);
+    assert.equal(tabs.relatedTab.props["aria-selected"], true);
+    assert.equal(tabs.relatedTab.props["aria-controls"], "documents-panel-related");
+
+    // Alt+ArrowLeft on related tab is bypassed
+    let altLeftPrevented = false;
+    tabs.relatedTab.props.onKeyDown({
+      key: "ArrowLeft",
+      altKey: true,
+      preventDefault() {
+        altLeftPrevented = true;
+      }
+    });
+    view = harness.render();
+    assert.equal(altLeftPrevented, false);
+    assert.match(view.html, /data-testid="related-documents-directory"/);
+
+    // Switch back via click -> repository content reappears, upload modal stays absent, no refetch
+    tabs = getTabButtons(view.tree);
+    tabs.repoTab.props.onClick();
+    await harness.flush();
+    view = harness.render();
+    assert.match(view.html, /Kho văn bản &amp; biểu mẫu/);
+    assert.doesNotMatch(view.html, /<dialog /);
+    assert.doesNotMatch(view.html, /data-testid="related-documents-directory"/);
+    assert.equal(repoListCalls, callsBeforeSwitch);
+
+    // Click #documents-tab-related, then test ArrowLeft / End / Home keyboard navigation
+    tabs = getTabButtons(view.tree);
+    tabs.relatedTab.props.onClick();
+    view = harness.render();
+    assert.match(view.html, /data-testid="related-documents-directory"/);
+
+    tabs = getTabButtons(view.tree);
+    tabs.relatedTab.props.onKeyDown({ key: "ArrowLeft", preventDefault() {} });
+    view = harness.render();
+    assert.match(view.html, /Kho văn bản &amp; biểu mẫu/);
+
+    tabs = getTabButtons(view.tree);
+    tabs.repoTab.props.onKeyDown({ key: "End", preventDefault() {} });
+    view = harness.render();
+    assert.match(view.html, /data-testid="related-documents-directory"/);
+
+    tabs = getTabButtons(view.tree);
+    tabs.relatedTab.props.onKeyDown({ key: "Home", preventDefault() {} });
+    view = harness.render();
+    assert.match(view.html, /Kho văn bản &amp; biểu mẫu/);
+
+    // Open detail modal ("Chi tiết") while getScientificDocument is pending -> switch to related -> resolve detail -> switch back -> modal stays closed
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0].props.onClick();
+    view = harness.render();
+    assert.match(view.html, /<dialog /);
+    assert.match(view.html, /Đang tải lịch sử phiên bản\.\.\./);
+
+    tabs = getTabButtons(view.tree);
+    tabs.relatedTab.props.onClick();
+    view = harness.render();
+    assert.doesNotMatch(view.html, /<dialog /);
+
+    resolvePendingDetail({
+      id: "d1",
+      documentNumber: "01/KH",
+      title: "Kế hoạch 2026",
+      category: "PLAN",
+      status: "ACTIVE",
+      fileName: "kh.pdf",
+      fileSize: 100,
+      version: 1,
+      versions: []
+    });
+    await harness.flushMicrotasks();
+    tabs = getTabButtons(view.tree);
+    tabs.repoTab.props.onClick();
+    await harness.flush();
+    view = harness.render();
+    assert.doesNotMatch(view.html, /<dialog /);
+    assert.equal(repoListCalls, callsBeforeSwitch);
+
+    // EN labels check
+    const enHarness = createPanelHarness({
+      account: { id: "u-tab-en", systemRole: "RESEARCHER_INTERNAL_USER", organizationScopes: [] },
+      lang: "en",
+      enDict,
+      apiMocks: {
+        listScientificDocuments: async () => [],
+        loadResearcherProfileCatalogs: async () => ({ organizationUnitOptions: [] }),
+        getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+        getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`
+      }
+    });
+    enHarness.render();
+    await enHarness.flush();
+    const enView = enHarness.render();
+    assert.match(enView.html, /Plans, Legal &amp; Forms Repository/);
+    assert.match(enView.html, /Project &amp; Conference Documents/);
   });
 });

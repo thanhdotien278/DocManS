@@ -1117,6 +1117,7 @@ function createHookRunner() {
   const refs = [];
   const memos = [];
   const lastEffectDeps = [];
+  const effectFns = [];
   const effectCleanups = [];
   let pendingEffects = [];
   let stateCursor = 0;
@@ -1158,6 +1159,7 @@ function createHookRunner() {
     },
     useEffect(fn, deps) {
       const idx = effectCursor++;
+      effectFns[idx] = fn;
       if (depsChanged(lastEffectDeps[idx], deps)) {
         lastEffectDeps[idx] = deps;
         pendingEffects.push({ idx, fn });
@@ -1171,16 +1173,19 @@ function createHookRunner() {
     memoCursor = 0;
     effectCursor = 0;
   };
+  const runPendingEffectsSync = () => {
+    while (pendingEffects.length > 0) {
+      const queue = pendingEffects;
+      pendingEffects = [];
+      for (const { idx, fn } of queue) {
+        if (typeof effectCleanups[idx] === "function") effectCleanups[idx]();
+        effectCleanups[idx] = fn();
+      }
+    }
+  };
   const flush = async () => {
     for (let round = 0; round < 3; round += 1) {
-      while (pendingEffects.length > 0) {
-        const queue = pendingEffects;
-        pendingEffects = [];
-        for (const { idx, fn } of queue) {
-          if (typeof effectCleanups[idx] === "function") effectCleanups[idx]();
-          effectCleanups[idx] = fn();
-        }
-      }
+      runPendingEffectsSync();
       for (let i = 0; i < 6; i += 1) await Promise.resolve();
     }
   };
@@ -1192,7 +1197,17 @@ function createHookRunner() {
       }
     }
   };
-  return { reactStub, resetCursors, flush, unmount };
+  const remountEffects = () => {
+    runPendingEffectsSync();
+    unmount();
+    pendingEffects = [];
+    for (let idx = 0; idx < effectFns.length; idx += 1) {
+      if (typeof effectFns[idx] === "function") {
+        effectCleanups[idx] = effectFns[idx]();
+      }
+    }
+  };
+  return { reactStub, resetCursors, flush, unmount, remountEffects };
 }
 
 function findElements(node, predicate, out = []) {
@@ -2212,5 +2227,554 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         { entityType: "scientific_conference", entityId: "conf-1", canCreate: false }
       ]
     );
+  });
+});
+
+function createRelatedDirectoryHarness({ apiMocks, lang = "vi", enDict = {} }) {
+  const { reactStub, resetCursors, flush: flushHooks, unmount, remountEffects } = createHookRunner();
+  const timers = [];
+  let nextTimerId = 1;
+  const base = (vi) => vi.split("|")[0];
+  const t = (vi) => (lang === "en" ? enDict[vi] ?? enDict[base(vi)] ?? base(vi) : base(vi));
+  const tf = (vi, vars) => t(vi).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  const { jsx, jsxs } = jsxRuntime;
+  const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
+
+  const realApi = loadRelatedDocumentsApi([], []);
+  const context = {
+    exports: {},
+    Error,
+    URL,
+    URLSearchParams,
+    Intl,
+    Date,
+    setTimeout(cb) {
+      const id = nextTimerId++;
+      timers.push({ id, cb, cleared: false });
+      return id;
+    },
+    clearTimeout(id) {
+      const entry = timers.find((item) => item.id === id);
+      if (entry) entry.cleared = true;
+    },
+    require(specifier) {
+      if (specifier === "react") return reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "next/link") {
+        return {
+          __esModule: true,
+          default: ({ href, className, children }) => jsx("a", { href, className, children })
+        };
+      }
+      if (specifier === "lucide-react") return iconProxy;
+      if (specifier === "@/components/ui/empty-state") {
+        return {
+          EmptyState: ({ title, message }) =>
+            jsxs("div", { className: "empty-state", role: "status", children: [jsx("strong", { children: t(title) }), jsx("p", { children: t(message) })] })
+        };
+      }
+      if (specifier === "@/components/ui/section-card") {
+        return {
+          SectionCard: ({ title, subtitle, action, children }) =>
+            jsxs("section", { className: "section-card", children: [jsx("h2", { children: t(title) }), subtitle ? jsx("p", { children: t(subtitle) }) : null, action, children] })
+        };
+      }
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang }) };
+      if (specifier === "@/lib/related-documents-api") {
+        return {
+          ...realApi,
+          ...apiMocks
+        };
+      }
+      throw new Error(`Unexpected import in RelatedDocumentsDirectory: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(transpileTs("apps/web/src/components/documents/related-documents-directory.tsx", true), context);
+  const { RelatedDocumentsDirectory } = context.exports;
+
+  const render = () => {
+    resetCursors();
+    const tree = RelatedDocumentsDirectory();
+    return { tree, html: renderToStaticMarkup(tree) };
+  };
+
+  const flushTimers = async () => {
+    for (const timer of timers.splice(0)) {
+      if (!timer.cleared) timer.cb();
+    }
+    await flushHooks();
+  };
+
+  const flush = async () => {
+    await flushHooks();
+    await flushTimers();
+  };
+
+  const scheduleOnly = () => {
+    return flushHooks();
+  };
+
+  return { render, flush, flushTimers, scheduleOnly, unmount, simulateStrictMountRemount: remountEffects };
+}
+
+describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
+  it("loads related documents, renders entity links & source modes, filters by entityType/documentKind/search, handles errors, race guards, and EN i18n", async () => {
+    const enDict = loadMergedEnDict();
+    assert.equal(enDict["Loại đối tượng"], "Subject type");
+    assert.equal(enDict["Loại đối tượng|relatedDoc"], "Entity type");
+    assert.equal(enDict["Đề tài"], "Projects");
+    assert.equal(enDict["Đề tài|relatedEntity"], "Project");
+
+    const sampleItems = [
+      {
+        id: "rd-proj",
+        entityType: "approved_project",
+        entityId: "proj-1",
+        entityCode: "DT-2026-01",
+        entityTitle: "Đề tài AI chẩn đoán",
+        entityLink: "/projects/proj-1",
+        documentKind: "DECISION",
+        title: "Quyết định giao nhiệm vụ",
+        documentNumber: "1280/QĐ-HVQY",
+        issuingAuthority: "Học viện Quân y",
+        issuedDate: "2026-06-01T00:00:00.000Z",
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "UPLOADED_FILE",
+        scientificDocument: null,
+        fileRecord: { id: "fr-1", fileName: "qd-1280.pdf", fileSize: 2048, mimeType: "application/pdf" },
+        canEdit: true,
+        canDelete: true,
+        createdBy: { id: "u1", displayName: "A" },
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z"
+      },
+      {
+        id: "rd-prop",
+        entityType: "research_proposal",
+        entityId: "prop-1",
+        entityCode: "DX-2026-09",
+        entityTitle: "Đề xuất vật liệu sinh học",
+        entityLink: "/proposals/prop-1",
+        documentKind: "PLAN",
+        title: "Kế hoạch thẩm định đề xuất",
+        documentNumber: "02/KH",
+        issuingAuthority: "Phòng KHQS",
+        issuedDate: "2026-05-15T00:00:00.000Z",
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "SCIENTIFIC_DOCUMENT",
+        scientificDocument: {
+          id: "sd-1",
+          documentNumber: "02/KH-HVQY",
+          title: "Kế hoạch KH&CN 2026",
+          category: "PLAN",
+          status: "ACTIVE",
+          fileName: "kh-2026.docx",
+          fileSize: 4096,
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        },
+        fileRecord: null,
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u2", displayName: "B" },
+        createdAt: "2026-05-15T00:00:00.000Z",
+        updatedAt: "2026-05-15T00:00:00.000Z"
+      },
+      {
+        id: "rd-conf",
+        entityType: "scientific_conference",
+        entityId: "conf-1",
+        entityCode: "HN-2026",
+        entityTitle: "Hội nghị Quân y 2026",
+        entityLink: "/conferences/conf-1",
+        documentKind: "ANNOUNCEMENT",
+        title: "Thông báo hết hiệu lực kho",
+        documentNumber: "TB-05",
+        issuingAuthority: null,
+        issuedDate: null,
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "SCIENTIFIC_DOCUMENT",
+        scientificDocument: null,
+        fileRecord: null,
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u3", displayName: "C" },
+        createdAt: "2026-05-20T00:00:00.000Z",
+        updatedAt: "2026-05-20T00:00:00.000Z"
+      },
+      {
+        id: "rd-unsafe",
+        entityType: "scientific_conference",
+        entityId: "conf-2",
+        entityCode: "HN-BAD",
+        entityTitle: "Liên kết không hợp lệ",
+        entityLink: "//evil.example.test",
+        documentKind: "OTHER",
+        title: "Văn bản kiểm tra URL",
+        documentNumber: null,
+        issuingAuthority: null,
+        issuedDate: null,
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "SCIENTIFIC_DOCUMENT",
+        scientificDocument: {
+          id: "sd-old",
+          documentNumber: "OLD-1",
+          title: "Văn bản cũ",
+          category: "LAW_REGULATION",
+          status: "INACTIVE",
+          fileName: "old.pdf",
+          fileSize: 512,
+          mimeType: "application/pdf"
+        },
+        fileRecord: null,
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u3", displayName: "C" },
+        createdAt: "2026-05-21T00:00:00.000Z",
+        updatedAt: "2026-05-21T00:00:00.000Z"
+      }
+    ];
+
+    const listQueries = [];
+    let shouldFail = true;
+    let holdQuery = null;
+    let resolvePending = null;
+    let returnEmpty = false;
+
+    const harness = createRelatedDirectoryHarness({
+      apiMocks: {
+        listRelatedDocuments: async (params) => {
+          listQueries.push({ ...params });
+          if (holdQuery === (params.search ?? "")) {
+            return new Promise((resolve) => {
+              resolvePending = resolve;
+            });
+          }
+          if (shouldFail) throw new Error("Không kết nối được danh bạ");
+          if (returnEmpty) return [];
+          return sampleItems.filter((item) => {
+            if (params.entityType && item.entityType !== params.entityType) return false;
+            if (params.documentKind && item.documentKind !== params.documentKind) return false;
+            if (params.search && !item.title.toLowerCase().includes(params.search.toLowerCase())) return false;
+            return true;
+          });
+        }
+      }
+    });
+
+    // 1. Initial error + Retry recovery
+    harness.render();
+    await harness.flush();
+    let view = harness.render();
+    assert.match(view.html, /Không kết nối được danh bạ/);
+    shouldFail = false;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Thử lại")[0].props.onClick();
+    await harness.flush();
+    view = harness.render();
+    assert.deepEqual(listQueries.at(-1), { entityType: undefined, documentKind: undefined, search: undefined });
+    assert.match(view.html, /4 văn bản/);
+    assert.match(view.html, /href="\/projects\/proj-1"/);
+    assert.match(view.html, /href="\/proposals\/prop-1"/);
+    assert.match(view.html, /href="\/conferences\/conf-1"/);
+    assert.doesNotMatch(view.html, /evil\.example\.test/);
+    assert.match(view.html, /\/api\/v1\/related-documents\/rd-proj\/download/);
+    assert.match(view.html, /\/api\/v1\/related-documents\/rd-prop\/download/);
+    assert.doesNotMatch(view.html, /\/api\/v1\/related-documents\/rd-conf\/download/);
+    assert.match(view.html, /Kho văn bản/);
+    assert.match(view.html, /Tệp đính kèm/);
+    assert.match(view.html, /Kho: hết hiệu lực/);
+
+    // 2. Filter by entityType, documentKind, and search + clearFilters
+    const entitySelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.["aria-label"] === "Loại đối tượng")[0];
+    const kindSelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.["aria-label"] === "Loại văn bản")[0];
+    const searchInput = () => findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0];
+
+    entitySelect().props.onChange({ target: { value: "approved_project" } });
+    kindSelect().props.onChange({ target: { value: "DECISION" } });
+    searchInput().props.onChange({ target: { value: "  giao nhiệm vụ  " } });
+    view = harness.render();
+    await harness.flush();
+    view = harness.render();
+    assert.deepEqual(listQueries.at(-1), { entityType: "approved_project", documentKind: "DECISION", search: "giao nhiệm vụ" });
+    assert.match(view.html, /1 văn bản/);
+    assert.match(view.html, /DT-2026-01/);
+
+    // Empty filtered result message
+    searchInput().props.onChange({ target: { value: "khong-co" } });
+    view = harness.render();
+    await harness.flush();
+    view = harness.render();
+    assert.match(view.html, /Không tìm thấy văn bản liên quan phù hợp/);
+
+    // Clear filters resets all filters to unfiltered query
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Xóa bộ lọc")[0].props.onClick();
+    view = harness.render();
+    await harness.flush();
+    view = harness.render();
+    assert.deepEqual(listQueries.at(-1), { entityType: undefined, documentKind: undefined, search: undefined });
+    assert.match(view.html, /4 văn bản/);
+
+    // 3. Stale out-of-order response discarded when newer search finishes first
+    holdQuery = "cham";
+    searchInput().props.onChange({ target: { value: "cham" } });
+    view = harness.render();
+    await harness.flush();
+    const resolveSlow = resolvePending;
+
+    holdQuery = null;
+    searchInput().props.onChange({ target: { value: "giao" } });
+    view = harness.render();
+    await harness.flush();
+    view = harness.render();
+    assert.match(view.html, /Quyết định giao nhiệm vụ/);
+
+    resolveSlow([sampleItems[2]]);
+    await harness.flush();
+    view = harness.render();
+    assert.match(view.html, /Quyết định giao nhiệm vụ/);
+    assert.doesNotMatch(view.html, /Thông báo hết hiệu lực kho/);
+
+    // 4. Empty unfiltered state + unmount cleanup
+    returnEmpty = true;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Xóa bộ lọc")[0].props.onClick();
+    view = harness.render();
+    await harness.flush();
+    view = harness.render();
+    assert.match(view.html, /Chưa có văn bản liên quan/);
+    assert.match(view.html, /Chưa có văn bản nào được gắn với các đề tài, hồ sơ đề xuất hoặc hội nghị thuộc phạm vi truy cập của bạn\./);
+    harness.unmount();
+
+    // 5. EN locale rendering
+    const enHarness = createRelatedDirectoryHarness({
+      lang: "en",
+      enDict,
+      apiMocks: {
+        listRelatedDocuments: async () => [sampleItems[0], sampleItems[1]]
+      }
+    });
+    enHarness.render();
+    await enHarness.flush();
+    const enView = enHarness.render();
+    assert.match(enView.html, /Project &amp; Conference Documents/);
+    assert.match(enView.html, /Entity type/);
+    assert.match(enView.html, /Approved projects/);
+    assert.match(enView.html, /Linked record/);
+    assert.match(enView.html, /File \/ Source/);
+    assert.match(enView.html, /2 documents/);
+    assert.match(enView.html, />Project</);
+    assert.match(enView.html, />Proposal</);
+    assert.match(enView.html, /Document repository/);
+    assert.match(enView.html, /Attachment/);
+    enHarness.unmount();
+  });
+
+  it("handles React StrictMode mount/cleanup/remount, empty Error(''), failed-filter revert & retry timer cancellation, stale rejection, debounce cancellation, empty refreshing UI, and tightened safeEntityHref", async () => {
+    const baseItem = {
+      id: "rd-1",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      entityCode: "DT-01",
+      entityTitle: "Đề tài chuẩn",
+      entityLink: "/projects/proj-1",
+      documentKind: "DECISION",
+      title: "Quyết định 1",
+      documentNumber: "01/QĐ",
+      issuingAuthority: null,
+      issuedDate: null,
+      note: null,
+      status: "ACTIVE",
+      sourceMode: "UPLOADED_FILE",
+      scientificDocument: null,
+      fileRecord: { id: "fr-1", fileName: "qd1.pdf", fileSize: 1024, mimeType: "application/pdf" },
+      canEdit: false,
+      canDelete: false,
+      createdBy: { id: "u1", displayName: "A" },
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-01T00:00:00.000Z"
+    };
+
+    // 1. React StrictMode: mount -> cleanup -> remount synchronously; pass 1 resolves first (discarded), pass 2 resolves and transitions out of loading
+    const strictResolvers = [];
+    const strictHarness = createRelatedDirectoryHarness({
+      apiMocks: {
+        listRelatedDocuments: () =>
+          new Promise((resolve) => {
+            strictResolvers.push(resolve);
+          })
+      }
+    });
+    strictHarness.render();
+    strictHarness.simulateStrictMountRemount();
+    assert.equal(strictResolvers.length, 2);
+
+    strictResolvers[0]([{ ...baseItem, id: "rd-stale", title: "Dữ liệu pass 1" }]);
+    await strictHarness.scheduleOnly();
+    let strictView = strictHarness.render();
+    assert.match(strictView.html, /Đang tải văn bản liên quan\.\.\./);
+    assert.doesNotMatch(strictView.html, /Dữ liệu pass 1/);
+
+    strictResolvers[1]([baseItem]);
+    await strictHarness.scheduleOnly();
+    strictView = strictHarness.render();
+    assert.doesNotMatch(strictView.html, /Đang tải văn bản liên quan\.\.\./);
+    assert.match(strictView.html, /Quyết định 1/);
+    strictHarness.unmount();
+
+    // 2. Post-load Error(""), reverting to failed filter within 250ms, retry cancelling pending timer, stale rejection after newer success, consecutive debounce & unmount cancellation
+    const calls = [];
+    let mode = "ok";
+    const pendingBySearch = new Map();
+    const edgeHarness = createRelatedDirectoryHarness({
+      apiMocks: {
+        listRelatedDocuments: async (params) => {
+          calls.push({ ...params });
+          if (mode === "hold-by-search") {
+            return await new Promise((resolve, reject) => {
+              pendingBySearch.set(params.search ?? "", { resolve, reject });
+            });
+          }
+          if (mode === "empty-error") throw new Error("");
+          if (mode === "empty-list") return [];
+          return [
+            baseItem,
+            { ...baseItem, id: "rd-bs", entityLink: "/\\evil.test", entityTitle: "Backslash evil" },
+            { ...baseItem, id: "rd-nl", entityLink: "/projects/1\nhttps://evil.test", entityTitle: "Newline evil" },
+            { ...baseItem, id: "rd-cr", entityLink: "/projects/1\revil", entityTitle: "CR evil" },
+            { ...baseItem, id: "rd-tab", entityLink: "/projects/1\tevil", entityTitle: "Tab evil" },
+            { ...baseItem, id: "rd-nul", entityLink: "/projects/1\0evil", entityTitle: "NUL evil" }
+          ];
+        }
+      }
+    });
+
+    edgeHarness.render();
+    await edgeHarness.flush();
+    let view = edgeHarness.render();
+    // Tightened safeEntityHref: valid link rendered, backslash and control-char links stripped
+    assert.match(view.html, /href="\/projects\/proj-1"/);
+    assert.doesNotMatch(view.html, /href="\/\\evil\.test"/);
+    assert.doesNotMatch(view.html, /https:\/\/evil\.test/);
+    assert.match(view.html, /<strong>Backslash evil<\/strong>/);
+    assert.match(view.html, /<strong>Newline evil<\/strong>/);
+    assert.match(view.html, /<strong>CR evil<\/strong>/);
+    assert.match(view.html, /<strong>Tab evil<\/strong>/);
+    assert.match(view.html, /<strong>NUL evil<\/strong>/);
+
+    const searchInput = () => findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0];
+
+    // Consecutive filter changes within 250ms: only the last filter fires
+    const callsBeforeDebounce = calls.length;
+    searchInput().props.onChange({ target: { value: "a" } });
+    view = edgeHarness.render();
+    await edgeHarness.scheduleOnly();
+    searchInput().props.onChange({ target: { value: "ab" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    assert.deepEqual(
+      calls.slice(callsBeforeDebounce).map((c) => c.search),
+      ["ab"]
+    );
+
+    // Post-load filter fails with Error("") -> fallback message + Retry button both render
+    mode = "empty-error";
+    searchInput().props.onChange({ target: { value: "bad" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    view = edgeHarness.render();
+    assert.match(view.html, /Không thể tải danh sách văn bản liên quan\./);
+    assert.match(view.html, />Thử lại</);
+
+    // Switch away to "tmp" and immediately back to failed filter "bad" within 250ms -> must NOT short-circuit, must refetch "bad"
+    mode = "ok";
+    const callsBeforeRevert = calls.length;
+    searchInput().props.onChange({ target: { value: "tmp" } });
+    view = edgeHarness.render();
+    await edgeHarness.scheduleOnly();
+    searchInput().props.onChange({ target: { value: "bad" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    assert.deepEqual(
+      calls.slice(callsBeforeRevert).map((c) => c.search),
+      ["bad"]
+    );
+    view = edgeHarness.render();
+    assert.match(view.html, /Quyết định 1/);
+
+    // Trigger Error("") again, type "retry-pending" (schedules 250ms debounce), click "Thử lại" before timer fires -> cancels timer (no duplicate call!)
+    mode = "empty-error";
+    searchInput().props.onChange({ target: { value: "fail-again" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    view = edgeHarness.render();
+
+    mode = "ok";
+    const callsBeforeRetry = calls.length;
+    searchInput().props.onChange({ target: { value: "retry-pending" } });
+    view = edgeHarness.render();
+    await edgeHarness.scheduleOnly();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Thử lại")[0].props.onClick();
+    await edgeHarness.flush();
+    assert.deepEqual(
+      calls.slice(callsBeforeRetry).map((c) => c.search),
+      ["retry-pending"]
+    );
+
+    // Stale query rejection after newer query already succeeded must be ignored cleanly
+    mode = "hold-by-search";
+    searchInput().props.onChange({ target: { value: "slow-err" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    searchInput().props.onChange({ target: { value: "fast-ok" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    pendingBySearch.get("fast-ok").resolve([{ ...baseItem, title: "Thành công mới" }]);
+    await edgeHarness.scheduleOnly();
+    view = edgeHarness.render();
+    assert.match(view.html, /Thành công mới/);
+
+    pendingBySearch.get("slow-err").reject(new Error("Lỗi trễ phải bị bỏ qua"));
+    await edgeHarness.scheduleOnly();
+    view = edgeHarness.render();
+    assert.match(view.html, /Thành công mới/);
+    assert.doesNotMatch(view.html, /Lỗi trễ phải bị bỏ qua/);
+
+    // Empty refreshing UI: when documents.length === 0 and isRefreshing === true, render only EmptyState (no duplicate banner and no "0 văn bản")
+    mode = "empty-list";
+    searchInput().props.onChange({ target: { value: "empty-now" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    view = edgeHarness.render();
+    assert.match(view.html, /0 văn bản/);
+
+    mode = "hold-by-search";
+    searchInput().props.onChange({ target: { value: "empty-refreshing" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    view = edgeHarness.render();
+    assert.equal(view.html.match(/Đang lọc văn bản liên quan\.\.\./g)?.length ?? 0, 1);
+    assert.doesNotMatch(view.html, /0 văn bản/);
+    pendingBySearch.get("empty-refreshing").resolve([baseItem]);
+    await edgeHarness.scheduleOnly();
+
+    // Non-empty refreshing UI: when documents.length > 0 and isRefreshing === true, top filtering banner renders
+    searchInput().props.onChange({ target: { value: "non-empty-refreshing" } });
+    view = edgeHarness.render();
+    await edgeHarness.flush();
+    view = edgeHarness.render();
+    assert.match(view.html, /<p class="state-message" role="status">Đang lọc văn bản liên quan\.\.\.<\/p>/);
+    pendingBySearch.get("non-empty-refreshing").resolve([baseItem]);
+    await edgeHarness.scheduleOnly();
+
+    // Unmount before pending debounce timer fires cancels the timer
+    const callsBeforeUnmount = calls.length;
+    searchInput().props.onChange({ target: { value: "unmount-cancel" } });
+    edgeHarness.render();
+    await edgeHarness.scheduleOnly();
+    edgeHarness.unmount();
+    await edgeHarness.flushTimers();
+    assert.equal(calls.length, callsBeforeUnmount);
   });
 });

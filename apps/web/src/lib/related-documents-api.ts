@@ -190,3 +190,24 @@ export async function deleteRelatedDocument(id: string) {
 export function getRelatedDocumentDownloadUrl(id: string) {
   return `${getApiBaseUrl()}/related-documents/${encodeURIComponent(id.trim())}/download`;
 }
+
+export function formatRelatedFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function formatRelatedIssuedDate(value?: string | null) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(date)
+    : "—";
+}
+
+export function relatedFileBadge(fileName: string) {
+  const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
+  if (extension === "pdf") return { label: "PDF", tone: "pdf" };
+  if (extension === "docx" || extension === "doc") return { label: "WORD", tone: "word" };
+  if (extension === "xlsx" || extension === "xls") return { label: "EXCEL", tone: "excel" };
+  return { label: extension.toUpperCase() || "FILE", tone: "" };
+}
