@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RoutingStatus } from "@/components/approvals/routing-status";
+import { RelatedDocumentsSection } from "@/components/documents/related-documents-section";
 import { ProjectFundingSection } from "@/components/projects/project-funding-section";
 import { ProjectPlanSection } from "@/components/projects/project-plan-section";
 import { SectionCard } from "@/components/ui/section-card";
@@ -98,6 +99,11 @@ export function ProjectDetail({ id }: { id: string }) {
   if (!project) return <div><p role="alert">{notice || t("Không có quyền xem đề tài này.")}</p><button className="button" onClick={() => void refresh()}>{t("Thử lại")}</button></div>;
   const capability = projectCapability(project);
   const allowed = (action: Parameters<typeof canProject>[1]) => canProject(project, action);
+  const canManageRelatedDocuments =
+    project.status !== "closed" &&
+    (Boolean(capability?.viewerRelationships.some((rel) => rel.type === "TOPIC_PI")) ||
+      allowed("project.officer.assign") ||
+      allowed("project.report.review"));
   const disabled = (action: Parameters<typeof canProject>[1]) => busy || !allowed(action);
   const title = (action: Parameters<typeof canProject>[1]) => allowed(action) ? undefined : projectDenial(project, action);
   function evidencePicker(targetId: string) {
@@ -175,6 +181,7 @@ export function ProjectDetail({ id }: { id: string }) {
     {project.ethicsDossier || allowed("ethics-dossier.create") ? <SectionCard title="Hồ sơ đạo đức">{project.ethicsDossier ? <p>{t("Trạng thái:")} {t(ethicsDossierStatusLabel(project.ethicsDossier.status))}{project.ethicsDossier.submittedAt ? tf(" · Ngày nộp: {date}", { date: date(project.ethicsDossier.submittedAt) }) : ""}</p> : <p>{t("Đề tài chưa có hồ sơ đạo đức.")}</p>}<div className="button-row"><Link className="button" href={`/projects/${project.id}/ethics-dossier`}>{project.ethicsDossier ? t("Mở hồ sơ") : t("Tạo hồ sơ")}</Link></div></SectionCard> : null}
     {project.acceptanceDossier || allowed("acceptance-dossier.create") ? <SectionCard title="Hồ sơ nghiệm thu">{project.acceptanceDossier ? <p>{t("Trạng thái:")} {t(acceptanceDossierStatusLabel(project.acceptanceDossier.status))}{project.acceptanceDossier.submittedAt ? tf(" · Ngày nộp: {date}", { date: date(project.acceptanceDossier.submittedAt) }) : ""}</p> : <p>{t("Đề tài chưa có hồ sơ nghiệm thu.")}</p>}<div className="button-row"><Link className="button" href={`/projects/${project.id}/acceptance-dossier`}>{project.acceptanceDossier ? t("Mở hồ sơ") : t("Tạo hồ sơ")}</Link></div></SectionCard> : null}
     {["pending_acceptance", "accepted", "failed"].includes(project.status) && project.acceptanceDossier?.status === "submitted" ? <SectionCard title="Hội đồng nghiệm thu"><p>{project.status === "pending_acceptance" ? t("Lập hội đồng, trình ký thành lập và ghi kết quả nghiệm thu.") : tf("Kết quả nghiệm thu: {status}.", { status: t(projectStatusLabel(project.status)) })}</p><div className="button-row"><Link className="button" href={`/projects/${project.id}/acceptance-council`}>{t("Mở hội đồng nghiệm thu")}</Link></div></SectionCard> : null}
+    <RelatedDocumentsSection entityType="approved_project" entityId={project.id} canCreate={canManageRelatedDocuments} />
     <SectionCard title="Lịch sử đề tài">{!project.history.length ? <p>{t("Chưa có sự kiện.")}</p> : <ul>{project.history.map((item) => <li key={item.id}>{date(item.createdAt)} · {t(historyActionLabel(item.action))}{item.reason && item.reason !== historyActionLabel(item.action) ? ` · ${item.reason}` : ""}</li>)}</ul>}</SectionCard>
     <div className="button-row"><button className="button" type="button" onClick={() => void refresh()} disabled={busy}>{t("Tải lại đề tài")}</button></div>
   </div>;
