@@ -5,10 +5,10 @@ import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import { FUNDING_INCREASE_STATUS_LABELS, FUNDING_KIND_LABELS, LIQUIDATION_STATUS_LABELS, getProjectFunding, listProjectFiles, projectAction, projectCapability, projectFileUrl, uploadProjectFile, vnd, type FundingView, type ProjectRecord } from "@/lib/projects-api";
 
-type Props = { project: ProjectRecord; busy: boolean; setBusy: (value: boolean) => void; setNotice: (value: string) => void; onDone: () => Promise<void> };
+type Props = { project: ProjectRecord; busy: boolean; setBusy: (value: boolean) => void; setNotice: (value: string) => void; onDone: () => Promise<void>; refreshKey?: number };
 const emptyForm = { kind: "DISBURSEMENT", amount: "", recordedOn: "", note: "", entryId: "" };
 
-export function ProjectFundingSection({ project, busy, setBusy, setNotice, onDone }: Props) {
+export function ProjectFundingSection({ project, busy, setBusy, setNotice, onDone, refreshKey = 0 }: Props) {
   const { t, tf } = useI18n();
   const [funding, setFunding] = useState<FundingView | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -28,10 +28,19 @@ export function ProjectFundingSection({ project, busy, setBusy, setNotice, onDon
       const view = await getProjectFunding(project.id);
       setFunding(view);
       // Chứng từ đã tải ở lần trước vẫn chọn được sau khi tải lại trang.
-      if (view.canWrite) { const saved = (await listProjectFiles(project.id).catch(() => [])).filter((file) => file.filePurpose === "FUNDING_VOUCHER"); setVouchers((current) => [...saved, ...current.filter((file) => !saved.some((item) => item.id === file.id))]); }
+      if (view.canWrite) {
+        try {
+          const saved = (await listProjectFiles(project.id)).filter((file) => file.filePurpose === "FUNDING_VOUCHER");
+          setVouchers(saved);
+          const validIds = new Set(saved.map((file) => file.id));
+          setIncPicked((current) => current.filter((id) => validIds.has(id)));
+        } catch {
+          // Giữ danh sách chứng từ hiện có nếu tạm thời không tải lại được danh sách tệp.
+        }
+      }
     } catch { setFunding(null); }
   }
-  useEffect(() => { void load(); }, [project.id, project.history.length]);
+  useEffect(() => { void load(); }, [project.id, project.history.length, refreshKey]);
 
   async function call(path: string, body: Record<string, unknown>, confirmText?: string): Promise<boolean> {
     if (!contextVersion) { setNotice(t("Ngữ cảnh quyền không hợp lệ. Vui lòng tải lại.")); return false; }

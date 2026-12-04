@@ -2,10 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Link2, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { DocumentRealtimeBadge, DocumentRealtimeBanner } from "@/components/documents/document-realtime-status";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import {
+  appendDocumentRealtimeLog,
+  describeDocumentRealtimeEvent,
+  useDocumentRealtime,
+  type DocumentRealtimeEvent,
+  type DocumentRealtimeLogEntry,
+  type EntityFileChangedEvent
+} from "@/lib/document-realtime";
 import { useI18n } from "@/lib/i18n";
 import {
   createRelatedDocumentFromFile,
@@ -32,6 +41,7 @@ export type RelatedDocumentsSectionProps = {
   title?: string;
   subtitle?: string;
   canCreate?: boolean;
+  onEntityFileChanged?: (event: EntityFileChangedEvent) => void;
 };
 
 type FormState =
@@ -59,7 +69,8 @@ export function RelatedDocumentsSection({
   entityId,
   title,
   subtitle,
-  canCreate = false
+  canCreate = false,
+  onEntityFileChanged
 }: RelatedDocumentsSectionProps) {
   const { t, tf } = useI18n();
   const confirm = useConfirm();
@@ -69,6 +80,7 @@ export function RelatedDocumentsSection({
   const [statusFilter, setStatusFilter] = useState<RelatedDocumentStatus>("ACTIVE");
   const [pageError, setPageError] = useState("");
   const [message, setMessage] = useState("");
+  const [realtimeLogs, setRealtimeLogs] = useState<DocumentRealtimeLogEntry[]>([]);
 
   const [form, setForm] = useState<FormState | null>(null);
   const [documentKind, setDocumentKind] = useState<DocumentKind>("DECISION");
@@ -96,6 +108,7 @@ export function RelatedDocumentsSection({
   statusFilterRef.current = statusFilter;
   const prevEntityRef = useRef({ entityType, entityId });
   const busyIdsRef = useRef(new Set<string>());
+  const preservePageErrorRef = useRef(false);
   const kindDirtyRef = useRef(false);
   const autoFillSnapshotRef = useRef<{
     title: string;
@@ -123,12 +136,19 @@ export function RelatedDocumentsSection({
   }, []);
 
   const refresh = useCallback(
-    async (targetStatus: RelatedDocumentStatus = statusFilterRef.current) => {
+    async (targetStatus: RelatedDocumentStatus = statusFilterRef.current, options?: { preservePageError?: boolean }) => {
+      if (!options?.preservePageError) {
+        preservePageErrorRef.current = false;
+      }
       const trimmedEntityId = entityId.trim();
       if (!trimmedEntityId) {
         listRequestId.current += 1;
         setDocuments([]);
-        setPageError("");
+        if (preservePageErrorRef.current) {
+          preservePageErrorRef.current = false;
+        } else {
+          setPageError("");
+        }
         setState("ready");
         return;
       }
@@ -142,10 +162,15 @@ export function RelatedDocumentsSection({
         });
         if (listRequestId.current !== reqId) return;
         setDocuments(items);
-        setPageError("");
+        if (preservePageErrorRef.current) {
+          preservePageErrorRef.current = false;
+        } else {
+          setPageError("");
+        }
         setState("ready");
       } catch (error) {
         if (listRequestId.current !== reqId) return;
+        preservePageErrorRef.current = false;
         setMessage("");
         setPageError(error instanceof Error ? error.message : "Không thể tải danh sách văn bản liên quan.");
         setState("error");
@@ -172,6 +197,7 @@ export function RelatedDocumentsSection({
       setForm(null);
       setFormError("");
       setMessage("");
+      setRealtimeLogs([]);
       if (statusFilterRef.current !== "ACTIVE") {
         statusFilterRef.current = "ACTIVE";
         setStatusFilter("ACTIVE");
@@ -439,19 +465,83 @@ export function RelatedDocumentsSection({
   const sectionSubtitle = subtitle ?? DEFAULT_SUBTITLES[entityType];
   const editingDoc = form?.kind === "edit" ? form.document : null;
 
+  const latestRefreshRef = useRef(refresh);
+  latestRefreshRef.current = refresh;
+  const onEntityFileChangedRef = useRef(onEntityFileChanged);
+  onEntityFileChangedRef.current = onEntityFileChanged;
+  const closeFormRef = useRef(closeForm);
+  closeFormRef.current = closeForm;
+  const formEditIdRef = useRef<string | null>(null);
+  formEditIdRef.current = form?.kind === "edit" ? form.document.id : null;
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+  const wasReconnectingRef = useRef(false);
+  const translatorRef = useRef({ t, tf });
+  translatorRef.current = { t, tf };
+
+  const handleRealtimeEvent = useCallback((event: DocumentRealtimeEvent) => {
+    if (event.type !== "related_document.changed" && event.type !== "entity_file.changed") return;
+    const { t: translate, tf: translateFmt } = translatorRef.current;
+    const summary = describeDocumentRealtimeEvent(event, translate, translateFmt);
+    setRealtimeLogs((prev) => appendDocumentRealtimeLog(prev, event, summary));
+
+    let closedEditForm = false;
+    if (
+      event.type === "related_document.changed" &&
+      event.action === "deleted" &&
+      formEditIdRef.current === event.documentId &&
+      !isSubmittingRef.current
+    ) {
+      closeFormRef.current();
+      closedEditForm = true;
+      preservePageErrorRef.current = true;
+      setPageError("Văn bản liên quan đang chỉnh sửa đã bị xóa.");
+    }
+
+    void latestRefreshRef.current(statusFilterRef.current, closedEditForm ? { preservePageError: true } : undefined);
+    if (event.type === "entity_file.changed") {
+      onEntityFileChangedRef.current?.(event);
+    }
+  }, []);
+
+  const { status: realtimeStatus } = useDocumentRealtime({
+    enabled: Boolean(entityId.trim()),
+    scopes: ["related_document", "entity_file"],
+    entityType,
+    entityId,
+    onEvent: handleRealtimeEvent
+  });
+
+  useEffect(() => {
+    if (!entityId.trim()) {
+      wasReconnectingRef.current = false;
+      return;
+    }
+    if (realtimeStatus === "reconnecting") {
+      wasReconnectingRef.current = true;
+    } else if (realtimeStatus === "live" && wasReconnectingRef.current) {
+      wasReconnectingRef.current = false;
+      void latestRefreshRef.current(statusFilterRef.current, { preservePageError: true });
+    }
+  }, [entityId, realtimeStatus]);
+
   return (
     <SectionCard
       title={sectionTitle}
       subtitle={sectionSubtitle}
       action={
-        canCreate ? (
-          <button className="button primary" type="button" onClick={openCreateForm}>
-            <Plus size={16} aria-hidden="true" />
-            {t("Thêm văn bản liên quan")}
-          </button>
-        ) : null
+        <div className="row-actions">
+          <DocumentRealtimeBadge status={realtimeStatus} />
+          {canCreate ? (
+            <button className="button primary" type="button" onClick={openCreateForm}>
+              <Plus size={16} aria-hidden="true" />
+              {t("Thêm văn bản liên quan")}
+            </button>
+          ) : null}
+        </div>
       }
     >
+      <DocumentRealtimeBanner logs={realtimeLogs} onDismiss={() => setRealtimeLogs([])} />
       {message ? <p className="state-message success" role="status">{t(message)}</p> : null}
       {pageError ? (
         <p className="state-message error" role="alert">
@@ -654,7 +744,7 @@ export function RelatedDocumentsSection({
           >
             <form className="admin-form" onSubmit={(event) => void handleSubmit(event)}>
               {form.kind === "create" ? (
-                <div className="profile-tabs" role="group" aria-label={t("Phương thức thêm văn bản")}>
+                <div className="profile-tabs" role="group" aria-label={t("Phương thức thêm văn bản")} style={{ flexWrap: "wrap", overflowX: "visible" }}>
                   <button
                     className={`button ${form.mode === "upload" ? "primary" : ""}`}
                     type="button"

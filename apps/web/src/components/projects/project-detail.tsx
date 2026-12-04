@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RoutingStatus } from "@/components/approvals/routing-status";
 import { RelatedDocumentsSection } from "@/components/documents/related-documents-section";
 import { ProjectFundingSection } from "@/components/projects/project-funding-section";
@@ -46,10 +46,40 @@ export function ProjectDetail({ id }: { id: string }) {
   const [memberId, setMemberId] = useState("");
   const [memberName, setMemberName] = useState("");
   const [memberRole, setMemberRole] = useState("TOPIC_MEMBER");
+  const [fileSyncTick, setFileSyncTick] = useState(0);
+  const activeProjectIdRef = useRef(id);
+  activeProjectIdRef.current = id;
+  const filesRequestIdRef = useRef(0);
+
+  function applyProjectFiles(next: Array<{ id: string; fileName: string; uploadedById: string }>) {
+    setFiles(next);
+    const validIds = new Set(next.map((item) => item.id));
+    setEvidence((current) => {
+      let changed = false;
+      const pruned: Record<string, string[]> = {};
+      for (const [targetKey, ids] of Object.entries(current)) {
+        const kept = ids.filter((fileId) => validIds.has(fileId));
+        if (kept.length !== ids.length) changed = true;
+        if (kept.length > 0) pruned[targetKey] = kept;
+      }
+      return changed ? pruned : current;
+    });
+  }
 
   async function refresh() {
     setLoading(true);
-    try { const record = await getProject(id); setProject(record); setFiles(await listProjectFiles(id).catch(() => [])); setNotice(""); }
+    const targetId = id;
+    const filesReqId = ++filesRequestIdRef.current;
+    try {
+      const record = await getProject(targetId);
+      setProject(record);
+      const nextFiles = await listProjectFiles(targetId).catch(() => null);
+      if (filesRequestIdRef.current === filesReqId && activeProjectIdRef.current === targetId) {
+        if (nextFiles) applyProjectFiles(nextFiles);
+        else setFiles([]);
+      }
+      setNotice("");
+    }
     catch (error) { setNotice(message(error)); setProject(null); }
     finally { setLoading(false); }
   }
@@ -83,7 +113,16 @@ export function ProjectDetail({ id }: { id: string }) {
   async function upload(file?: File, purpose = "PROJECT_EVIDENCE", targetId?: string) {
     if (!project || !file) return;
     setBusy(true); setNotice("");
-    try { const saved = await uploadProjectFile(project, file, purpose); if (targetId) setEvidence((current) => ({ ...current, [targetId]: [...(current[targetId] ?? []), saved.id] })); setFiles(await listProjectFiles(id)); setNotice(tf("Đã tải minh chứng: {name}", { name: saved.fileName })); }
+    try {
+      const saved = await uploadProjectFile(project, file, purpose);
+      if (targetId) setEvidence((current) => ({ ...current, [targetId]: [...(current[targetId] ?? []), saved.id] }));
+      const filesReqId = ++filesRequestIdRef.current;
+      const nextFiles = await listProjectFiles(id);
+      if (filesRequestIdRef.current === filesReqId && activeProjectIdRef.current === id) {
+        applyProjectFiles(nextFiles);
+      }
+      setNotice(tf("Đã tải minh chứng: {name}", { name: saved.fileName }));
+    }
     catch (error) { setNotice(message(error)); }
     finally { setBusy(false); }
   }
@@ -170,7 +209,7 @@ export function ProjectDetail({ id }: { id: string }) {
     {allowed("project.report.draft") ? <div id="report-form" className="anchor-target"><SectionCard title="Báo cáo tiến độ" subtitle={openDraft ? tf("Đang sửa bản nháp phiên bản {revision}", { revision: openDraft.revision }) : undefined}><label className="field"><span>{t("Điểm báo cáo")}</span><select value={report.checkpointId} onChange={(event) => setReport({ ...report, checkpointId: event.target.value })}><option value="">{t("Báo cáo chung")}</option>{project.checkpoints.map((item) => <option key={item.id} value={item.id}>{item.title} · {date(item.dueDate)}</option>)}</select></label><div className="form-grid two"><label className="field"><span>{t("Đầu kỳ")}</span><input type="date" value={report.reportingPeriodStart} onChange={(event) => setReport({ ...report, reportingPeriodStart: event.target.value })} /></label><label className="field"><span>{t("Cuối kỳ")}</span><input type="date" value={report.reportingPeriodEnd} onChange={(event) => setReport({ ...report, reportingPeriodEnd: event.target.value })} /></label></div><label className="field"><span>{t("Kết quả và tiến độ")}</span><textarea value={report.progressResults} onChange={(event) => setReport({ ...report, progressResults: event.target.value })} /></label><label className="field"><span>{t("Khó khăn / kiến nghị")}</span><textarea value={report.issuesRecommendations} onChange={(event) => setReport({ ...report, issuesRecommendations: event.target.value })} /></label><button className="button primary" disabled={busy || !report.progressResults.trim() || !report.reportingPeriodStart || !report.reportingPeriodEnd} onClick={() => void (openDraft ? run(`reports/${openDraft.id}`, { ...report, checkpointId: report.checkpointId || null }, undefined, "PATCH") : run("reports", { ...report, checkpointId: report.checkpointId || undefined }))}>{openDraft ? tf("Cập nhật bản nháp (phiên bản {revision})", { revision: openDraft.revision }) : t("Lưu bản nháp báo cáo")}</button>{openDraft ? <button className="button" disabled={busy || !report.progressResults.trim() || !report.reportingPeriodStart || !report.reportingPeriodEnd} onClick={() => void run("reports", { ...report, checkpointId: report.checkpointId || undefined })}>{t("Lưu thành báo cáo mới")}</button> : null}{openDraft ? <p><a href={`#report-${openDraft.id}`}>{tf("Đến phiên bản {revision} để đính minh chứng và nộp", { revision: openDraft.revision })}</a></p> : null}</SectionCard></div> : null}
 
     <SectionCard title="Các phiên bản báo cáo">{!project.reports.length ? <p>{t("Chưa có báo cáo.")}</p> : <div className="project-list">{project.reports.map((item) => <article className="list-card anchor-target" id={`report-${item.id}`} key={item.id}><h3>{tf("Phiên bản {revision}", { revision: item.revision })} · {t(reportStatusLabel(item.status))}{item.awaitingAction === "officer" ? t(" · Chờ chuyên viên xem xét") : item.awaitingAction === "pi" ? ` ${t("· Chờ chủ nhiệm bổ sung")}${item.responseOverdue ? ` ${t("(quá hạn bổ sung)")}` : ""}` : ""}</h3>{item.progressResults ? <p>{item.progressResults}</p> : null}{item.reviewReason ? <p>{item.responseDeadline ? tf("Yêu cầu bổ sung: {reason} (hạn {deadline})", { reason: item.reviewReason, deadline: date(item.responseDeadline) }) : tf("Ghi chú xem xét: {reason}", { reason: item.reviewReason })}</p> : null}{item.unresolvedIssues ? <p>{t("Vấn đề còn tồn đọng:")} {item.unresolvedIssues}</p> : null}{item.internalNote ? <p>{t("Ghi chú nội bộ (không hiển thị với chủ nhiệm, thành viên):")} {item.internalNote}</p> : null}<ul>{item.evidence?.map((file) => <li key={file.id}><a href={projectFileUrl(file.fileRecordId)}>{file.file?.originalFileName ?? t("Minh chứng")}</a></li>)}</ul>{canItem(item, "project.report.submit") ? <div className="form-section-inline">{evidencePicker(item.id)}<button className="button primary" disabled={busy} onClick={() => void run(`reports/${item.id}/submit`, { evidenceFileIds: evidence[item.id] ?? [] }, t("Nộp báo cáo và khóa phiên bản này?"))}>{t("Nộp báo cáo")}</button></div> : null}{item.status === "supplement_requested" && canItem(item, "project.report.draft") ? <button className="button" disabled={busy} onClick={() => void run(`reports/${item.id}`, { progressResults: item.progressResults ?? "", issuesRecommendations: item.issuesRecommendations ?? undefined }, undefined, "PATCH")}>{t("Tạo bản sửa theo yêu cầu")}</button> : null}{canItem(item, "project.report.review") || canItem(item, "project.report.request-supplement") || canItem(item, "project.report.accept") ? <div className="button-row">{canItem(item, "project.report.review") ? <button className="button" disabled={busy} onClick={() => void run(`reports/${item.id}/review`, {}, t("Bắt đầu xem xét báo cáo này?"))}>{t("Bắt đầu xem xét")}</button> : null}{canItem(item, "project.report.request-supplement") ? <button className="button" disabled={busy || !reviewReason || !responseDeadline} onClick={() => void run(`reports/${item.id}/supplement`, { reason: reviewReason, responseDeadline, internalNote: internalNote || undefined }, t("Yêu cầu PI bổ sung báo cáo?"))}>{t("Yêu cầu bổ sung")}</button> : null}{canItem(item, "project.report.accept") ? <button className="button primary" disabled={busy} onClick={() => void run(`reports/${item.id}/accept`, { reason: reviewReason || undefined, unresolvedIssues: unresolvedIssues || undefined, internalNote: internalNote || undefined }, t("Chấp nhận báo cáo hành chính này?"))}>{t("Chấp nhận báo cáo")}</button> : null}</div> : null}</article>)}</div>}</SectionCard>
-    <ProjectFundingSection project={project} busy={busy} setBusy={setBusy} setNotice={setNotice} onDone={refresh} />
+    <ProjectFundingSection project={project} busy={busy} setBusy={setBusy} setNotice={setNotice} onDone={refresh} refreshKey={fileSyncTick} />
 
     {(allowed("project.adjustment.create") || allowed("project.extension.create")) ? <SectionCard title="Yêu cầu thay đổi có kiểm soát"><label className="field"><span>{t("Lý do")}</span><textarea value={requestReason} onChange={(event) => setRequestReason(event.target.value)} /></label><div className="form-grid two"><label className="field"><span>{t("Ngày kết thúc đề nghị gia hạn")}</span><input type="date" min={day(project.endDate)} value={extensionDate} onChange={(event) => setExtensionDate(event.target.value)} /></label><button className="button" disabled={busy || !requestReason.trim() || !extensionDate || !allowed("project.extension.create")} onClick={() => void run("requests/extension", { proposedValues: { requestedEndDate: extensionDate }, reason: requestReason })}>{t("Lưu nháp gia hạn")}</button></div><h3>{t("Điều chỉnh")}</h3><label className="field"><span>{t("Loại điều chỉnh")}</span><select value={adjustmentKind} onChange={(event) => { setAdjustmentDirty(true); setAdjustmentKind(event.target.value); }}><option value="scope">{t("Phạm vi được duyệt")}</option><option value="milestone">{t("Mốc quan trọng")}</option><option value="membership">{t("Thành viên")}</option></select></label>{adjustmentKind === "scope" ? <div className="form-grid two"><label className="field"><span>{t("Tên đề tài mới")}</span><input value={adjustmentTitle} onChange={(event) => { setAdjustmentDirty(true); setAdjustmentTitle(event.target.value); }} /></label><label className="field"><span>{t("Tóm tắt mới")}</span><textarea value={adjustmentSummary} onChange={(event) => { setAdjustmentDirty(true); setAdjustmentSummary(event.target.value); }} /></label></div> : adjustmentKind === "milestone" ? <div className="form-grid two"><label className="field"><span>{t("Mốc quan trọng")}</span><select value={milestoneId} onChange={(event) => { setAdjustmentDirty(true); setMilestoneId(event.target.value); }}><option value="">{t("Chọn mốc")}</option>{project.milestones.filter((item) => item.isImportant).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><label className="field"><span>{t("Ngày đến hạn mới")}</span><input type="date" value={milestoneDate} onChange={(event) => { setAdjustmentDirty(true); setMilestoneDate(event.target.value); }} /></label></div> : <div className="form-grid two"><label className="field"><span>{t("Thao tác")}</span><select value={memberAction} onChange={(event) => { setAdjustmentDirty(true); setMemberAction(event.target.value); }}><option value="add">{t("Bổ sung")}</option><option value="end">{t("Kết thúc")}</option></select></label>{memberAction === "end" ? <label className="field"><span>{t("Thành viên")}</span><select value={memberId} onChange={(event) => { setAdjustmentDirty(true); setMemberId(event.target.value); }}><option value="">{t("Chọn thành viên")}</option>{project.members.filter((item) => item.participationRole !== "TOPIC_PI" && item.status === "ACTIVE").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label> : <><label className="field"><span>{t("ID tài khoản thành viên")}</span><input value={memberId} onChange={(event) => { setAdjustmentDirty(true); setMemberId(event.target.value); }} /></label><label className="field"><span>{t("Họ tên")}</span><input value={memberName} onChange={(event) => { setAdjustmentDirty(true); setMemberName(event.target.value); }} /></label><label className="field"><span>{t("Vai trò")}</span><select value={memberRole} onChange={(event) => { setAdjustmentDirty(true); setMemberRole(event.target.value); }}><option value="TOPIC_MEMBER">{t("Thành viên")}</option><option value="TOPIC_SECRETARY">{t("Thư ký")}</option></select></label></>}</div>}<button className="button" disabled={busy || !requestReason.trim() || !allowed("project.adjustment.create") || (adjustmentKind === "scope" && !adjustmentTitle.trim() && !adjustmentSummary.trim()) || (adjustmentKind === "milestone" && (!milestoneId || !milestoneDate)) || (adjustmentKind === "membership" && (!memberId || (memberAction === "add" && !memberName.trim())))} onClick={() => void run("requests/adjustment", { proposedValues: adjustmentValues(), reason: requestReason })}>{t("Lưu nháp điều chỉnh")}</button></SectionCard> : null}
 
@@ -181,7 +220,23 @@ export function ProjectDetail({ id }: { id: string }) {
     {project.ethicsDossier || allowed("ethics-dossier.create") ? <SectionCard title="Hồ sơ đạo đức">{project.ethicsDossier ? <p>{t("Trạng thái:")} {t(ethicsDossierStatusLabel(project.ethicsDossier.status))}{project.ethicsDossier.submittedAt ? tf(" · Ngày nộp: {date}", { date: date(project.ethicsDossier.submittedAt) }) : ""}</p> : <p>{t("Đề tài chưa có hồ sơ đạo đức.")}</p>}<div className="button-row"><Link className="button" href={`/projects/${project.id}/ethics-dossier`}>{project.ethicsDossier ? t("Mở hồ sơ") : t("Tạo hồ sơ")}</Link></div></SectionCard> : null}
     {project.acceptanceDossier || allowed("acceptance-dossier.create") ? <SectionCard title="Hồ sơ nghiệm thu">{project.acceptanceDossier ? <p>{t("Trạng thái:")} {t(acceptanceDossierStatusLabel(project.acceptanceDossier.status))}{project.acceptanceDossier.submittedAt ? tf(" · Ngày nộp: {date}", { date: date(project.acceptanceDossier.submittedAt) }) : ""}</p> : <p>{t("Đề tài chưa có hồ sơ nghiệm thu.")}</p>}<div className="button-row"><Link className="button" href={`/projects/${project.id}/acceptance-dossier`}>{project.acceptanceDossier ? t("Mở hồ sơ") : t("Tạo hồ sơ")}</Link></div></SectionCard> : null}
     {["pending_acceptance", "accepted", "failed"].includes(project.status) && project.acceptanceDossier?.status === "submitted" ? <SectionCard title="Hội đồng nghiệm thu"><p>{project.status === "pending_acceptance" ? t("Lập hội đồng, trình ký thành lập và ghi kết quả nghiệm thu.") : tf("Kết quả nghiệm thu: {status}.", { status: t(projectStatusLabel(project.status)) })}</p><div className="button-row"><Link className="button" href={`/projects/${project.id}/acceptance-council`}>{t("Mở hội đồng nghiệm thu")}</Link></div></SectionCard> : null}
-    <RelatedDocumentsSection entityType="approved_project" entityId={project.id} canCreate={canManageRelatedDocuments} />
+    <RelatedDocumentsSection
+      entityType="approved_project"
+      entityId={project.id}
+      canCreate={canManageRelatedDocuments}
+      onEntityFileChanged={() => {
+        setFileSyncTick((n) => n + 1);
+        const targetId = id;
+        const filesReqId = ++filesRequestIdRef.current;
+        void listProjectFiles(targetId)
+          .then((next) => {
+            if (filesRequestIdRef.current === filesReqId && activeProjectIdRef.current === targetId) {
+              applyProjectFiles(next);
+            }
+          })
+          .catch(() => undefined);
+      }}
+    />
     <SectionCard title="Lịch sử đề tài">{!project.history.length ? <p>{t("Chưa có sự kiện.")}</p> : <ul>{project.history.map((item) => <li key={item.id}>{date(item.createdAt)} · {t(historyActionLabel(item.action))}{item.reason && item.reason !== historyActionLabel(item.action) ? ` · ${item.reason}` : ""}</li>)}</ul>}</SectionCard>
     <div className="button-row"><button className="button" type="button" onClick={() => void refresh()} disabled={busy}>{t("Tải lại đề tài")}</button></div>
   </div>;

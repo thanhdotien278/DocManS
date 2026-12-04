@@ -1362,6 +1362,28 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
     }
   };
 
+  const loadComponentModule = (relPath, customRequire) => {
+    const src = readFileSync(new URL(relPath, import.meta.url), "utf8");
+    const out = ts.transpileModule(src, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
+    }).outputText;
+    const modCtx = {
+      exports: {},
+      window: windowMock,
+      Error,
+      FormData: TestFormData,
+      File,
+      URL,
+      URLSearchParams,
+      require: customRequire
+    };
+    vm.runInNewContext(out, modCtx);
+    return modCtx.exports;
+  };
+
+  let realtimeExports;
+  let realtimeStatusExports;
+
   const context = {
     exports: {},
     window: windowMock,
@@ -1377,6 +1399,27 @@ function createPanelHarness({ account, apiMocks, confirmResult = true, lang = "v
       if (specifier === "@/components/auth/session-provider") return { useSession: () => ({ account }) };
       if (specifier === "@/components/documents/related-documents-directory") {
         return { RelatedDocumentsDirectory: () => jsx("div", { "data-testid": "related-documents-directory" }) };
+      }
+      if (specifier === "@/components/documents/document-realtime-status") {
+        if (!realtimeStatusExports) {
+          realtimeStatusExports = loadComponentModule("../apps/web/src/components/documents/document-realtime-status.tsx", (s) => {
+            if (s === "react/jsx-runtime") return jsxRuntime;
+            if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang }) };
+            throw new Error(`Unexpected import in document-realtime-status: ${s}`);
+          });
+        }
+        return realtimeStatusExports;
+      }
+      if (specifier === "@/lib/document-realtime") {
+        if (!realtimeExports) {
+          realtimeExports = loadComponentModule("../apps/web/src/lib/document-realtime.ts", (s) => {
+            if (s === "react") return reactStub;
+            if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+            if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+            throw new Error(`Unexpected import in document-realtime: ${s}`);
+          });
+        }
+        return realtimeExports;
       }
       if (specifier === "@/components/ui/confirm-dialog") {
         return {

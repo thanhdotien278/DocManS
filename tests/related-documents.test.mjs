@@ -1243,6 +1243,13 @@ function createRelatedSectionHarness({ props, apiMocks, sciDocsMock, confirmResu
   const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
 
   const realApi = loadRelatedDocumentsApi([], []);
+  let realtimeExports;
+  let realtimeStatusExports;
+  const loadHelper = (relPath, customRequire) => {
+    const ctx = { exports: {}, Error, Date, require: customRequire };
+    vm.runInNewContext(transpileTs(relPath, relPath.endsWith(".tsx")), ctx);
+    return ctx.exports;
+  };
   const context = {
     exports: {},
     Error,
@@ -1256,6 +1263,27 @@ function createRelatedSectionHarness({ props, apiMocks, sciDocsMock, confirmResu
       if (specifier === "react") return reactStub;
       if (specifier === "react/jsx-runtime") return jsxRuntime;
       if (specifier === "lucide-react") return iconProxy;
+      if (specifier === "@/components/documents/document-realtime-status") {
+        if (!realtimeStatusExports) {
+          realtimeStatusExports = loadHelper("apps/web/src/components/documents/document-realtime-status.tsx", (s) => {
+            if (s === "react/jsx-runtime") return jsxRuntime;
+            if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang }) };
+            throw new Error(`Unexpected import in document-realtime-status: ${s}`);
+          });
+        }
+        return realtimeStatusExports;
+      }
+      if (specifier === "@/lib/document-realtime") {
+        if (!realtimeExports) {
+          realtimeExports = loadHelper("apps/web/src/lib/document-realtime.ts", (s) => {
+            if (s === "react") return reactStub;
+            if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+            if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+            throw new Error(`Unexpected import in document-realtime: ${s}`);
+          });
+        }
+        return realtimeExports;
+      }
       if (specifier === "@/components/ui/confirm-dialog") {
         return {
           useConfirm: () => async (message, options) => {
@@ -2241,6 +2269,13 @@ function createRelatedDirectoryHarness({ apiMocks, lang = "vi", enDict = {} }) {
   const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
 
   const realApi = loadRelatedDocumentsApi([], []);
+  let realtimeExports;
+  let realtimeStatusExports;
+  const loadHelper = (relPath, customRequire) => {
+    const ctx = { exports: {}, Error, Date, setTimeout: (cb) => { const id = nextTimerId++; timers.push({ id, cb, cleared: false }); return id; }, clearTimeout: (id) => { const entry = timers.find((item) => item.id === id); if (entry) entry.cleared = true; }, require: customRequire };
+    vm.runInNewContext(transpileTs(relPath, relPath.endsWith(".tsx")), ctx);
+    return ctx.exports;
+  };
   const context = {
     exports: {},
     Error,
@@ -2267,6 +2302,27 @@ function createRelatedDirectoryHarness({ apiMocks, lang = "vi", enDict = {} }) {
         };
       }
       if (specifier === "lucide-react") return iconProxy;
+      if (specifier === "@/components/documents/document-realtime-status") {
+        if (!realtimeStatusExports) {
+          realtimeStatusExports = loadHelper("apps/web/src/components/documents/document-realtime-status.tsx", (s) => {
+            if (s === "react/jsx-runtime") return jsxRuntime;
+            if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang }) };
+            throw new Error(`Unexpected import in document-realtime-status: ${s}`);
+          });
+        }
+        return realtimeStatusExports;
+      }
+      if (specifier === "@/lib/document-realtime") {
+        if (!realtimeExports) {
+          realtimeExports = loadHelper("apps/web/src/lib/document-realtime.ts", (s) => {
+            if (s === "react") return reactStub;
+            if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+            if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+            throw new Error(`Unexpected import in document-realtime: ${s}`);
+          });
+        }
+        return realtimeExports;
+      }
       if (specifier === "@/components/ui/empty-state") {
         return {
           EmptyState: ({ title, message }) =>

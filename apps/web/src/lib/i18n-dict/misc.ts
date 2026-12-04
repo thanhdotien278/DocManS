@@ -461,5 +461,29 @@ export const EN: Record<string, string> = {
   "Không tìm thấy văn bản liên quan phù hợp": "No matching related documents",
   "Không có văn bản đề tài hoặc hội nghị nào khớp với bộ lọc hiện tại.": "No project or conference documents match the current filters.",
   "Chưa có văn bản nào được gắn với các đề tài, hồ sơ đề xuất hoặc hội nghị thuộc phạm vi truy cập của bạn.": "No documents have been linked to projects, proposals, or conferences within your access scope yet.",
-  "Danh sách văn bản Đề tài & Hội nghị": "Project and conference documents list"
+  "Danh sách văn bản Đề tài & Hội nghị": "Project and conference documents list",
+
+  // Đồng bộ thời gian thực văn bản qua SSE (Story 21.2)
+  "Trực tiếp (Real-time)": "Live (Real-time)",
+  "Đang kết nối lại": "Reconnecting",
+  "Đang kết nối...": "Connecting...",
+  "Đã ngắt kết nối": "Disconnected",
+  "Trạng thái đồng bộ thời gian thực: {status}": "Real-time sync status: {status}",
+  "Vừa có cập nhật mới: {summary}": "Just updated: {summary}",
+  "Nhật ký thay đổi trong phiên": "Session change log",
+  "Ẩn thông báo": "Dismiss",
+  "Văn bản": "Document",
+  "Vừa ban hành văn bản mới: {title}": "New document published: {title}",
+  "Vừa cập nhật văn bản: {title}": "Document updated: {title}",
+  "Đã cập nhật hiệu lực văn bản: {title}": "Document status updated: {title}",
+  "Đã xóa văn bản: {title}": "Document deleted: {title}",
+  "Một văn bản đã ngừng hiệu lực hoặc bị gỡ khỏi danh sách.": "A document is no longer active or was removed from the list.",
+  "Vừa thêm văn bản liên quan: {title}": "Related document added: {title}",
+  "Vừa cập nhật văn bản liên quan: {title}": "Related document updated: {title}",
+  "Đã xóa văn bản liên quan: {title}": "Related document deleted: {title}",
+  "Vừa tải lên tệp mới: {title}": "New file uploaded: {title}",
+  "Vừa cập nhật tệp: {title}": "File updated: {title}",
+  "Đã xóa tệp: {title}": "File deleted: {title}",
+  "Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực.": "The document you were viewing or editing has been deleted or deactivated.",
+  "Văn bản liên quan đang chỉnh sửa đã bị xóa.": "The related document you were editing has been deleted."
 };
