@@ -5,9 +5,11 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import type { Prisma } from "@prisma/client";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
+import { DocumentRealtimeService } from "../document-realtime/document-realtime.service.js";
 import { storageReadFailure, type ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { assertValidUpload, defaultFileConfig, readMaxUploadBytes, type FileModuleConfig } from "../modules/files/file-validation.js";
+import { notifyUsers } from "../notifications/notification-events.js";
 import type {
   CreateScientificDocumentDto,
   QueryScientificDocumentsDto,
@@ -16,6 +18,7 @@ import type {
 } from "./scientific-documents.dto.js";
 
 const MANAGER_ROLES: string[] = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"];
+const NOTIFIABLE_DOCUMENT_CATEGORIES = new Set(["PLAN", "LAW_REGULATION", "INTERNAL_REGULATION"]);
 const DOCUMENT_INCLUDE = {
   createdBy: {
     select: {
@@ -62,7 +65,8 @@ export class ScientificDocumentsService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly storage: ObjectStorage,
-    @Optional() @Inject("SCIENTIFIC_DOCUMENTS_FILE_CONFIG") private readonly fileConfig: FileModuleConfig = defaultFileConfig()
+    @Optional() @Inject("SCIENTIFIC_DOCUMENTS_FILE_CONFIG") private readonly fileConfig: FileModuleConfig = defaultFileConfig(),
+    @Optional() private readonly realtime?: DocumentRealtimeService
   ) {}
 
   private canManage(actor: SafeUserContext) {
@@ -327,6 +331,31 @@ export class ScientificDocumentsService {
           },
           select: VERSION_SELECT
         });
+        const txAny = tx as unknown as {
+          user?: { findMany?: (args: unknown) => Promise<Array<{ id: string }>> };
+          userNotification?: { createMany?: unknown };
+        };
+        if (
+          NOTIFIABLE_DOCUMENT_CATEGORIES.has(doc.category) &&
+          typeof txAny.user?.findMany === "function" &&
+          typeof txAny.userNotification?.createMany === "function"
+        ) {
+          const recipients = await tx.user.findMany({
+            where: { status: "active", id: { not: actor.id } },
+            select: { id: true }
+          });
+          await notifyUsers(tx as never, {
+            userIds: recipients.map((user) => user.id),
+            exclude: [actor.id],
+            type: "scientific-document.published",
+            title: `Ban hành văn bản mới: ${doc.documentNumber}`,
+            body: doc.title,
+            link: "/documents",
+            sourceType: "scientific_document",
+            sourceId: doc.id,
+            idempotencyKey: `scientific-document:${doc.id}:v1`
+          });
+        }
         return {
           ...doc,
           versionCount: 1,
@@ -334,6 +363,22 @@ export class ScientificDocumentsService {
         };
       })
     );
+
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: created.id,
+      documentId: created.id,
+      action: "created",
+      title: created.title,
+      category: created.category,
+      status: created.status,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      occurredAt: new Date().toISOString()
+    });
 
     await this.auditLog.record({
       action: "create-scientific-document",
@@ -400,15 +445,17 @@ export class ScientificDocumentsService {
       data.version = { increment: 1 };
     }
 
+    let previousStatus = existing.status;
     const updated = await this.withObjectCleanup(newObjectKey, () =>
       this.prisma.$transaction(async (tx) => {
         const current = await tx.scientificDocument.findFirst({
           where: { id, deletedAt: null },
-          select: { id: true }
+          select: { id: true, status: true }
         });
         if (!current) {
           throw new NotFoundException({ message: "Không tìm thấy văn bản để cập nhật." });
         }
+        previousStatus = current.status;
         await this.validateRelations(tx, id, organizationUnitId, replacedByDocumentId);
         let doc;
         try {
@@ -444,6 +491,22 @@ export class ScientificDocumentsService {
       })
     );
 
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: updated.id,
+      documentId: updated.id,
+      action: previousStatus !== updated.status ? "status_changed" : "updated",
+      title: updated.title,
+      category: updated.category,
+      status: updated.status,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      occurredAt: new Date().toISOString()
+    });
+
     await this.auditLog.record({
       action: "update-scientific-document",
       result: "success",
@@ -472,6 +535,25 @@ export class ScientificDocumentsService {
       data: {
         status: "DELETED",
         deletedAt: new Date()
+      }
+    });
+
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: deleted.id,
+      documentId: deleted.id,
+      action: "deleted",
+      title: deleted.title,
+      category: deleted.category,
+      status: deleted.status,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      occurredAt: new Date().toISOString(),
+      meta: {
+        previousStatus: existing.status
       }
     });
 

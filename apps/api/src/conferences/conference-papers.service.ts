@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
+import { DocumentRealtimeService } from "../document-realtime/document-realtime.service.js";
 import { storageReadFailure, type ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { assertValidUpload, defaultFileConfig, readUploadFileName, type FileModuleConfig } from "../modules/files/file-validation.js";
@@ -47,7 +48,8 @@ export class ConferencePapersService {
     private readonly auditLog: AuditLogService,
     private readonly storage: ObjectStorage,
     @Optional() private readonly notifications?: NotificationsService,
-    private readonly fileConfig: FileModuleConfig = defaultFileConfig()
+    private readonly fileConfig: FileModuleConfig = defaultFileConfig(),
+    @Optional() private readonly realtime?: DocumentRealtimeService
   ) {}
 
   private presentPaper(paper: PaperRecord, owner: boolean) {
@@ -164,6 +166,27 @@ export class ConferencePapersService {
     } catch (error) {
       if (upload) await this.storage.deleteObject?.(upload.objectKey).catch(() => undefined);
       throw error;
+    }
+    if (upload) {
+      this.realtime?.publish({
+        eventId: randomUUID(),
+        type: "entity_file.changed",
+        scope: "entity_file",
+        entityType: "scientific_conference",
+        entityId: paper.conferenceId,
+        documentId: upload.fileId,
+        action: "created",
+        title,
+        fileName: upload.originalFileName,
+        status: "active",
+        actorId: actor.id,
+        actorName: actor.displayName,
+        occurredAt: new Date().toISOString(),
+        meta: {
+          conferenceAccessMode: "paper",
+          paperOwnerId: paper.ownerId
+        }
+      });
     }
     await this.auditLog.record({ action: input.kind === "abstract" ? "submit-conference-abstract" : "submit-conference-full-paper", result: "success", actorId: actor.id, targetEntity: "conference-paper", targetEntityId: paper.id, username: actor.username, afterFacts: { versionId: created.id, versionNumber: created.versionNumber } });
     const officerId = paper.conference.officers[0]?.userId;

@@ -15,9 +15,11 @@ import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { canConference, canReadConferenceManagement, isConferenceParticipant } from "../conferences/conference-access.js";
 import { CONFERENCE_INCLUDE, conferenceFacts } from "../conferences/conference-support.js";
+import { DocumentRealtimeService } from "../document-realtime/document-realtime.service.js";
 import { storageReadFailure, type ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { assertValidUpload, defaultFileConfig, readMaxUploadBytes, readUploadFileName, type FileModuleConfig } from "../modules/files/file-validation.js";
+import { notifyUsers } from "../notifications/notification-events.js";
 import {
   APPROVED_PROJECT_ENTITY_TYPE,
   EVALUATION_FILE_PURPOSES,
@@ -49,6 +51,7 @@ const REPOSITORY_MANAGER_ROLES: readonly string[] = [
 ];
 
 const UPLOADED_RELATED_FILE_ENTITY_TYPE = "related_document";
+const IMPORTANT_RELATED_DOCUMENT_KINDS = new Set(["DECISION", "PLAN", "ANNOUNCEMENT"]);
 
 const RELATED_DOCUMENT_INCLUDE = {
   scientificDocument: {
@@ -193,7 +196,8 @@ export class RelatedDocumentsService {
     private readonly storage: ObjectStorage,
     @Optional() private readonly approvedProjects?: ApprovedProjectsService,
     @Optional() private readonly researchProposals?: ResearchProposalsService,
-    @Optional() @Inject("RELATED_DOCUMENTS_FILE_CONFIG") private readonly fileConfig: FileModuleConfig = defaultFileConfig()
+    @Optional() @Inject("RELATED_DOCUMENTS_FILE_CONFIG") private readonly fileConfig: FileModuleConfig = defaultFileConfig(),
+    @Optional() private readonly realtime?: DocumentRealtimeService
   ) {}
 
   private canManageRepository(actor: SafeUserContext) {
@@ -623,9 +627,48 @@ export class RelatedDocumentsService {
           include: RELATED_DOCUMENT_INCLUDE
         })) as RelatedDocumentRow;
 
+        const txAny = tx as unknown as {
+          user?: { findMany?: unknown };
+          userNotification?: { createMany?: unknown };
+        };
+        if (
+          IMPORTANT_RELATED_DOCUMENT_KINDS.has(created.documentKind) &&
+          typeof txAny.user?.findMany === "function" &&
+          typeof txAny.userNotification?.createMany === "function"
+        ) {
+          const recipientIds = await this.resolveNotificationRecipientIds(txClient, created.entityType, created.entityId);
+          await notifyUsers(tx, {
+            userIds: recipientIds,
+            exclude: [currentActor.id],
+            type: "related-document.created",
+            title: `Văn bản mới: ${created.title}`,
+            body: access.entityTitle,
+            link: access.entityLink,
+            sourceType: "related_document",
+            sourceId: created.id,
+            idempotencyKey: `related-document:${created.id}:created`
+          });
+        }
+
         return { created, access, currentActor };
       })
     );
+
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: result.created.entityType as RelatedDocumentEntityType,
+      entityId: result.created.entityId,
+      documentId: result.created.id,
+      action: "created",
+      title: result.created.title,
+      documentKind: result.created.documentKind,
+      status: result.created.status,
+      actorId: result.currentActor.id,
+      actorName: result.currentActor.displayName,
+      occurredAt: new Date().toISOString()
+    });
 
     await this.auditLog.record({
       action: "create-related-document",
@@ -694,6 +737,22 @@ export class RelatedDocumentsService {
       }
 
       return { existing, updated, access, currentActor };
+    });
+
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: result.updated.entityType as RelatedDocumentEntityType,
+      entityId: result.updated.entityId,
+      documentId: result.updated.id,
+      action: "updated",
+      title: result.updated.title,
+      documentKind: result.updated.documentKind,
+      status: result.updated.status,
+      actorId: result.currentActor.id,
+      actorName: result.currentActor.displayName,
+      occurredAt: new Date().toISOString()
     });
 
     await this.auditLog.record({
@@ -793,6 +852,22 @@ export class RelatedDocumentsService {
       }
 
       return { deleted, currentActor };
+    });
+
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: result.deleted.entityType as RelatedDocumentEntityType,
+      entityId: result.deleted.entityId,
+      documentId: result.deleted.id,
+      action: "deleted",
+      title: result.deleted.title,
+      documentKind: result.deleted.documentKind,
+      status: result.deleted.status,
+      actorId: result.currentActor.id,
+      actorName: result.currentActor.displayName,
+      occurredAt: new Date().toISOString()
     });
 
     await this.auditLog.record({
@@ -941,6 +1016,91 @@ export class RelatedDocumentsService {
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString()
     };
+  }
+
+  private async resolveNotificationRecipientIds(client: PrismaService, entityType: string, entityId: string): Promise<string[]> {
+    const now = new Date();
+    const activeWindow = {
+      status: "ACTIVE",
+      effectiveFrom: { lte: now },
+      OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }]
+    };
+
+    if (entityType === APPROVED_PROJECT_ENTITY_TYPE) {
+      const [members, officers] = await Promise.all([
+        typeof client.approvedProjectMember?.findMany === "function"
+          ? client.approvedProjectMember.findMany({
+              where: { projectId: entityId, userId: { not: null }, ...activeWindow },
+              select: { userId: true }
+            })
+          : [],
+        typeof client.projectManagementOfficer?.findMany === "function"
+          ? client.projectManagementOfficer.findMany({
+              where: { projectId: entityId, ...activeWindow },
+              select: { officerUserId: true }
+            })
+          : []
+      ]);
+      return [
+        ...members.map((m) => m.userId).filter((id): id is string => Boolean(id)),
+        ...officers.map((o) => o.officerUserId)
+      ];
+    }
+
+    if (entityType === RESEARCH_PROPOSAL_ENTITY_TYPE) {
+      const [proposal, members, officers] = await Promise.all([
+        typeof client.researchProposal?.findUnique === "function"
+          ? client.researchProposal.findUnique({ where: { id: entityId }, select: { ownerId: true } })
+          : null,
+        typeof client.proposalMember?.findMany === "function"
+          ? client.proposalMember.findMany({
+              where: { proposalId: entityId, userId: { not: null }, ...activeWindow },
+              select: { userId: true }
+            })
+          : [],
+        typeof client.proposalManagementOfficer?.findMany === "function"
+          ? client.proposalManagementOfficer.findMany({
+              where: { proposalId: entityId, ...activeWindow },
+              select: { officerUserId: true }
+            })
+          : []
+      ]);
+      return [
+        ...(proposal?.ownerId ? [proposal.ownerId] : []),
+        ...members.map((m) => m.userId).filter((id): id is string => Boolean(id)),
+        ...officers.map((o) => o.officerUserId)
+      ];
+    }
+
+    if (entityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) {
+      const conference =
+        typeof client.scientificConference?.findUnique === "function"
+          ? await client.scientificConference.findUnique({
+              where: { id: entityId },
+              select: { status: true }
+            })
+          : null;
+      const [officers, invitations] = await Promise.all([
+        typeof client.conferenceOfficer?.findMany === "function"
+          ? client.conferenceOfficer.findMany({
+              where: { conferenceId: entityId, revokedAt: null },
+              select: { userId: true }
+            })
+          : [],
+        conference?.status !== "draft" && typeof client.conferenceInvitation?.findMany === "function"
+          ? client.conferenceInvitation.findMany({
+              where: { conferenceId: entityId, userId: { not: null }, status: { in: ["sent", "accepted"] } },
+              select: { userId: true }
+            })
+          : []
+      ]);
+      return [
+        ...officers.map((o) => o.userId),
+        ...invitations.map((inv) => inv.userId).filter((id): id is string => Boolean(id))
+      ];
+    }
+
+    return [];
   }
 
   private async withObjectCleanup<T>(objectKey: string | null, write: () => Promise<T>) {

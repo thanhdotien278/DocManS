@@ -2,12 +2,14 @@ import { isSerializationFailure, joinedTransaction, runProposalMutation } from "
 import { ApprovedProjectsService } from "../../approved-projects/approved-projects.service.js";
 import { projectContextVersion } from "../../approved-projects/project-capability-v1.js";
 import { ResearchProposalsService } from "../../research-proposals/research-proposals.service.js";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { AuditLogService } from "../../auth/audit-log.service.js";
 import type { SafeUserContext } from "../../auth/auth.types.js";
+import { DocumentRealtimeService } from "../../document-realtime/document-realtime.service.js";
+import type { EntityFileChangedEvent } from "../../document-realtime/document-realtime.types.js";
 import type { ObjectStorage } from "../../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service.js";
 import { isInternalResearcherEligible } from "../../proposals-shared/proposal-access.js";
@@ -78,7 +80,8 @@ export class FilesService {
     private readonly participation: ProposalParticipationService,
     private readonly reviewAccess: ProposalReviewAccessService,
     private readonly config: FileModuleConfig = defaultFileConfig(),
-    private readonly managementOfficers: ProposalManagementOfficerService = new ProposalManagementOfficerService(prisma)
+    private readonly managementOfficers: ProposalManagementOfficerService = new ProposalManagementOfficerService(prisma),
+    @Optional() private readonly realtime?: DocumentRealtimeService
   ) {}
 
   private transactional = false;
@@ -88,7 +91,7 @@ export class FilesService {
     let uploadedKey: string | undefined;
     try {
       return await runProposalMutation(this.prisma, actor, proposalId, expected, async (tx, currentActor) => {
-        const service = new FilesService(tx, this.objectStorage, new AuditLogService(tx), new ProposalParticipationService(tx), new ProposalReviewAccessService(tx), this.config, new ProposalManagementOfficerService(tx));
+        const service = new FilesService(tx, this.objectStorage, new AuditLogService(tx), new ProposalParticipationService(tx), new ProposalReviewAccessService(tx), this.config, new ProposalManagementOfficerService(tx), this.realtime);
         service.transactional = true;
         try { return await work(service, currentActor); } finally { uploadedKey = service.uploadedObjectKey; }
       });
@@ -111,7 +114,7 @@ export class FilesService {
         const current = projectContextVersion(project);
         if (!expected || typeof expected !== "object" || Object.entries(current).some(([key, value]) => (expected as Record<string, unknown>)[key] !== value)) throw new ConflictException({ code: "CONTEXT_VERSION_MISMATCH" });
         const currentActor: SafeUserContext = { id: user.id, username: user.username ?? "", displayName: user.displayName, systemRole: user.systemRole as SafeUserContext["systemRole"], unit: user.unit, organizationScopes: user.organizationScopes.filter((scope) => scope.organizationUnit.status === "active").map((scope) => ({ id: scope.organizationUnit.id, code: scope.organizationUnit.code, name: scope.organizationUnit.name })) };
-        const scoped = new FilesService(joinedTransaction(tx), this.objectStorage, new AuditLogService(joinedTransaction(tx)), new ProposalParticipationService(joinedTransaction(tx)), new ProposalReviewAccessService(joinedTransaction(tx)), this.config, new ProposalManagementOfficerService(joinedTransaction(tx)));
+        const scoped = new FilesService(joinedTransaction(tx), this.objectStorage, new AuditLogService(joinedTransaction(tx)), new ProposalParticipationService(joinedTransaction(tx)), new ProposalReviewAccessService(joinedTransaction(tx)), this.config, new ProposalManagementOfficerService(joinedTransaction(tx)), this.realtime);
         scoped.transactional = true;
         try { return await work(scoped, currentActor); } finally { uploadedKey = scoped.uploadedObjectKey; }
       }, { isolationLevel: "Serializable", timeout: 15000 });
@@ -152,7 +155,7 @@ export class FilesService {
             .filter((scope) => scope.organizationUnit.status === "active")
             .map((scope) => ({ id: scope.organizationUnit.id, code: scope.organizationUnit.code, name: scope.organizationUnit.name }))
         };
-        const scoped = new FilesService(joinedTransaction(tx), this.objectStorage, new AuditLogService(joinedTransaction(tx)), new ProposalParticipationService(joinedTransaction(tx)), new ProposalReviewAccessService(joinedTransaction(tx)), this.config, new ProposalManagementOfficerService(joinedTransaction(tx)));
+        const scoped = new FilesService(joinedTransaction(tx), this.objectStorage, new AuditLogService(joinedTransaction(tx)), new ProposalParticipationService(joinedTransaction(tx)), new ProposalReviewAccessService(joinedTransaction(tx)), this.config, new ProposalManagementOfficerService(joinedTransaction(tx)), this.realtime);
         scoped.transactional = true;
         try { return await work(scoped, currentActor); } finally { uploadedKey = scoped.uploadedObjectKey; }
       }, { isolationLevel: "Serializable", timeout: 15000 });
@@ -164,11 +167,36 @@ export class FilesService {
   }
 
   async uploadFile(actor: SafeUserContext, input: FileUploadInput): Promise<any> {
-    if (!this.transactional && input.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) return this.mutateProject(actor, input.relatedEntityId, input.contextVersion, (s, a) => s.uploadFile(a, input));
-    if (!this.transactional && input.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE) return this.mutateProject(actor, (await this.findEthicsDossier(input.relatedEntityId)).projectId, input.contextVersion, (s, a) => s.uploadFile(a, input));
-    if (!this.transactional && input.relatedEntityType === ACCEPTANCE_DOSSIER_ENTITY_TYPE) return this.mutateProject(actor, (await this.findAcceptanceDossier(input.relatedEntityId)).projectId, input.contextVersion, (s, a) => s.uploadFile(a, input));
-    if (!this.transactional && input.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) return this.mutateConference(actor, input.relatedEntityId, input.contextVersion, (s, a) => s.uploadFile(a, input));
-    if (!this.transactional) return this.mutate(actor, input.relatedEntityId, input.contextVersion, (s, a) => s.uploadFile(a, input));
+    if (!this.transactional) {
+      let committedActor = actor;
+      const result =
+        input.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE
+          ? await this.mutateProject(actor, input.relatedEntityId, input.contextVersion, (s, a) => {
+              committedActor = a;
+              return s.uploadFile(a, input);
+            })
+          : input.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE
+            ? await this.mutateProject(actor, (await this.findEthicsDossier(input.relatedEntityId)).projectId, input.contextVersion, (s, a) => {
+                committedActor = a;
+                return s.uploadFile(a, input);
+              })
+            : input.relatedEntityType === ACCEPTANCE_DOSSIER_ENTITY_TYPE
+              ? await this.mutateProject(actor, (await this.findAcceptanceDossier(input.relatedEntityId)).projectId, input.contextVersion, (s, a) => {
+                  committedActor = a;
+                  return s.uploadFile(a, input);
+                })
+              : input.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE
+                ? await this.mutateConference(actor, input.relatedEntityId, input.contextVersion, (s, a) => {
+                    committedActor = a;
+                    return s.uploadFile(a, input);
+                  })
+                : await this.mutate(actor, input.relatedEntityId, input.contextVersion, (s, a) => {
+                    committedActor = a;
+                    return s.uploadFile(a, input);
+                  });
+      this.publishFileRealtime(committedActor, result, "created");
+      return result;
+    }
     this.assertSupportedEntity(input.relatedEntityType);
     const originalFileName = this.readFileName(input.originalFileName ?? input.fileName);
     const description = this.readDescription(input.description);
@@ -348,9 +376,25 @@ export class FilesService {
   async updateFile(actor: SafeUserContext, fileId: string, input: { description: string | null; contextVersion?: unknown }): Promise<any> {
     if (!this.transactional) {
       const file = await this.findReadableFile(actor, fileId);
-      if (file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) return this.mutateConference(actor, file.relatedEntityId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input));
-      const projectId = await this.mutationProjectId(file);
-      return projectId ? this.mutateProject(actor, projectId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input)) : this.mutate(actor, file.relatedEntityId, input.contextVersion, (s, a) => s.updateFile(a, fileId, input));
+      const projectId = file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE ? null : await this.mutationProjectId(file);
+      let committedActor = actor;
+      const result =
+        file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE
+          ? await this.mutateConference(actor, file.relatedEntityId, input.contextVersion, (s, a) => {
+              committedActor = a;
+              return s.updateFile(a, fileId, input);
+            })
+          : projectId
+            ? await this.mutateProject(actor, projectId, input.contextVersion, (s, a) => {
+                committedActor = a;
+                return s.updateFile(a, fileId, input);
+              })
+            : await this.mutate(actor, file.relatedEntityId, input.contextVersion, (s, a) => {
+                committedActor = a;
+                return s.updateFile(a, fileId, input);
+              });
+      this.publishFileRealtime(committedActor, result, "updated");
+      return result;
     }
     const record = await this.findReadableFile(actor, fileId);
     // Chỉ chứng từ kinh phí xét quyền theo mục đích; tệp hành chính đánh giá giữ cổng tải tệp hồ sơ (thư ký bị từ chối trước khi xét bất biến).
@@ -388,9 +432,25 @@ export class FilesService {
   async deleteFile(actor: SafeUserContext, fileId: string, contextVersion?: unknown): Promise<any> {
     if (!this.transactional) {
       const file = await this.findReadableFile(actor, fileId);
-      if (file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE) return this.mutateConference(actor, file.relatedEntityId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion));
-      const projectId = await this.mutationProjectId(file);
-      return projectId ? this.mutateProject(actor, projectId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion)) : this.mutate(actor, file.relatedEntityId, contextVersion, (s, a) => s.deleteFile(a, fileId, contextVersion));
+      const projectId = file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE ? null : await this.mutationProjectId(file);
+      let committedActor = actor;
+      const result =
+        file.relatedEntityType === SCIENTIFIC_CONFERENCE_ENTITY_TYPE
+          ? await this.mutateConference(actor, file.relatedEntityId, contextVersion, (s, a) => {
+              committedActor = a;
+              return s.deleteFile(a, fileId, contextVersion);
+            })
+          : projectId
+            ? await this.mutateProject(actor, projectId, contextVersion, (s, a) => {
+                committedActor = a;
+                return s.deleteFile(a, fileId, contextVersion);
+              })
+            : await this.mutate(actor, file.relatedEntityId, contextVersion, (s, a) => {
+                committedActor = a;
+                return s.deleteFile(a, fileId, contextVersion);
+              });
+      this.publishFileRealtime(committedActor, result, "deleted");
+      return result;
     }
     const record = await this.findReadableFile(actor, fileId);
     // Chỉ chứng từ kinh phí xét quyền theo mục đích; tệp hành chính đánh giá giữ cổng tải tệp hồ sơ (thư ký bị từ chối trước khi xét bất biến).
@@ -710,6 +770,33 @@ export class FilesService {
     const extension = path.extname(input.fileName).toLowerCase();
     const entityPath = input.relatedEntityType === RESEARCH_PROPOSAL_ENTITY_TYPE ? "research-proposals" : input.relatedEntityType;
     return `${entityPath}/${input.relatedEntityId}/${fileId}/${randomUUID()}${extension}`;
+  }
+
+  private publishFileRealtime(
+    actor: SafeUserContext,
+    file: ReturnType<FilesService["toFileResponse"]>,
+    action: "created" | "updated" | "deleted"
+  ) {
+    if (!this.realtime || !file) return;
+    this.realtime.publish({
+      eventId: randomUUID(),
+      type: "entity_file.changed",
+      scope: "entity_file",
+      entityType: file.relatedEntityType as EntityFileChangedEvent["entityType"],
+      entityId: file.relatedEntityId,
+      documentId: file.id,
+      action,
+      title: file.fileName,
+      fileName: file.fileName,
+      status: file.status,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      occurredAt: new Date().toISOString(),
+      meta: {
+        filePurpose: file.filePurpose,
+        uploadedById: file.uploadedById
+      }
+    });
   }
 
   private toFileResponse(record: FileRecord, options: { canMutate: boolean }) {

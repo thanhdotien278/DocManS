@@ -1,9 +1,10 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { ApprovedProjectsService } from "../approved-projects/approved-projects.service.js";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import { REGISTRATION_APPROVER_ROLES, type SafeUserContext } from "../auth/auth.types.js";
-import { canReadConferenceManagement } from "../conferences/conference-access.js";
+import { canReadConferenceManagement, isConferenceParticipant } from "../conferences/conference-access.js";
+import { CONFERENCE_INCLUDE, conferenceFacts } from "../conferences/conference-support.js";
 import { logJson } from "../infrastructure/observability/log.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { actorConflicted, canViewApproval, type ApprovalSubmissionRow } from "../proposals-shared/approval-routing.js";
@@ -74,7 +75,7 @@ export class NotificationsService {
     }
   }
 
-  private async authorized(actor: SafeUserContext, rows: NotificationRow[]) {
+  async authorized(actor: SafeUserContext, rows: NotificationRow[]) {
     const idsOf = (type: string) => [...new Set(rows.filter((row) => row.sourceType === type).map((row) => row.sourceId))];
     const allowed = new Set<string>();
     const asOf = new Date();
@@ -175,6 +176,80 @@ export class NotificationsService {
         const hasInvitation = conference.invitations.some((inv) => inv.userId === actor.id && ["sent", "accepted", "declined", "revoked"].includes(inv.status));
         if (isManagement) allowed.add(`conference_management:${conference.id}`);
         if (hasInvitation) allowed.add(`conference:${conference.id}`);
+      }
+    }
+
+    const scientificDocIds = idsOf("scientific_document");
+    if (scientificDocIds.length) {
+      const isDocManager = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"].includes(actor.systemRole);
+      const docs = await this.prisma.scientificDocument.findMany({
+        where: {
+          id: { in: scientificDocIds },
+          deletedAt: null,
+          ...(isDocManager ? {} : { status: "ACTIVE" })
+        },
+        select: { id: true }
+      });
+      for (const doc of docs) allowed.add(`scientific_document:${doc.id}`);
+    }
+
+    const relatedDocIds = idsOf("related_document");
+    if (relatedDocIds.length) {
+      const relatedDocs = await this.prisma.relatedDocument.findMany({
+        where: { id: { in: relatedDocIds }, deletedAt: null, status: { not: "DELETED" } },
+        select: { id: true, entityType: true, entityId: true }
+      });
+      const readableCache = new Map<string, boolean>();
+      const canReadEntity = async (entityType: string, entityId: string): Promise<boolean> => {
+        const key = `${entityType}:${entityId}`;
+        if (readableCache.has(key)) return readableCache.get(key)!;
+        let readable = false;
+        if (entityType === "approved_project") {
+          const projects = new ApprovedProjectsService(this.prisma, new AuditLogService(this.prisma));
+          readable = !!(await projects.getProject(actor, entityId).catch((error) => {
+            if (error instanceof ForbiddenException || error instanceof NotFoundException || error instanceof ConflictException) return null;
+            throw error;
+          }));
+        } else if (entityType === "research_proposal") {
+          const proposal = await this.prisma.researchProposal.findUnique({
+            where: { id: entityId },
+            select: { id: true, ownerId: true, status: true, hostOrganizationUnitId: true, createdAt: true }
+          });
+          if (proposal) {
+            const participationSvc = this.participation ?? new ProposalParticipationService(this.prisma);
+            const reviewAccessSvc = this.reviewAccess ?? new ProposalReviewAccessService(this.prisma);
+            const managementOfficersSvc = this.managementOfficers ?? new ProposalManagementOfficerService(this.prisma);
+            const [participation, reviewAccess, officer] = await Promise.all([
+              participationSvc.resolveForProposal(actor.id, proposal, undefined, asOf),
+              reviewAccessSvc.resolveForProposal(actor.id, proposal.id, asOf),
+              managementOfficersSvc.resolveForProposal(proposal.id, asOf)
+            ]);
+            readable = canReadProposal(actor, proposal, participation, reviewAccess, officer);
+          }
+        } else if (entityType === "scientific_conference") {
+          const conference = await this.prisma.scientificConference.findUnique({
+            where: { id: entityId },
+            include: CONFERENCE_INCLUDE
+          });
+          if (conference) {
+            if (canReadConferenceManagement(actor, conferenceFacts(conference))) {
+              readable = true;
+            } else if (conference.status !== "draft") {
+              const invitation = await this.prisma.conferenceInvitation.findFirst({
+                where: { conferenceId: entityId, userId: actor.id, status: { in: ["sent", "accepted"] } },
+                select: { userId: true, status: true }
+              });
+              readable = isConferenceParticipant(actor, invitation);
+            }
+          }
+        }
+        readableCache.set(key, readable);
+        return readable;
+      };
+      for (const rel of relatedDocs) {
+        if (await canReadEntity(rel.entityType, rel.entityId)) {
+          allowed.add(`related_document:${rel.id}`);
+        }
       }
     }
 

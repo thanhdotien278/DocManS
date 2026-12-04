@@ -1,9 +1,10 @@
 import type { Prisma } from "@prisma/client";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
+import { DocumentRealtimeService } from "../document-realtime/document-realtime.service.js";
 import { storageReadFailure, type ObjectStorage } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { assertValidUpload, defaultFileConfig, readUploadFileName, type FileModuleConfig } from "../modules/files/file-validation.js";
@@ -65,7 +66,8 @@ export class ConferenceProgramService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly storage: ObjectStorage,
-    private readonly fileConfig: FileModuleConfig = defaultFileConfig()
+    private readonly fileConfig: FileModuleConfig = defaultFileConfig(),
+    @Optional() private readonly realtime?: DocumentRealtimeService
   ) {}
 
   private async loadConference(actor: SafeUserContext, conferenceId: string, action?: ConferenceAction) {
@@ -331,6 +333,24 @@ export class ConferenceProgramService {
       await this.storage.deleteObject?.(objectKey).catch(() => undefined);
       throw error;
     }
+    this.realtime?.publish({
+      eventId: randomUUID(),
+      type: "entity_file.changed",
+      scope: "entity_file",
+      entityType: "scientific_conference",
+      entityId: conferenceId,
+      documentId: fileId,
+      action: "created",
+      title: `Kỷ yếu hội nghị (phiên bản ${versionNumber})`,
+      fileName: originalFileName,
+      status: "active",
+      actorId: actor.id,
+      actorName: actor.displayName,
+      occurredAt: new Date().toISOString(),
+      meta: {
+        conferenceAccessMode: "proceedings"
+      }
+    });
     await this.auditLog.record({ action: "upload-conference-proceedings", result: "success", actorId: actor.id, targetEntity: "scientific-conference", targetEntityId: conferenceId, username: actor.username, afterFacts: { versionNumber, fileId } });
     return this.getProgram(actor, conferenceId);
   }

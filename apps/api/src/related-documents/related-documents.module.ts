@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { ApprovedProjectsService } from "../approved-projects/approved-projects.service.js";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import { AuthModule } from "../auth/auth.module.js";
+import { DocumentRealtimeModule } from "../document-realtime/document-realtime.module.js";
+import { DocumentRealtimeService } from "../document-realtime/document-realtime.service.js";
 import { MinioObjectStorageService } from "../infrastructure/minio/minio-object-storage.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import type { FileModuleConfig } from "../modules/files/file-validation.js";
@@ -13,7 +15,7 @@ import { RelatedDocumentsController } from "./related-documents.controller.js";
 import { RelatedDocumentsService } from "./related-documents.service.js";
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, DocumentRealtimeModule],
   controllers: [RelatedDocumentsController],
   providers: [
     PrismaService,
@@ -32,15 +34,17 @@ import { RelatedDocumentsService } from "./related-documents.service.js";
         storage: MinioObjectStorageService,
         approvedProjects: ApprovedProjectsService,
         researchProposals: ResearchProposalsService,
-        fileConfig?: FileModuleConfig
-      ) => new RelatedDocumentsService(prisma, auditLog, storage, approvedProjects, researchProposals, fileConfig),
+        fileConfig?: FileModuleConfig,
+        realtime?: DocumentRealtimeService
+      ) => new RelatedDocumentsService(prisma, auditLog, storage, approvedProjects, researchProposals, fileConfig, realtime),
       inject: [
         PrismaService,
         AuditLogService,
         MinioObjectStorageService,
         ApprovedProjectsService,
         ResearchProposalsService,
-        { token: "RELATED_DOCUMENTS_FILE_CONFIG", optional: true }
+        { token: "RELATED_DOCUMENTS_FILE_CONFIG", optional: true },
+        { token: DocumentRealtimeService, optional: true }
       ]
     }
   ],

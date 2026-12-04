@@ -18,6 +18,7 @@ type ResponseLike = {
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const SLOW_REQUEST_MS = 1000;
+const SSE_STREAM_PATH = "/api/v1/documents/stream";
 
 /** Request id nhận từ nginx (X-Request-Id) hoặc tự tạo; gắn vào request và trả lại trong header response. */
 export function readRequestId(header: string | string[] | undefined) {
@@ -27,12 +28,16 @@ export function readRequestId(header: string | string[] | undefined) {
 
 /**
  * Mặc định ("errors") chỉ log request lỗi 5xx hoặc chậm hơn 1 giây để giữ dung lượng log gọn.
+ * Kết nối SSE mở dài hạn nên bỏ qua cảnh báo slow-request khi status < 500.
  * LOG_REQUESTS=all để điều tra, LOG_REQUESTS=off để tắt.
  */
-export function shouldLogRequest(mode: string | undefined, status: number, durationMs: number) {
+export function shouldLogRequest(mode: string | undefined, status: number, durationMs: number, path?: string) {
   if (mode === "off") return false;
   if (mode === "all") return true;
-  return status >= 500 || durationMs >= SLOW_REQUEST_MS;
+  if (status >= 500) return true;
+  const normalizedPath = path && path.length > 1 ? path.replace(/\/+$/, "") : path;
+  if (normalizedPath === SSE_STREAM_PATH) return false;
+  return durationMs >= SLOW_REQUEST_MS;
 }
 
 export function requestContextMiddleware(mode = process.env.LOG_REQUESTS) {
@@ -43,8 +48,8 @@ export function requestContextMiddleware(mode = process.env.LOG_REQUESTS) {
     const started = process.hrtime.bigint();
     res.on("finish", () => {
       const durationMs = Number((process.hrtime.bigint() - started) / 1_000_000n);
-      if (!shouldLogRequest(mode, res.statusCode, durationMs)) return;
       const path = (req.originalUrl ?? req.url ?? "").split("?")[0];
+      if (!shouldLogRequest(mode, res.statusCode, durationMs, path)) return;
       logJson(res.statusCode >= 500 ? "error" : "info", "request", {
         requestId,
         method: req.method,
