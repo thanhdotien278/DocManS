@@ -407,7 +407,7 @@ export class ManagementPortfoliosService {
           continue;
         }
 
-        const officer = await replaceProposalManagementOfficer(tx as unknown as PrismaService, {
+        const officer = await replaceProposalManagementOfficer(tx, {
           proposalId: proposal.id,
           officerUserId: matched.officerUserId,
           assignedById: actor.id,
