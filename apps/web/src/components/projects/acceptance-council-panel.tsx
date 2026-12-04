@@ -10,6 +10,7 @@ import { ReasonDialog } from "@/components/research-proposals/proposal-council-p
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { INSTITUTION_NAME } from "@/lib/institution";
 import { useI18n } from "@/lib/i18n";
 import { acceptanceCouncilDecisionDocument, productPanelDecisionDocument } from "@/lib/decision-templates";
 import {
@@ -506,7 +507,7 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
         isOpen={docModal === "council"}
         onClose={() => setDocModal(null)}
         title={t("Quyết định thành lập Hội đồng đánh giá, nghiệm thu đề tài")}
-        subtitle={t("Mẫu QĐ 4626/QĐ-HVQY — Học viện Quân y")}
+        subtitle={tf("Quyết định thành lập Hội đồng nghiệm thu - {name}", { name: INSTITUTION_NAME })}
         html={docModal === "council" ? buildDecisionHtml(acceptanceCouncilDecisionDocument(acceptanceCouncilInput)) : ""}
         onDownloadWord={() => exportAcceptanceCouncilDecisionWord(acceptanceCouncilInput)}
       />
@@ -514,7 +515,7 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
         isOpen={docModal === "product"}
         onClose={() => setDocModal(null)}
         title={t("Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN")}
-        subtitle={t("Mẫu QĐ 4626/QĐ-HVQY — Học viện Quân y")}
+        subtitle={tf("Quyết định thành lập Tổ thẩm định sản phẩm - {name}", { name: INSTITUTION_NAME })}
         html={docModal === "product" ? buildDecisionHtml(productPanelDecisionDocument(productPanelInput)) : ""}
         onDownloadWord={() => exportProductPanelDecisionWord(productPanelInput)}
       />
