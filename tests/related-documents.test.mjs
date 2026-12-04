@@ -3,6 +3,9 @@ import "reflect-metadata";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import vm from "node:vm";
+import ts from "typescript";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../dist/apps/api/app.module.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -1032,5 +1035,1182 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       await app?.close();
       process.env.DATABASE_URL = originalUrl;
     }
+  });
+});
+
+const nodeRequire = createRequire(import.meta.url);
+const jsxRuntime = nodeRequire("react/jsx-runtime");
+const { renderToStaticMarkup } = nodeRequire("react-dom/server");
+
+function transpileTs(relPath, jsx = false) {
+  const source = readFileSync(new URL(`../${relPath}`, import.meta.url), "utf8");
+  return ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+      ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {})
+    }
+  }).outputText;
+}
+
+function loadRelatedDocumentsApi(fetchCalls, responseQueue, { rejectWith = null } = {}) {
+  const compiled = transpileTs("apps/web/src/lib/related-documents-api.ts");
+  const context = {
+    exports: {},
+    Error,
+    URLSearchParams,
+    require(specifier) {
+      if (specifier === "@/lib/csrf") {
+        return {
+          apiFetch: async (url, init) => {
+            fetchCalls.push({ url, init });
+            if (rejectWith) throw rejectWith;
+            return responseQueue.shift() ?? { ok: true, json: async () => ({}) };
+          }
+        };
+      }
+      if (specifier === "@/lib/session") {
+        return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(compiled, context);
+  return context.exports;
+}
+
+function loadMergedEnDict() {
+  const loadDict = (relPath) => {
+    const ctx = {
+      exports: {},
+      require(specifier) {
+        if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "Học viện Quân y" };
+        throw new Error(`Unexpected import in dict: ${specifier}`);
+      }
+    };
+    vm.runInNewContext(transpileTs(relPath), ctx);
+    return ctx.exports.EN;
+  };
+  const i18nEnCtx = {
+    exports: {},
+    require(specifier) {
+      const map = {
+        "@/lib/i18n-dict/research-proposals": "apps/web/src/lib/i18n-dict/research-proposals.ts",
+        "@/lib/i18n-dict/admin": "apps/web/src/lib/i18n-dict/admin.ts",
+        "@/lib/i18n-dict/projects": "apps/web/src/lib/i18n-dict/projects.ts",
+        "@/lib/i18n-dict/researcher-profiles": "apps/web/src/lib/i18n-dict/researcher-profiles.ts",
+        "@/lib/i18n-dict/conferences": "apps/web/src/lib/i18n-dict/conferences.ts",
+        "@/lib/i18n-dict/dashboard-reports": "apps/web/src/lib/i18n-dict/dashboard-reports.ts",
+        "@/lib/i18n-dict/misc": "apps/web/src/lib/i18n-dict/misc.ts"
+      };
+      if (map[specifier]) return { EN: loadDict(map[specifier]) };
+      throw new Error(`Unexpected import in i18n-en: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(transpileTs("apps/web/src/lib/i18n-en.ts"), i18nEnCtx);
+  return i18nEnCtx.exports.EN_TEXT;
+}
+
+function createHookRunner() {
+  const states = [];
+  const refs = [];
+  const memos = [];
+  const lastEffectDeps = [];
+  const effectCleanups = [];
+  let pendingEffects = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let memoCursor = 0;
+  let effectCursor = 0;
+  const depsChanged = (prev, next) =>
+    !prev || !next || prev.length !== next.length || next.some((v, i) => !Object.is(v, prev[i]));
+
+  const reactStub = {
+    useState(initial) {
+      const idx = stateCursor++;
+      if (!(idx in states)) states[idx] = typeof initial === "function" ? initial() : initial;
+      return [
+        states[idx],
+        (val) => {
+          states[idx] = typeof val === "function" ? val(states[idx]) : val;
+        }
+      ];
+    },
+    useRef(initial) {
+      const idx = refCursor++;
+      if (!(idx in refs)) refs[idx] = { current: initial };
+      return refs[idx];
+    },
+    useMemo(fn, deps) {
+      const idx = memoCursor++;
+      if (!(idx in memos) || depsChanged(memos[idx].deps, deps)) {
+        memos[idx] = { value: fn(), deps };
+      }
+      return memos[idx].value;
+    },
+    useCallback(fn, deps) {
+      const idx = memoCursor++;
+      if (!(idx in memos) || depsChanged(memos[idx].deps, deps)) {
+        memos[idx] = { value: fn, deps };
+      }
+      return memos[idx].value;
+    },
+    useEffect(fn, deps) {
+      const idx = effectCursor++;
+      if (depsChanged(lastEffectDeps[idx], deps)) {
+        lastEffectDeps[idx] = deps;
+        pendingEffects.push({ idx, fn });
+      }
+    }
+  };
+
+  const resetCursors = () => {
+    stateCursor = 0;
+    refCursor = 0;
+    memoCursor = 0;
+    effectCursor = 0;
+  };
+  const flush = async () => {
+    for (let round = 0; round < 3; round += 1) {
+      while (pendingEffects.length > 0) {
+        const queue = pendingEffects;
+        pendingEffects = [];
+        for (const { idx, fn } of queue) {
+          if (typeof effectCleanups[idx] === "function") effectCleanups[idx]();
+          effectCleanups[idx] = fn();
+        }
+      }
+      for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    }
+  };
+  const unmount = () => {
+    for (let i = 0; i < effectCleanups.length; i += 1) {
+      if (typeof effectCleanups[i] === "function") {
+        effectCleanups[i]();
+        effectCleanups[i] = undefined;
+      }
+    }
+  };
+  return { reactStub, resetCursors, flush, unmount };
+}
+
+function findElements(node, predicate, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) findElements(child, predicate, out);
+    return out;
+  }
+  if ("type" in node && "props" in node) {
+    if (predicate(node)) out.push(node);
+    if (node.props?.children !== undefined) findElements(node.props.children, predicate, out);
+    if (node.props?.action !== undefined) findElements(node.props.action, predicate, out);
+  }
+  return out;
+}
+
+function extractText(node) {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join("");
+  if (typeof node === "object" && "props" in node) return extractText(node.props?.children);
+  return "";
+}
+
+function createRelatedSectionHarness({ props, apiMocks, sciDocsMock, confirmResult = true, lang = "vi", enDict = {} }) {
+  const { reactStub, resetCursors, flush, unmount } = createHookRunner();
+  const confirmCalls = [];
+  const confirmOption = typeof confirmResult === "function" ? confirmResult : () => confirmResult;
+  const base = (vi) => vi.split("|")[0];
+  const t = (vi) => (lang === "en" ? enDict[vi] ?? enDict[base(vi)] ?? base(vi) : base(vi));
+  const tf = (vi, vars) => t(vi).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  const { jsx, jsxs } = jsxRuntime;
+  const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
+
+  const realApi = loadRelatedDocumentsApi([], []);
+  const context = {
+    exports: {},
+    Error,
+    FormData,
+    File,
+    URL,
+    URLSearchParams,
+    Intl,
+    Date,
+    require(specifier) {
+      if (specifier === "react") return reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "lucide-react") return iconProxy;
+      if (specifier === "@/components/ui/confirm-dialog") {
+        return {
+          useConfirm: () => async (message, options) => {
+            confirmCalls.push({ message, options });
+            return confirmOption(message, options);
+          }
+        };
+      }
+      if (specifier === "@/components/ui/dialog") {
+        return { Dialog: ({ label, children }) => jsx("dialog", { "aria-label": label, children }) };
+      }
+      if (specifier === "@/components/ui/empty-state") {
+        return {
+          EmptyState: ({ title, message }) =>
+            jsxs("div", { className: "empty-state", children: [jsx("strong", { children: t(title) }), jsx("p", { children: t(message) })] })
+        };
+      }
+      if (specifier === "@/components/ui/section-card") {
+        return {
+          SectionCard: ({ title, subtitle, action, children }) =>
+            jsxs("section", { className: "section-card", children: [jsx("h2", { children: t(title) }), subtitle ? jsx("p", { children: t(subtitle) }) : null, action, children] })
+        };
+      }
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang }) };
+      if (specifier === "@/lib/related-documents-api") {
+        return {
+          ...realApi,
+          ...apiMocks
+        };
+      }
+      if (specifier === "@/lib/scientific-documents-api") {
+        return { listScientificDocuments: sciDocsMock ?? (async () => []) };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(transpileTs("apps/web/src/components/documents/related-documents-section.tsx", true), context);
+  const { RelatedDocumentsSection } = context.exports;
+
+  const render = (nextProps = props) => {
+    resetCursors();
+    const tree = RelatedDocumentsSection(nextProps);
+    return { tree, html: renderToStaticMarkup(tree) };
+  };
+  return { render, flush, unmount, confirmCalls };
+}
+
+describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and ProjectDetail/ConferenceDetail integration", () => {
+  it("serializes filters, handles FormData vs JSON create, validates blank ids on update/delete, and maps 413/empty/non-JSON/AbortError", async () => {
+    const fetchCalls = [];
+    const responseQueue = [
+      { ok: true, json: async () => ({ documents: [{ id: "rd-1" }] }) },
+      { ok: true, json: async () => ({ documents: [{ id: "rd-2" }] }) },
+      { ok: true, json: async () => ({ document: { id: "rd-file" } }) },
+      { ok: true, json: async () => ({ document: { id: "rd-link" } }) },
+      { ok: true, json: async () => ({ document: { id: "rd-patched" } }) },
+      { ok: true, json: async () => ({ success: true, id: "rd-1" }) },
+      { ok: false, status: 413, json: async () => ({ message: "File too large", statusCode: 413 }) },
+      { ok: false, status: 400, json: async () => ({ message: ["Trường không hợp lệ", "Lỗi 2"] }) },
+      { ok: false, status: 400, json: async () => ({ message: "" }) },
+      { ok: false, status: 400, json: async () => ({ message: [] }) },
+      { ok: false, status: 502, json: async () => { throw new SyntaxError("Unexpected token <"); } }
+    ];
+    const api = loadRelatedDocumentsApi(fetchCalls, responseQueue);
+
+    assert.deepEqual(Object.keys(api.DOCUMENT_KIND_LABELS), [...api.DOCUMENT_KINDS]);
+    assert.equal(api.DOCUMENT_KIND_LABELS.PLAN, "Kế hoạch");
+    assert.equal(api.getRelatedDocumentDownloadUrl("rd/1"), "https://api.example.test/api/v1/related-documents/rd%2F1/download");
+
+    const listAll = await api.listRelatedDocuments({ entityType: "ALL", documentKind: "ALL" });
+    assert.equal(listAll.length, 1);
+    assert.equal(fetchCalls[0].url, "https://api.example.test/api/v1/related-documents");
+
+    await api.listRelatedDocuments({
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentKind: "DECISION",
+      search: " 1280 ",
+      status: "ARCHIVED"
+    });
+    const parsed = new URL(fetchCalls[1].url);
+    assert.equal(parsed.searchParams.get("entityType"), "approved_project");
+    assert.equal(parsed.searchParams.get("entityId"), "proj-1");
+    assert.equal(parsed.searchParams.get("documentKind"), "DECISION");
+    assert.equal(parsed.searchParams.get("search"), "1280");
+    assert.equal(parsed.searchParams.get("status"), "ARCHIVED");
+
+    const fd = new FormData();
+    fd.set("entityType", "approved_project");
+    fd.set("entityId", "proj-1");
+    fd.set("documentKind", "DECISION");
+    fd.set("title", "Quyết định giao nhiệm vụ");
+    const createdFile = await api.createRelatedDocumentFromFile(fd);
+    assert.equal(createdFile.document.id, "rd-file");
+    assert.equal(fetchCalls[2].init.method, "POST");
+    assert.equal(fetchCalls[2].init.body, fd);
+    assert.equal(fetchCalls[2].init.headers, undefined);
+
+    const createdLink = await api.createRelatedDocumentFromLink({
+      entityType: "scientific_conference",
+      entityId: "conf-1",
+      documentKind: "PLAN",
+      title: "Kế hoạch hội nghị",
+      scientificDocumentId: "sd-1"
+    });
+    assert.equal(createdLink.document.id, "rd-link");
+    assert.equal(fetchCalls[3].init.method, "POST");
+    assert.equal(fetchCalls[3].init.headers["Content-Type"], "application/json");
+    assert.equal(JSON.parse(fetchCalls[3].init.body).scientificDocumentId, "sd-1");
+
+    const updated = await api.updateRelatedDocument("rd/1", { title: "Mới", documentNumber: null, status: "ARCHIVED" });
+    assert.equal(updated.document.id, "rd-patched");
+    assert.equal(fetchCalls[4].url, "https://api.example.test/api/v1/related-documents/rd%2F1");
+    assert.equal(fetchCalls[4].init.method, "PATCH");
+
+    const removed = await api.deleteRelatedDocument("rd/1");
+    assert.equal(removed.success, true);
+    assert.equal(fetchCalls[5].init.method, "DELETE");
+
+    const callsBeforeBlank = fetchCalls.length;
+    await assert.rejects(() => api.updateRelatedDocument("  ", { title: "x" }), /Không tìm thấy văn bản liên quan\./);
+    await assert.rejects(() => api.deleteRelatedDocument("  "), /Không tìm thấy văn bản liên quan\./);
+    assert.equal(fetchCalls.length, callsBeforeBlank);
+
+    await assert.rejects(() => api.createRelatedDocumentFromFile(fd), /Tệp vượt quá dung lượng cho phép\./);
+    await assert.rejects(() => api.listRelatedDocuments(), /Trường không hợp lệ/);
+    await assert.rejects(() => api.listRelatedDocuments(), /Không thể tải danh sách văn bản liên quan\./);
+    await assert.rejects(() => api.updateRelatedDocument("rd-1", { title: "x" }), /Không thể cập nhật văn bản liên quan\./);
+    await assert.rejects(() => api.deleteRelatedDocument("rd-1"), /Không thể xóa văn bản liên quan\./);
+
+    const netApi = loadRelatedDocumentsApi([], [], { rejectWith: new Error("ECONNREFUSED") });
+    await assert.rejects(() => netApi.listRelatedDocuments(), /Không kết nối được tới máy chủ/);
+
+    const abortErr = Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+    const abortApi = loadRelatedDocumentsApi([], [], { rejectWith: abortErr });
+    await assert.rejects(() => abortApi.listRelatedDocuments(), (err) => err === abortErr);
+  });
+
+  it("renders EN labels without dict collisions, handles status tabs, upload/link/edit/delete edge cases, errors, and race guards", async () => {
+    const enDict = loadMergedEnDict();
+    assert.equal(enDict["Đang áp dụng"], "Enforced");
+    assert.equal(enDict["Đang áp dụng|relatedDoc"], "Active");
+
+    const listQueries = [];
+    const fileCreates = [];
+    const linkCreates = [];
+    const updates = [];
+    const deletes = [];
+    const docs = [
+      {
+        id: "rd-plan",
+        entityType: "approved_project",
+        entityId: "proj-1",
+        entityCode: "DT-01",
+        entityTitle: "Đề tài 1",
+        entityLink: "/projects/proj-1",
+        documentKind: "PLAN",
+        title: "Kế hoạch | 2026",
+        documentNumber: "01/KH",
+        issuingAuthority: "Học viện Quân y",
+        issuedDate: "2026-06-01T00:00:00.000Z",
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "SCIENTIFIC_DOCUMENT",
+        scientificDocument: {
+          id: "sd-1",
+          documentNumber: "01/KH-HVQY",
+          title: "Kế hoạch tổng thể",
+          category: "PLAN",
+          status: "ACTIVE",
+          fileName: "kh.pdf",
+          fileSize: 2048,
+          mimeType: "application/pdf"
+        },
+        fileRecord: null,
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u-1", displayName: "A" },
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z"
+      },
+      {
+        id: "rd-hidden",
+        entityType: "approved_project",
+        entityId: "proj-1",
+        entityCode: "DT-01",
+        entityTitle: "Đề tài 1",
+        entityLink: "/projects/proj-1",
+        documentKind: "REPORT",
+        title: "Báo cáo hết hiệu lực",
+        documentNumber: null,
+        issuingAuthority: null,
+        issuedDate: null,
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "SCIENTIFIC_DOCUMENT",
+        scientificDocument: null,
+        fileRecord: null,
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u-1", displayName: "A" },
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z"
+      },
+      {
+        id: "rd-uploaded",
+        entityType: "approved_project",
+        entityId: "proj-1",
+        entityCode: "DT-01",
+        entityTitle: "Đề tài 1",
+        entityLink: "/projects/proj-1",
+        documentKind: "DECISION",
+        title: "Quyết định riêng",
+        documentNumber: "1280/QĐ",
+        issuingAuthority: "Học viện Quân y",
+        issuedDate: "2026-06-02T00:00:00.000Z",
+        note: "Tệp nội bộ",
+        status: "ACTIVE",
+        sourceMode: "UPLOADED_FILE",
+        scientificDocument: null,
+        fileRecord: {
+          id: "fr-1",
+          fileName: "qd-rieng.docx",
+          fileSize: 1536,
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        },
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u-1", displayName: "A" },
+        createdAt: "2026-06-02T00:00:00.000Z",
+        updatedAt: "2026-06-02T00:00:00.000Z"
+      },
+      {
+        id: "rd-mgr-inactive",
+        entityType: "approved_project",
+        entityId: "proj-1",
+        entityCode: "DT-01",
+        entityTitle: "Đề tài 1",
+        entityLink: "/projects/proj-1",
+        documentKind: "LEGAL_REFERENCE",
+        title: "Văn bản kho ngừng hiệu lực",
+        documentNumber: "99/QĐ-CŨ",
+        issuingAuthority: null,
+        issuedDate: null,
+        note: null,
+        status: "ACTIVE",
+        sourceMode: "SCIENTIFIC_DOCUMENT",
+        scientificDocument: {
+          id: "sd-inactive",
+          documentNumber: "99/QĐ-CŨ",
+          title: "Quyết định cũ",
+          category: "LAW_REGULATION",
+          status: "INACTIVE",
+          fileName: "cu.pdf",
+          fileSize: 512,
+          mimeType: "application/pdf"
+        },
+        fileRecord: null,
+        canEdit: false,
+        canDelete: false,
+        createdBy: { id: "u-1", displayName: "A" },
+        createdAt: "2026-06-03T00:00:00.000Z",
+        updatedAt: "2026-06-03T00:00:00.000Z"
+      }
+    ];
+
+    // 1. Read-only EN render + UPLOADED_FILE + INACTIVE SCIENTIFIC_DOCUMENT + ARCHIVED tab + blank entityId + entity change while ARCHIVED
+    const archivedDoc = { ...docs[2], id: "rd-arch", status: "ARCHIVED", title: "Quyết định lưu trữ" };
+    let archivedShouldBeEmpty = false;
+    const roHarness = createRelatedSectionHarness({
+      props: { entityType: "approved_project", entityId: "proj-1", canCreate: false },
+      lang: "en",
+      enDict,
+      apiMocks: {
+        listRelatedDocuments: async (q) => {
+          listQueries.push({ ...q });
+          if (q.status === "ARCHIVED") return archivedShouldBeEmpty ? [] : [archivedDoc];
+          return docs;
+        }
+      }
+    });
+    roHarness.render();
+    await roHarness.flush();
+    let roView = roHarness.render();
+    assert.deepEqual(listQueries[0], { entityType: "approved_project", entityId: "proj-1", status: "ACTIVE" });
+    assert.match(roView.html, /<th>No\.<\/th>/);
+    assert.match(roView.html, />Active</);
+    assert.match(roView.html, />Plan</);
+    assert.doesNotMatch(roView.html, />Planned</);
+    assert.match(roView.html, />Report</);
+    assert.doesNotMatch(roView.html, />Reports</);
+    assert.match(roView.html, /Document repository/);
+    assert.match(roView.html, /Uploaded file/);
+    assert.match(roView.html, /WORD/);
+    assert.match(roView.html, /Repository: expired/);
+    assert.match(roView.html, /\/api\/v1\/related-documents\/rd-plan\/download/);
+    assert.match(roView.html, /\/api\/v1\/related-documents\/rd-uploaded\/download/);
+    assert.doesNotMatch(roView.html, /\/api\/v1\/related-documents\/rd-hidden\/download/);
+    assert.match(roView.html, /The source document is no longer active or has been removed\./);
+    assert.doesNotMatch(roView.html, /Add related document/);
+
+    // Switch to ARCHIVED tab: fetches ARCHIVED and renders archived badge
+    findElements(roView.tree, (el) => el.type === "button" && extractText(el).trim() === "Archived")[0].props.onClick();
+    roHarness.render();
+    await roHarness.flush();
+    roView = roHarness.render();
+    assert.deepEqual(listQueries.at(-1), { entityType: "approved_project", entityId: "proj-1", status: "ARCHIVED" });
+    assert.match(roView.html, /Quyết định lưu trữ/);
+    assert.match(roView.html, />Archived</);
+
+    // Changing entityId while on ARCHIVED must reset to ACTIVE and fetch ACTIVE ONCE (no extra ARCHIVED call)
+    const countBeforeEntitySwap = listQueries.length;
+    roHarness.render({ entityType: "approved_project", entityId: "proj-2", canCreate: false });
+    await roHarness.flush();
+    roView = roHarness.render({ entityType: "approved_project", entityId: "proj-2", canCreate: false });
+    await roHarness.flush();
+    roView = roHarness.render({ entityType: "approved_project", entityId: "proj-2", canCreate: false });
+    assert.deepEqual(listQueries.slice(countBeforeEntitySwap), [
+      { entityType: "approved_project", entityId: "proj-2", status: "ACTIVE" }
+    ]);
+
+    // Blank entityId skips listRelatedDocuments completely
+    const countBeforeBlankEntity = listQueries.length;
+    roHarness.render({ entityType: "approved_project", entityId: "   ", canCreate: false });
+    await roHarness.flush();
+    roView = roHarness.render({ entityType: "approved_project", entityId: "   ", canCreate: false });
+    assert.equal(listQueries.length, countBeforeBlankEntity);
+    assert.match(roView.html, /No related documents yet/);
+
+    // Archived empty state message check
+    archivedShouldBeEmpty = true;
+    roHarness.render({ entityType: "approved_project", entityId: "proj-1", canCreate: false });
+    await roHarness.flush();
+    roView = roHarness.render({ entityType: "approved_project", entityId: "proj-1", canCreate: false });
+    findElements(roView.tree, (el) => el.type === "button" && extractText(el).trim() === "Archived")[0].props.onClick();
+    roHarness.render({ entityType: "approved_project", entityId: "proj-1", canCreate: false });
+    await roHarness.flush();
+    roView = roHarness.render({ entityType: "approved_project", entityId: "proj-1", canCreate: false });
+    assert.match(roView.html, /No archived documents found\./);
+
+    // 2. Writable flow + mid-flight modal close + library search/mapping/reset + error/retry + in-flight delete tab switch
+    const rwListQueries = [];
+    let shouldFailList = true;
+    let shouldFailLibrary = true;
+    let holdNextLibrary = false;
+    let resolvePendingLibrary;
+    let libraryCallCount = 0;
+    let resolvePendingDelete;
+    let confirmNextDelete = true;
+    const mutableDocs = [
+      { ...docs[0], canEdit: true, canDelete: true },
+      { ...docs[2], canEdit: true, canDelete: true }
+    ];
+    const rwHarness = createRelatedSectionHarness({
+      props: { entityType: "scientific_conference", entityId: "conf-1", canCreate: true },
+      confirmResult: () => confirmNextDelete,
+      apiMocks: {
+        listRelatedDocuments: async (q) => {
+          rwListQueries.push({ ...q });
+          if (shouldFailList) throw new Error("Lỗi tải danh sách văn bản");
+          return q.status === "ARCHIVED" ? [archivedDoc] : [...mutableDocs];
+        },
+        createRelatedDocumentFromFile: async (fd) => {
+          fileCreates.push(fd);
+          if (fd.get("title") === "FAIL_CREATE") throw new Error("Lỗi lưu từ máy chủ");
+          return { document: { id: "rd-new-file" } };
+        },
+        createRelatedDocumentFromLink: async (payload) => {
+          linkCreates.push(payload);
+          return { document: { id: "rd-new-link" } };
+        },
+        updateRelatedDocument: async (id, payload) => {
+          updates.push({ id, payload });
+          return { document: { id } };
+        },
+        deleteRelatedDocument: async (id) => {
+          deletes.push(id);
+          if (id === "rd-uploaded") {
+            return new Promise((resolve) => {
+              resolvePendingDelete = () => resolve({ success: true, id });
+            });
+          }
+          if (id === "rd-fail-del") throw new Error("Không xóa được mục này");
+          return { success: true, id };
+        }
+      },
+      sciDocsMock: async () => {
+        libraryCallCount += 1;
+        if (holdNextLibrary) {
+          holdNextLibrary = false;
+          return new Promise((resolve) => {
+            resolvePendingLibrary = () =>
+              resolve([
+                {
+                  id: "sd-plan-2026",
+                  documentNumber: "10/KH-HVQY",
+                  title: "Kế hoạch tổ chức HN 2026",
+                  category: "PLAN",
+                  issuingAuthority: "Phòng KHQS",
+                  issuedDate: "2026-04-15T00:00:00.000Z",
+                  status: "ACTIVE",
+                  fileName: "kh2026.pdf",
+                  fileSize: 4096
+                }
+              ]);
+          });
+        }
+        if (shouldFailLibrary) throw new Error("Lỗi nạp kho văn bản");
+        return [
+          {
+            id: "sd-plan-2026",
+            documentNumber: "10/KH-HVQY",
+            title: "Kế hoạch tổ chức HN 2026",
+            category: "PLAN",
+            issuingAuthority: "Phòng KHQS",
+            issuedDate: "2026-04-15T00:00:00.000Z",
+            status: "ACTIVE",
+            fileName: "kh2026.pdf",
+            fileSize: 4096
+          },
+          {
+            id: "sd-law-2026",
+            documentNumber: "05/2026/TT-BKHCN",
+            title: "Thông tư quản lý KH&CN",
+            category: "LAW_REGULATION",
+            issuingAuthority: "Bộ KH&CN",
+            issuedDate: "2026-02-10T00:00:00.000Z",
+            status: "ACTIVE",
+            fileName: "tt05.pdf",
+            fileSize: 2048
+          },
+          {
+            id: "sd-guide-2026",
+            documentNumber: "HD-01",
+            title: "Hướng dẫn quy trình",
+            category: "GUIDELINE",
+            issuingAuthority: "Ban QLKH",
+            issuedDate: "2026-03-01T00:00:00.000Z",
+            status: "ACTIVE",
+            fileName: "hd01.pdf",
+            fileSize: 1024
+          }
+        ];
+      }
+    });
+
+    // Initial list error -> Retry button clears error and recovers
+    rwHarness.render();
+    await rwHarness.flush();
+    let view = rwHarness.render();
+    assert.match(view.html, /Lỗi tải danh sách văn bản/);
+    shouldFailList = false;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Thử lại")[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.doesNotMatch(view.html, /Lỗi tải danh sách văn bản/);
+
+    // Toggling canCreate=false then back to true must NOT reload table, and closes an open create modal
+    const queriesBeforeCanCreateFlip = rwListQueries.length;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
+    view = rwHarness.render();
+    assert.match(view.html, /<dialog /);
+    rwHarness.render({ entityType: "scientific_conference", entityId: "conf-1", canCreate: false });
+    await rwHarness.flush();
+    view = rwHarness.render({ entityType: "scientific_conference", entityId: "conf-1", canCreate: false });
+    assert.doesNotMatch(view.html, /<dialog /);
+    rwHarness.render({ entityType: "scientific_conference", entityId: "conf-1", canCreate: true });
+    await rwHarness.flush();
+    assert.equal(rwListQueries.length, queriesBeforeCanCreateFlip);
+    view = rwHarness.render({ entityType: "scientific_conference", entityId: "conf-1", canCreate: true });
+
+    // Open Add modal while library fetch is pending, close mid-flight, let it resolve -> reopening must retry/fetch cleanly (not stuck loading)
+    holdNextLibrary = true;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
+    resolvePendingLibrary();
+    await rwHarness.flush();
+    view = rwHarness.render();
+
+    // Reopen Add modal -> switch to library (fails) -> Retry -> succeeds
+    const callsBeforeRetryFlow = libraryCallCount;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Gắn văn bản từ kho chung"))[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.match(view.html, /Lỗi nạp kho văn bản/);
+    shouldFailLibrary = false;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Thử lại")[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.equal(libraryCallCount, callsBeforeRetryFlow + 3);
+
+    // Search filter + empty match hint
+    findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0].props.onChange({ target: { value: "khong-ton-tai" } });
+    view = rwHarness.render();
+    assert.match(view.html, /Không có văn bản nào trong kho khớp từ khóa\./);
+    findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0].props.onChange({ target: { value: "" } });
+    view = rwHarness.render();
+
+    // Category mapping: PLAN -> PLAN; GUIDELINE resets to DECISION; LAW_REGULATION -> LEGAL_REFERENCE; "" clears auto-fill; manual title/kind preserved
+    const libSelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.name === "scientificDocumentId")[0];
+    const kindSelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.name === "documentKind")[0];
+    const titleInput = () => findElements(view.tree, (el) => el.type === "input" && el.props?.name === "title")[0];
+
+    libSelect().props.onChange({ target: { value: "sd-plan-2026" } });
+    view = rwHarness.render();
+    assert.equal(kindSelect().props.value, "PLAN");
+    assert.equal(titleInput().props.value, "Kế hoạch tổ chức HN 2026");
+
+    libSelect().props.onChange({ target: { value: "sd-guide-2026" } });
+    view = rwHarness.render();
+    assert.equal(kindSelect().props.value, "DECISION");
+    assert.equal(titleInput().props.value, "Hướng dẫn quy trình");
+
+    libSelect().props.onChange({ target: { value: "sd-law-2026" } });
+    view = rwHarness.render();
+    assert.equal(kindSelect().props.value, "LEGAL_REFERENCE");
+    assert.equal(titleInput().props.value, "Thông tư quản lý KH&CN");
+
+    // Reset to "" clears auto-filled title & resets kind to DECISION
+    libSelect().props.onChange({ target: { value: "" } });
+    view = rwHarness.render();
+    assert.equal(kindSelect().props.value, "DECISION");
+    assert.equal(titleInput().props.value, "");
+
+    // Manual edit of title & kind is preserved across library selections
+    kindSelect().props.onChange({ target: { value: "REPORT" } });
+    titleInput().props.onChange({ target: { value: "Tiêu đề tự nhập" } });
+    view = rwHarness.render();
+    libSelect().props.onChange({ target: { value: "sd-plan-2026" } });
+    view = rwHarness.render();
+    assert.equal(kindSelect().props.value, "REPORT");
+    assert.equal(titleInput().props.value, "Tiêu đề tự nhập");
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
+    view = rwHarness.render();
+
+    // Switch to ARCHIVED tab, then create via upload -> forces tab back to ACTIVE and fetches ACTIVE
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đã lưu trữ")[0].props.onClick();
+    view = rwHarness.render();
+    await rwHarness.flush();
+    view = rwHarness.render();
+
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+
+    // Server error during submit displays inline formError
+    titleInput().props.onChange({ target: { value: "FAIL_CREATE" } });
+    findElements(view.tree, (el) => el.type === "input" && el.props?.name === "file")[0].props.onChange({
+      currentTarget: { files: [new File([Buffer.from("%PDF-1.4 ok")], "err.pdf", { type: "application/pdf" })] }
+    });
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "form")[0].props.onSubmit({ preventDefault() {} });
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.match(view.html, /Lỗi lưu từ máy chủ/);
+
+    // Valid upload from ARCHIVED tab -> switches back to ACTIVE and refreshes ACTIVE
+    titleInput().props.onChange({ target: { value: "Quyết định BTC" } });
+    findElements(view.tree, (el) => el.type === "input" && el.props?.name === "file")[0].props.onChange({
+      currentTarget: { files: [new File([Buffer.from("%PDF-1.4 ok")], "qd-btc.pdf", { type: "application/pdf" })] }
+    });
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "form")[0].props.onSubmit({ preventDefault() {} });
+    await rwHarness.flush();
+    view = rwHarness.render();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.equal(fileCreates.length, 2);
+    assert.equal(fileCreates[1].get("entityType"), "scientific_conference");
+    assert.equal(fileCreates[1].get("entityId"), "conf-1");
+    assert.equal(fileCreates[1].get("title"), "Quyết định BTC");
+    assert.equal(fileCreates[1].get("file").name, "qd-btc.pdf");
+    assert.deepEqual(rwListQueries.at(-1), { entityType: "scientific_conference", entityId: "conf-1", status: "ACTIVE" });
+
+    // Create via library mode -> sends JSON payload
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Gắn văn bản từ kho chung"))[0].props.onClick();
+    view = rwHarness.render();
+    libSelect().props.onChange({ target: { value: "sd-plan-2026" } });
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "form")[0].props.onSubmit({ preventDefault() {} });
+    await rwHarness.flush();
+    assert.equal(linkCreates.length, 1);
+    assert.deepEqual({ ...linkCreates[0] }, {
+      entityType: "scientific_conference",
+      entityId: "conf-1",
+      documentKind: "PLAN",
+      title: "Kế hoạch tổ chức HN 2026",
+      scientificDocumentId: "sd-plan-2026",
+      documentNumber: "10/KH-HVQY",
+      issuingAuthority: "Phòng KHQS",
+      issuedDate: "2026-04-15"
+    });
+
+    // Edit UPLOADED_FILE row -> displays fileRecord.fileName in modal, clears documentNumber & sets ARCHIVED
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa Quyết định riêng")[0].props.onClick();
+    view = rwHarness.render();
+    assert.match(view.html, /qd-rieng\.docx/);
+    findElements(view.tree, (el) => el.type === "input" && el.props?.name === "documentNumber")[0].props.onChange({ target: { value: "" } });
+    findElements(view.tree, (el) => el.type === "select" && el.props?.name === "status")[0].props.onChange({ target: { value: "ARCHIVED" } });
+    mutableDocs.push({ ...docs[0], id: "rd-fail-del", title: "Mục xóa lỗi", canEdit: false, canDelete: true });
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "form")[0].props.onSubmit({ preventDefault() {} });
+    await rwHarness.flush();
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].id, "rd-uploaded");
+    assert.equal(updates[0].payload.documentNumber, null);
+    assert.equal(updates[0].payload.status, "ARCHIVED");
+
+    // Delete error displays pageError banner
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Mục xóa lỗi")[0].props.onClick();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.match(view.html, /Không xóa được mục này/);
+    mutableDocs.pop();
+
+    // Delete with confirmResult: false -> does not call deleteRelatedDocument
+    view = rwHarness.render();
+    confirmNextDelete = false;
+    const deletesBeforeCancel = deletes.length;
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Kế hoạch | 2026")[0].props.onClick();
+    await rwHarness.flush();
+    assert.equal(deletes.length, deletesBeforeCancel);
+
+    // Delete with confirmResult: true -> confirm prompt sanitizes "|" -> " / "
+    confirmNextDelete = true;
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Kế hoạch | 2026")[0].props.onClick();
+    await rwHarness.flush();
+    assert.doesNotMatch(rwHarness.confirmCalls.at(-1).message, /\|/);
+    assert.match(rwHarness.confirmCalls.at(-1).message, /01\/KH - Kế hoạch \/ 2026/);
+    assert.deepEqual(deletes, ["rd-fail-del", "rd-plan"]);
+
+    // Switch status tab to ARCHIVED while deleteRelatedDocument("rd-uploaded") is in flight -> post-delete refresh fetches ARCHIVED (not stale ACTIVE)
+    view = rwHarness.render();
+    findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Quyết định riêng")[0].props.onClick();
+    await Promise.resolve();
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đã lưu trữ")[0].props.onClick();
+    view = rwHarness.render();
+    await rwHarness.flush();
+    resolvePendingDelete();
+    await rwHarness.flush();
+    assert.deepEqual(rwListQueries.at(-1), { entityType: "scientific_conference", entityId: "conf-1", status: "ARCHIVED" });
+
+    // refresh() error clears stale green message banner
+    shouldFailList = true;
+    findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đang áp dụng")[0].props.onClick();
+    view = rwHarness.render();
+    await rwHarness.flush();
+    view = rwHarness.render();
+    assert.match(view.html, /Lỗi tải danh sách văn bản/);
+    assert.doesNotMatch(view.html, /Đã xóa văn bản liên quan\./);
+
+    rwHarness.unmount();
+  });
+
+  it("integrates RelatedDocumentsSection into ProjectDetail and ConferenceDetail with accurate canCreate permissions", async () => {
+    const capturedProjectSectionProps = [];
+    const capturedConferenceSectionProps = [];
+    const { jsx, jsxs } = jsxRuntime;
+
+    const renderProjectDetail = async (projectRecord) => {
+      const { reactStub, resetCursors, flush } = createHookRunner();
+      const context = {
+        exports: {},
+        Error,
+        Intl,
+        Date,
+        require(specifier) {
+          if (specifier === "react") return reactStub;
+          if (specifier === "react/jsx-runtime") return jsxRuntime;
+          if (specifier === "next/link") {
+            const LinkStub = ({ href, children }) => jsx("a", { href, children });
+            return { __esModule: true, default: LinkStub };
+          }
+          if (specifier === "@/components/approvals/routing-status") return { RoutingStatus: () => null };
+          if (specifier === "@/components/projects/project-funding-section") return { ProjectFundingSection: () => null };
+          if (specifier === "@/components/projects/project-plan-section") return { ProjectPlanSection: () => null };
+          if (specifier === "@/components/documents/related-documents-section") {
+            return {
+              RelatedDocumentsSection: (p) => {
+                capturedProjectSectionProps.push(p);
+                return jsx("div", { "data-testid": "related-docs-project" });
+              }
+            };
+          }
+          if (specifier === "@/components/ui/section-card") {
+            return { SectionCard: ({ title, children }) => jsxs("section", { children: [jsx("h2", { children: title }), children] }) };
+          }
+          if (specifier === "@/lib/i18n") return { useI18n: () => ({ t: (s) => s, tf: (s) => s }) };
+          if (specifier === "@/lib/projects-api") {
+            return {
+              vnd: String,
+              acceptanceDossierStatusLabel: String,
+              ethicsDossierStatusLabel: String,
+              historyActionLabel: String,
+              memberStatusLabel: String,
+              participationRoleLabel: String,
+              projectStatusLabel: String,
+              reportStatusLabel: String,
+              requestStatusLabel: String,
+              canItem: () => false,
+              canProject: (proj, action) => proj.viewerAuthorization.allowedActions.includes(action),
+              getProject: async () => projectRecord,
+              listProjectFiles: async () => [],
+              projectAction: async () => ({}),
+              projectCapability: (proj) => proj.viewerAuthorization,
+              projectDenial: () => "",
+              projectFileUrl: (id) => id,
+              projectOfficerCandidates: async () => [],
+              uploadProjectFile: async () => ({ id: "f1", fileName: "f1" })
+            };
+          }
+          throw new Error(`Unexpected import in ProjectDetail: ${specifier}`);
+        }
+      };
+      vm.runInNewContext(transpileTs("apps/web/src/components/projects/project-detail.tsx", true), context);
+      const { ProjectDetail } = context.exports;
+      resetCursors();
+      renderToStaticMarkup(ProjectDetail({ id: projectRecord.id }));
+      await flush();
+      resetCursors();
+      renderToStaticMarkup(ProjectDetail({ id: projectRecord.id }));
+    };
+
+    const baseProject = {
+      id: "proj-1",
+      proposalId: "prop-1",
+      title: "Đề tài 1",
+      status: "preparing",
+      startDate: null,
+      endDate: null,
+      scope: {},
+      plan: null,
+      members: [],
+      milestones: [],
+      checkpoints: [],
+      reports: [],
+      requests: [],
+      history: [],
+      overdue: false,
+      approaching: false,
+      nearestDeadline: null
+    };
+
+    // TOPIC_PI in preparing -> canCreate=true
+    await renderProjectDetail({
+      ...baseProject,
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [{ type: "TOPIC_PI", status: "ACTIVE" }],
+        allowedActions: ["project.read"]
+      }
+    });
+    // TOPIC_MEMBER with project.evidence.contribute -> canCreate=false (backend denies non-PI member)
+    await renderProjectDetail({
+      ...baseProject,
+      status: "executing",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [{ type: "TOPIC_MEMBER", status: "ACTIVE" }],
+        allowedActions: ["project.read", "project.evidence.contribute"]
+      }
+    });
+    // Assigned officer CV (project.report.review) -> canCreate=true
+    await renderProjectDetail({
+      ...baseProject,
+      status: "executing",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [{ type: "PROJECT_MANAGEMENT_OFFICER", status: "ACTIVE" }],
+        allowedActions: ["project.read", "project.report.review"]
+      }
+    });
+    // Closed project even for TOPIC_PI -> canCreate=false
+    await renderProjectDetail({
+      ...baseProject,
+      status: "closed",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [{ type: "TOPIC_PI", status: "ACTIVE" }],
+        allowedActions: ["project.read"]
+      }
+    });
+    // RESEARCH_MANAGEMENT_HEAD with project.officer.assign -> open: true, closed: false
+    await renderProjectDetail({
+      ...baseProject,
+      status: "executing",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [],
+        allowedActions: ["project.read", "project.officer.assign"]
+      }
+    });
+    await renderProjectDetail({
+      ...baseProject,
+      status: "closed",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [],
+        allowedActions: ["project.read", "project.officer.assign"]
+      }
+    });
+    // TOPIC_SECRETARY -> false; RESEARCH_OVERSIGHT_AUTHORITY -> false
+    await renderProjectDetail({
+      ...baseProject,
+      status: "executing",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [{ type: "TOPIC_SECRETARY", status: "ACTIVE" }],
+        allowedActions: ["project.read", "project.evidence.contribute"]
+      }
+    });
+    await renderProjectDetail({
+      ...baseProject,
+      status: "executing",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [],
+        allowedActions: ["project.read", "project.monitor"]
+      }
+    });
+
+    assert.deepEqual(
+      capturedProjectSectionProps.map((p) => ({ entityType: p.entityType, entityId: p.entityId, canCreate: p.canCreate })),
+      [
+        { entityType: "approved_project", entityId: "proj-1", canCreate: true },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: false },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: true },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: false },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: true },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: false },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: false },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: false }
+      ]
+    );
+
+    const renderConferenceDetail = async (detailResponse) => {
+      const { reactStub, resetCursors, flush } = createHookRunner();
+      const context = {
+        exports: {},
+        Error,
+        Intl,
+        Date,
+        require(specifier) {
+          if (specifier === "react") return reactStub;
+          if (specifier === "react/jsx-runtime") return jsxRuntime;
+          if (specifier === "next/link") {
+            const LinkStub = ({ href, children }) => jsx("a", { href, children });
+            return { __esModule: true, default: LinkStub };
+          }
+          if (specifier === "@/components/ui/confirm-dialog") {
+            return { useAskReason: () => async () => null, useConfirm: () => async () => false, useNotice: () => async () => {} };
+          }
+          if (specifier === "@/components/ui/section-card") {
+            return { SectionCard: ({ title, children }) => jsxs("section", { children: [jsx("h2", { children: title }), children] }) };
+          }
+          if (specifier === "@/lib/i18n") return { useI18n: () => ({ t: (s) => s, tf: (s) => s }) };
+          if (specifier === "@/lib/intake-dates") return { formatIntakeDate: (s) => String(s ?? "") };
+          if (specifier === "@/components/documents/related-documents-section") {
+            return {
+              RelatedDocumentsSection: (p) => {
+                capturedConferenceSectionProps.push(p);
+                return jsx("div", { "data-testid": "related-docs-conf" });
+              }
+            };
+          }
+          if (specifier === "./conference-form") {
+            return { ConferenceFields: () => null, conferenceFormProblem: () => null, conferenceToForm: () => ({}), formToPayload: () => ({}) };
+          }
+          if (specifier === "./conference-invitations-panel") return { ConferenceInvitationsPanel: () => null };
+          if (specifier === "./conference-program-panel") return { ConferenceProgramPanel: () => null };
+          if (specifier === "@/lib/conferences-api") {
+            return {
+              CONFERENCE_EVENT_LABELS: {},
+              CONFERENCE_LEVEL_LABELS: { academy: "Cấp Học viện" },
+              CONFERENCE_STATUS_TONES: { inviting: "warning" },
+              MAILING_KIND_LABELS: {},
+              assignConferenceOfficer: async () => ({}),
+              conferenceExportUrl: (id) => id,
+              getConference: async () => detailResponse,
+              listHostUnits: async () => [],
+              listOfficerCandidates: async () => [],
+              revokeConferenceOfficer: async () => ({}),
+              transitionConference: async () => ({}),
+              updateConference: async () => ({})
+            };
+          }
+          throw new Error(`Unexpected import in ConferenceDetail: ${specifier}`);
+        }
+      };
+      vm.runInNewContext(transpileTs("apps/web/src/components/conferences/conference-detail.tsx", true), context);
+      const { ConferenceDetail } = context.exports;
+      resetCursors();
+      renderToStaticMarkup(ConferenceDetail({ id: "conf-1" }));
+      await flush();
+      resetCursors();
+      renderToStaticMarkup(ConferenceDetail({ id: "conf-1" }));
+    };
+
+    const confInfo = {
+      id: "conf-1",
+      code: "HN-2026",
+      title: "Hội nghị 2026",
+      description: null,
+      level: "academy",
+      status: "inviting",
+      statusLabel: "Đang mời",
+      hostOrganizationUnit: { id: "u1", code: "KHQS", name: "Phòng KHQS" },
+      location: "Hội trường",
+      startsAt: "2026-12-20T00:00:00Z",
+      endsAt: "2026-12-21T00:00:00Z",
+      responseDeadline: null,
+      abstractDeadline: "2026-12-10T00:00:00Z",
+      fullPaperDeadline: "2026-12-15T00:00:00Z",
+      cancelReason: null
+    };
+
+    await renderConferenceDetail({
+      mode: "management",
+      conference: {
+        ...confInfo,
+        officer: null,
+        createdBy: { id: "u1", displayName: "A" },
+        version: "1",
+        counts: null,
+        viewer: { actions: ["edit", "export"] },
+        invitations: [],
+        mailings: [],
+        events: []
+      }
+    });
+    await renderConferenceDetail({
+      mode: "management",
+      conference: {
+        ...confInfo,
+        officer: null,
+        createdBy: { id: "u1", displayName: "A" },
+        version: "1",
+        counts: null,
+        viewer: { actions: ["export"] },
+        invitations: [],
+        mailings: [],
+        events: []
+      }
+    });
+    await renderConferenceDetail({ mode: "participant", conference: confInfo });
+
+    assert.deepEqual(
+      capturedConferenceSectionProps.map((p) => ({ entityType: p.entityType, entityId: p.entityId, canCreate: p.canCreate })),
+      [
+        { entityType: "scientific_conference", entityId: "conf-1", canCreate: true },
+        { entityType: "scientific_conference", entityId: "conf-1", canCreate: false },
+        { entityType: "scientific_conference", entityId: "conf-1", canCreate: false }
+      ]
+    );
   });
 });

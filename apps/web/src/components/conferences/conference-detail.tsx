@@ -24,6 +24,7 @@ import {
   type ManagedConference,
   type UnitOption
 } from "@/lib/conferences-api";
+import { RelatedDocumentsSection } from "@/components/documents/related-documents-section";
 import { ConferenceFields, conferenceFormProblem, conferenceToForm, formToPayload, type ConferenceFormState } from "./conference-form";
 import { ConferenceInvitationsPanel } from "./conference-invitations-panel";
 import { ConferenceProgramPanel } from "./conference-program-panel";
@@ -63,6 +64,7 @@ export function ConferenceDetail({ id }: { id: string }) {
   if (detail.mode === "participant") {
     return <div className="form-section-inline">
       <ConferenceInfoCard conference={detail.conference} />
+      <RelatedDocumentsSection entityType="scientific_conference" entityId={detail.conference.id} canCreate={false} />
       <p>{t("Xem lời mời và nộp bài tại")} <Link href="/my-conferences">{t("Hội nghị của tôi")}</Link>.</p>
     </div>;
   }
@@ -138,6 +140,7 @@ function ManagementWorkspace({ conference, onChanged }: { conference: ManagedCon
     <OfficerCard conference={conference} busy={busy} run={run} />
     <ConferenceInvitationsPanel conference={conference} onChanged={onChanged} />
     {conference.status !== "draft" && conference.status !== "preparing" ? <ConferenceProgramPanel conference={conference} onConferenceChanged={onChanged} /> : null}
+    <RelatedDocumentsSection entityType="scientific_conference" entityId={conference.id} canCreate={actions.includes("edit")} />
 
     <SectionCard title="Thư đã gửi">
       {!conference.mailings.length ? <p>{t("Chưa gửi thư nào.")}</p> : <div className="table-wrap"><table className="data-table">
