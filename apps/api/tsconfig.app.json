@@ -12,7 +12,7 @@
     "strictPropertyInitialization": false,
     "types": ["node"],
     "paths": {
-      "@rtms/permissions": ["packages/permissions/src/index.js"]
+      "@rtms/permissions": ["../../packages/permissions/src/index.js"]
     }
   },
   "include": ["src/**/*.ts"]
