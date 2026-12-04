@@ -600,7 +600,7 @@ export class RelatedDocumentsService {
               storageObjectKey: uploadPlan.objectKey,
               uploadedById: currentActor.id,
               status: "active"
-            } as never
+            }
           });
           createdFileRecordId = uploadPlan.fileId;
         }

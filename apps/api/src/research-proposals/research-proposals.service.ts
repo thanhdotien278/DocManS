@@ -513,7 +513,7 @@ export class ResearchProposalsService {
               auditPayload: { proposalId, officerUserId: intake.responsibleOfficerUserId, trigger: "submit-proposal", intakePeriodId: intake.id, submittedByUserId: actor.id }
             };
           } else if (supportsPortfolio) {
-            const matched = await resolvePortfolioOfficerForProposal(tx as unknown as PrismaService, proposal, { now });
+            const matched = await resolvePortfolioOfficerForProposal(tx, proposal, { now });
             if (matched) {
               autoAssignment = {
                 officerUserId: matched.officerUserId,
@@ -525,7 +525,7 @@ export class ResearchProposalsService {
           }
 
           if (autoAssignment) {
-            const assignedOfficer = await replaceProposalManagementOfficer(tx as unknown as PrismaService, {
+            const assignedOfficer = await replaceProposalManagementOfficer(tx, {
               proposalId,
               officerUserId: autoAssignment.officerUserId,
               assignedById: autoAssignment.assignedById,
