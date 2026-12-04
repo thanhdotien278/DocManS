@@ -13,8 +13,11 @@ import {
   deleteRelatedDocument,
   DOCUMENT_KIND_LABELS,
   DOCUMENT_KINDS,
+  formatRelatedFileSize,
+  formatRelatedIssuedDate,
   getRelatedDocumentDownloadUrl,
   listRelatedDocuments,
+  relatedFileBadge,
   updateRelatedDocument,
   type DocumentKind,
   type RelatedDocumentEntityType,
@@ -46,25 +49,6 @@ const DEFAULT_SUBTITLES: Record<RelatedDocumentEntityType, string> = {
   scientific_conference: "Kế hoạch tổ chức, quyết định BTC, thông báo, biên bản và văn bản pháp lý liên quan hội nghị.",
   research_proposal: "Quyết định, công văn, kế hoạch và văn bản pháp lý liên quan hồ sơ đề xuất."
 };
-
-function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(value?: string | null) {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(date) : "—";
-}
-
-function fileBadge(fileName: string) {
-  const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
-  if (extension === "pdf") return { label: "PDF", tone: "pdf" };
-  if (extension === "docx" || extension === "doc") return { label: "WORD", tone: "word" };
-  if (extension === "xlsx" || extension === "xls") return { label: "EXCEL", tone: "excel" };
-  return { label: extension.toUpperCase() || "FILE", tone: "" };
-}
 
 function safeConfirmName(item: RelatedDocumentItem) {
   return (item.documentNumber ? `${item.documentNumber} - ${item.title}` : item.title).replace(/\s*\|\s*/g, " / ");
@@ -539,7 +523,7 @@ export function RelatedDocumentsSection({
               {documents.map((item, index) => {
                 const activeFile = item.sourceMode === "SCIENTIFIC_DOCUMENT" ? item.scientificDocument : item.fileRecord;
                 const canDownload = Boolean(activeFile);
-                const badge = activeFile ? fileBadge(activeFile.fileName) : null;
+                const badge = activeFile ? relatedFileBadge(activeFile.fileName) : null;
                 const isRowBusy = Boolean(busyIds[item.id]);
                 const kindLabel = DOCUMENT_KIND_LABELS[item.documentKind] ?? item.documentKind;
                 return (
@@ -582,7 +566,7 @@ export function RelatedDocumentsSection({
                       <span className="status-badge info">{t(`${kindLabel}|docKind`)}</span>
                     </td>
                     <td>{item.issuingAuthority || "—"}</td>
-                    <td>{formatDate(item.issuedDate)}</td>
+                    <td>{formatRelatedIssuedDate(item.issuedDate)}</td>
                     <td>
                       <span className={`status-badge ${item.sourceMode === "SCIENTIFIC_DOCUMENT" ? "info" : "neutral"}`}>
                         {t(item.sourceMode === "SCIENTIFIC_DOCUMENT" ? "Kho văn bản" : "Tệp riêng")}
@@ -590,7 +574,7 @@ export function RelatedDocumentsSection({
                       {activeFile && badge ? (
                         <div style={{ marginTop: 6 }}>
                           <span className={`file-type ${badge.tone}`}>{badge.label}</span>
-                          <span className="file-size">{formatFileSize(activeFile.fileSize)}</span>
+                          <span className="file-size">{formatRelatedFileSize(activeFile.fileSize)}</span>
                         </div>
                       ) : null}
                       {item.status === "ARCHIVED" ? (
@@ -725,7 +709,7 @@ export function RelatedDocumentsSection({
                   />
                   <span className="field-hint">
                     {t("Tệp cho phép: .pdf, .doc, .docx, .xls, .xlsx")}
-                    {pickedFile ? ` · ${pickedFile.name} (${formatFileSize(pickedFile.size)})` : ""}
+                    {pickedFile ? ` · ${pickedFile.name} (${formatRelatedFileSize(pickedFile.size)})` : ""}
                   </span>
                 </label>
               ) : null}
