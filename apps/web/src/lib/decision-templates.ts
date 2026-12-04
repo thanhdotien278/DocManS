@@ -11,7 +11,7 @@ import {
   topicClause,
   type DecisionDocument
 } from "@/lib/decision-document";
-import { INSTITUTION_NAME, mentionsInstitution } from "@/lib/institution";
+import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME, mentionsInstitution } from "@/lib/institution";
 import { getProposalLevelLabel } from "@/lib/proposal-classification";
 import { numberToVietnameseWords } from "@/lib/vietnamese-currency";
 
@@ -161,7 +161,7 @@ export function councilDecisionDocument(proposal: CouncilDecisionInput): Decisio
         "Đồng chí Chủ tịch Hội đồng được phép ký những văn bản do Hội đồng ban hành và chịu trách nhiệm trước Giám đốc Học viện và pháp luật về những văn bản, tài liệu do mình ký.",
         "Hội đồng tự giải thể sau khi hoàn thành nhiệm vụ."
       ].join("\n\n"),
-      "Trưởng phòng Khoa học Quân sự, các cơ quan đơn vị liên quan, Chủ nhiệm đề tài và các đồng chí có tên tại Điều 1 chịu trách nhiệm thi hành quyết định này./."
+      `${RESEARCH_OFFICE_NAME}, các cơ quan đơn vị liên quan, Chủ nhiệm đề tài và các đồng chí có tên tại Điều 1 chịu trách nhiệm thi hành quyết định này./.`
     ],
     recipients: decisionRecipients(),
     signer: { titleLines: directorSignatureTitle(council.decidedByRole), displayName: council.decidedByName }
@@ -202,7 +202,7 @@ export function approvalDecisionDocument(proposal: ApprovalDecisionInput): Decis
     articles: [
       `Phê duyệt đề tài: ${topicClause({ title: proposal.title, code: proposal.code, piName: proposal.ownerDisplayName, unitName: proposal.hostOrganizationUnitName })}; Thời gian thực hiện: từ ${esc(shortDate(proposal.startDate))} đến ${esc(shortDate(proposal.endDate))}.`,
       `Kinh phí thực hiện đề tài: ${money}, từ nguồn ngân sách sự nghiệp khoa học quân sự năm ${year}. Việc quản lý, sử dụng và thanh quyết toán kinh phí thực hiện theo quy định hiện hành của Nhà nước và Bộ Quốc phòng.`,
-      "Chủ nhiệm đề tài có trách nhiệm tổ chức thực hiện đề tài theo đúng thuyết minh đã được phê duyệt, bảo đảm tiến độ, chất lượng; Phòng Khoa học Quân sự, Phòng Tài chính có trách nhiệm hướng dẫn, theo dõi, kiểm tra việc thực hiện và sử dụng kinh phí của đề tài.",
+      `Chủ nhiệm đề tài có trách nhiệm tổ chức thực hiện đề tài theo đúng thuyết minh đã được phê duyệt, bảo đảm tiến độ, chất lượng; ${RESEARCH_OFFICE_NAME}, Phòng Tài chính có trách nhiệm hướng dẫn, theo dõi, kiểm tra việc thực hiện và sử dụng kinh phí của đề tài.`,
       "Quyết định này có hiệu lực kể từ ngày ký.\n\nTrưởng phòng Khoa học Quân sự, Trưởng phòng Tài chính, các cơ quan đơn vị liên quan và Chủ nhiệm đề tài chịu trách nhiệm thi hành quyết định này./."
     ],
     recipients: decisionRecipients(["Phòng Tài chính;"]),
@@ -232,7 +232,7 @@ export function productPanelDecisionDocument(input: ProductPanelDecisionInput): 
     articles: [
       `Thành lập Tổ thẩm định, đánh giá sản phẩm KH&amp;CN của đề tài: ${topicClause({ title: project.title, code: project.code, piName: project.piName, unitName: project.unitName })} <i>(Danh sách Phụ lục I kèm theo)</i>.`,
       `Tổ có nhiệm vụ thẩm định, đánh giá sản phẩm KH&amp;CN của đề tài <i>(Danh mục sản phẩm Phụ lục II kèm theo)</i> theo thuyết minh đề cương theo quy định hiện hành của Nhà nước và Bộ Quốc phòng; Tổ tự giải thể sau khi hoàn thành nhiệm vụ.${meeting}\n\nĐồng chí Tổ trưởng chịu trách nhiệm trước Giám đốc Học viện và pháp luật về văn bản, tài liệu do mình ký.`,
-      "Phòng Khoa học Quân sự, Chủ nhiệm đề tài có trách nhiệm chuẩn bị đầy đủ hồ sơ và các điều kiện để Tổ làm việc đạt kết quả.",
+      `${RESEARCH_OFFICE_NAME}, Chủ nhiệm đề tài có trách nhiệm chuẩn bị đầy đủ hồ sơ và các điều kiện để Tổ làm việc đạt kết quả.`,
       "Quyết định này có hiệu lực kể từ ngày ký.\n\nĐồng chí Trưởng phòng Khoa học Quân sự, Chủ nhiệm đề tài và các đồng chí có tên tại Điều 1 chịu trách nhiệm thi hành quyết định này./."
     ],
     recipients: decisionRecipients(),
@@ -351,7 +351,7 @@ export function acceptanceCouncilDecisionDocument(input: AcceptanceCouncilDecisi
     articles: [
       `Thành lập Hội đồng đánh giá, nghiệm thu kết quả thực hiện đề tài: ${topicClause({ title: project.title, code: project.code, piName: project.piName, unitName: project.unitName })}; Thời gian thực hiện: từ ${esc(shortDate(project.startDate))} đến ${esc(shortDate(project.endDate))} <i>(Danh sách thành viên Hội đồng tại Phụ lục I kèm theo)</i>.`,
       `Hội đồng có nhiệm vụ đánh giá, nghiệm thu kết quả thực hiện đề tài theo thuyết minh đề cương và hợp đồng đã ký kết theo quy định hiện hành của Nhà nước và Bộ Quốc phòng; Hội đồng tự giải thể sau khi hoàn thành nhiệm vụ.\n\nĐồng chí Chủ tịch Hội đồng chịu trách nhiệm trước Giám đốc Học viện và pháp luật về văn bản, tài liệu do mình ký.`,
-      "Phòng Khoa học Quân sự, Chủ nhiệm đề tài và các cơ quan, đơn vị liên quan có trách nhiệm chuẩn bị đầy đủ hồ sơ và điều kiện cần thiết để Hội đồng làm việc đạt kết quả.",
+      `${RESEARCH_OFFICE_NAME}, Chủ nhiệm đề tài và các cơ quan, đơn vị liên quan có trách nhiệm chuẩn bị đầy đủ hồ sơ và điều kiện cần thiết để Hội đồng làm việc đạt kết quả.`,
       "Quyết định này có hiệu lực kể từ ngày ký.\n\nĐồng chí Trưởng phòng Khoa học Quân sự, Chủ nhiệm đề tài và các đồng chí có tên tại Điều 1 chịu trách nhiệm thi hành quyết định này./."
     ],
     recipients: decisionRecipients(),

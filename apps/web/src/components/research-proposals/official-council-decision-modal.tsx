@@ -2,6 +2,7 @@
 
 import { OfficialDocumentDialog } from "@/components/research-proposals/official-document-dialog";
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { INSTITUTION_NAME, INSTITUTION_SHORT_NAME } from "@/lib/institution";
 import { councilDecisionDocument, type CouncilDecisionInput } from "@/lib/decision-templates";
 import { exportCouncilDecisionWord } from "@/lib/word-export";
 
@@ -22,7 +23,7 @@ export function OfficialCouncilDecisionModal({ isOpen, onClose, proposal }: Offi
       isOpen={isOpen}
       onClose={onClose}
       title="Quyết định thành lập Hội đồng xét duyệt thuyết minh"
-      subtitle="Mẫu QĐ 1273/QĐ-HVQY — Học viện Quân y"
+      subtitle={`Mẫu QĐ 1273/QĐ-${INSTITUTION_SHORT_NAME} — ${INSTITUTION_NAME}`}
       html={html}
       onDownloadWord={() => exportCouncilDecisionWord(proposal)}
     />

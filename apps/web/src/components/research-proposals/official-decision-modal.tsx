@@ -2,6 +2,7 @@
 
 import { OfficialDocumentDialog } from "@/components/research-proposals/official-document-dialog";
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { INSTITUTION_SHORT_NAME } from "@/lib/institution";
 import { approvalDecisionDocument } from "@/lib/decision-templates";
 import { exportProposalApprovalDecisionWord } from "@/lib/word-export";
 
@@ -53,7 +54,7 @@ export function OfficialDecisionModal({ isOpen, onClose, proposal }: OfficialDec
       isOpen={isOpen}
       onClose={onClose}
       title="Quyết định phê duyệt đề tài"
-      subtitle="Mẫu QĐ 4626/QĐ-HVQY & Thông tư 14/2022/TT-BQP"
+      subtitle={`Mẫu QĐ 4626/QĐ-${INSTITUTION_SHORT_NAME} & Thông tư 14/2022/TT-BQP`}
       html={html}
       onDownloadWord={() => exportProposalApprovalDecisionWord(decisionInput)}
     />

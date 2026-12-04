@@ -18,10 +18,10 @@ export const DECISION_BASES = {
   law: "Căn cứ Luật Khoa học, công nghệ và Đổi mới sáng tạo số 93/2025/QH15 ngày 27/6/2025;",
   charter: "Căn cứ Thông tư 14/2022/TT-BQP ngày 01/02/2022 của Bộ Quốc phòng ban hành Điều lệ công tác khoa học và công nghệ Quân đội nhân dân Việt Nam;",
   selection: "Căn cứ Thông tư 05/2024/TT-BQP Quy định tuyển chọn, giao trực tiếp đơn vị, cá nhân thực hiện nhiệm vụ khoa học và công nghệ cấp Bộ Quốc phòng;",
-  regulation: "Căn cứ Quy chế Quản lý hoạt động khoa học và công nghệ số 5379/QC-HVQY ngày 23/12/2023 của Học viện Quân y;",
+  regulation: `Căn cứ Quy chế Quản lý hoạt động khoa học và công nghệ số ${INSTITUTION_SHORT_NAME} ngày 23/12/2023 của ${INSTITUTION_NAME};`,
   proposal: (title: string) => `Căn cứ Thuyết minh đề tài: “${title}”;`,
   contract: `Căn cứ Hợp đồng số ${BLANK} ngày ${BLANK} giữa ${INSTITUTION_NAME} với nhóm nghiên cứu;`,
-  request: "Theo đề nghị của Trưởng phòng Khoa học Quân sự."
+  request: `Theo đề nghị của ${RESEARCH_OFFICE_NAME};`
 };
 
 /** Thủ trưởng Học viện nhận quyết định (Nơi nhận "TT Tiến, TT Thuận, TT Định"); đổi Thủ trưởng thì sửa dòng này. */
