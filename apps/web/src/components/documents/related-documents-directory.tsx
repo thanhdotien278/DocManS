@@ -3,8 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, ExternalLink } from "lucide-react";
+import { DocumentRealtimeBadge, DocumentRealtimeBanner } from "@/components/documents/document-realtime-status";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import {
+  appendDocumentRealtimeLog,
+  describeDocumentRealtimeEvent,
+  useDocumentRealtime,
+  type DocumentRealtimeEvent,
+  type DocumentRealtimeLogEntry
+} from "@/lib/document-realtime";
 import { useI18n } from "@/lib/i18n";
 import {
   DOCUMENT_KIND_LABELS,
@@ -48,11 +56,17 @@ export function RelatedDocumentsDirectory() {
   const [entityType, setEntityType] = useState<RelatedDocumentEntityType | "ALL">("ALL");
   const [documentKind, setDocumentKind] = useState<DocumentKind | "ALL">("ALL");
   const [search, setSearch] = useState("");
+  const [realtimeLogs, setRealtimeLogs] = useState<DocumentRealtimeLogEntry[]>([]);
 
   const requestIdRef = useRef(0);
   const lastFetchedFilterKey = useRef<string | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasLoadedRef = useRef(false);
+  const translatorRef = useRef({ t, tf });
+  translatorRef.current = { t, tf };
+  const entityTypeFilterRef = useRef(entityType);
+  entityTypeFilterRef.current = entityType;
 
   const clearPendingDebounce = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -61,13 +75,21 @@ export function RelatedDocumentsDirectory() {
     }
   }, []);
 
+  const clearRealtimeDebounce = useCallback(() => {
+    if (realtimeDebounceRef.current !== null) {
+      clearTimeout(realtimeDebounceRef.current);
+      realtimeDebounceRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       requestIdRef.current += 1;
       clearPendingDebounce();
+      clearRealtimeDebounce();
       lastFetchedFilterKey.current = null;
     };
-  }, [clearPendingDebounce]);
+  }, [clearPendingDebounce, clearRealtimeDebounce]);
 
   const buildFilters = useCallback((): ListRelatedDocumentsParams => {
     return {
@@ -80,6 +102,7 @@ export function RelatedDocumentsDirectory() {
   const refresh = useCallback(
     async (filters?: ListRelatedDocumentsParams) => {
       clearPendingDebounce();
+      clearRealtimeDebounce();
       const activeFilters = filters ?? buildFilters();
       lastFetchedFilterKey.current = JSON.stringify(activeFilters);
       requestIdRef.current += 1;
@@ -105,8 +128,44 @@ export function RelatedDocumentsDirectory() {
         setState("error");
       }
     },
-    [buildFilters, clearPendingDebounce]
+    [buildFilters, clearPendingDebounce, clearRealtimeDebounce]
   );
+
+  const latestRefreshRef = useRef(refresh);
+  latestRefreshRef.current = refresh;
+  const wasReconnectingRef = useRef(false);
+
+  const handleRealtimeEvent = useCallback((event: DocumentRealtimeEvent) => {
+    if (event.type !== "related_document.changed") return;
+    if (entityTypeFilterRef.current !== "ALL" && event.entityType !== entityTypeFilterRef.current) {
+      return;
+    }
+    const { t: translate, tf: translateFmt } = translatorRef.current;
+    const summary = describeDocumentRealtimeEvent(event, translate, translateFmt);
+    setRealtimeLogs((prev) => appendDocumentRealtimeLog(prev, event, summary));
+    if (realtimeDebounceRef.current !== null) {
+      clearTimeout(realtimeDebounceRef.current);
+    }
+    realtimeDebounceRef.current = setTimeout(() => {
+      realtimeDebounceRef.current = null;
+      void latestRefreshRef.current();
+    }, 300);
+  }, []);
+
+  const { status: realtimeStatus } = useDocumentRealtime({
+    enabled: true,
+    scopes: ["related_document"],
+    onEvent: handleRealtimeEvent
+  });
+
+  useEffect(() => {
+    if (realtimeStatus === "reconnecting") {
+      wasReconnectingRef.current = true;
+    } else if (realtimeStatus === "live" && wasReconnectingRef.current) {
+      wasReconnectingRef.current = false;
+      void latestRefreshRef.current();
+    }
+  }, [realtimeStatus]);
 
   useEffect(() => {
     const filters = buildFilters();
@@ -138,7 +197,9 @@ export function RelatedDocumentsDirectory() {
     <SectionCard
       title="Văn bản Đề tài & Hội nghị"
       subtitle="Tra cứu tập trung các quyết định, kế hoạch, hợp đồng, thông báo, biên bản gắn với đề tài, hồ sơ đề xuất và hội nghị thuộc phạm vi truy cập của bạn."
+      action={<DocumentRealtimeBadge status={realtimeStatus} />}
     >
+      <DocumentRealtimeBanner logs={realtimeLogs} onDismiss={() => setRealtimeLogs([])} />
       <div className="filter-bar">
         <label className="filter-field">
           <span>{t("Tìm kiếm")}</span>

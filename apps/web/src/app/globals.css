@@ -2343,6 +2343,18 @@ summary:focus-visible {
   padding: 10px 12px;
 }
 .doc-file-row strong { overflow-wrap: anywhere; font-size: 13px; }
+.realtime-status-badge { display: inline-flex; align-items: center; gap: 6px; }
+.realtime-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.realtime-dot.live { background: var(--success); box-shadow: 0 0 0 3px rgba(21, 122, 69, 0.16); }
+.realtime-dot.reconnecting { background: var(--warning); }
+.realtime-dot.connecting { background: var(--info); }
+.realtime-dot.closed { background: var(--neutral); }
+.realtime-banner { border-color: #bfd5ec; background: var(--info-soft); color: var(--text-primary); }
+.realtime-banner-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.realtime-banner-head .button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+.realtime-log-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+.realtime-log-time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text-primary); }
+.realtime-log-actor { color: var(--text-primary); font-weight: 600; }
 
 .form-dialog { background: rgba(15, 37, 27, 0.5); padding: 16px; }
 .form-dialog[open] { display: flex; align-items: stretch; justify-content: flex-end; }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAskReason, useConfirm, useNotice } from "@/components/ui/confirm-dialog";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
@@ -52,10 +52,25 @@ export function ConferenceDetail({ id }: { id: string }) {
   const { t } = useI18n();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState("");
+  const detailRef = useRef<Detail | null>(null);
+  detailRef.current = detail;
+  const activeIdRef = useRef(id);
+  activeIdRef.current = id;
+  const refreshRequestIdRef = useRef(0);
 
-  async function refresh() {
-    try { setDetail(await getConference(id)); setError(""); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được hội nghị."); }
+  async function refresh(options?: { silentOnError?: boolean }) {
+    const targetId = id;
+    const reqId = ++refreshRequestIdRef.current;
+    try {
+      const next = await getConference(targetId);
+      if (refreshRequestIdRef.current !== reqId || activeIdRef.current !== targetId) return;
+      setDetail(next);
+      setError("");
+    } catch (cause) {
+      if (refreshRequestIdRef.current !== reqId || activeIdRef.current !== targetId) return;
+      if (options?.silentOnError && detailRef.current) return;
+      setError(cause instanceof Error ? cause.message : "Không tải được hội nghị.");
+    }
   }
   useEffect(() => { void refresh(); }, [id]);
 
@@ -71,7 +86,7 @@ export function ConferenceDetail({ id }: { id: string }) {
   return <ManagementWorkspace conference={detail.conference} onChanged={refresh} />;
 }
 
-function ManagementWorkspace({ conference, onChanged }: { conference: ManagedConference; onChanged: () => Promise<void> }) {
+function ManagementWorkspace({ conference, onChanged }: { conference: ManagedConference; onChanged: (options?: { silentOnError?: boolean }) => Promise<void> }) {
   const { t, tf } = useI18n();
   const actions = conference.viewer.actions;
   const confirm = useConfirm();
@@ -81,6 +96,7 @@ function ManagementWorkspace({ conference, onChanged }: { conference: ManagedCon
   const [form, setForm] = useState<ConferenceFormState>(conferenceToForm(conference));
   const [units, setUnits] = useState<UnitOption[]>([conference.hostOrganizationUnit]);
   const [busy, setBusy] = useState(false);
+  const [programSyncTick, setProgramSyncTick] = useState(0);
 
   useEffect(() => {
     if (!editing) return;
@@ -139,8 +155,16 @@ function ManagementWorkspace({ conference, onChanged }: { conference: ManagedCon
 
     <OfficerCard conference={conference} busy={busy} run={run} />
     <ConferenceInvitationsPanel conference={conference} onChanged={onChanged} />
-    {conference.status !== "draft" && conference.status !== "preparing" ? <ConferenceProgramPanel conference={conference} onConferenceChanged={onChanged} /> : null}
-    <RelatedDocumentsSection entityType="scientific_conference" entityId={conference.id} canCreate={actions.includes("edit")} />
+    {conference.status !== "draft" && conference.status !== "preparing" ? <ConferenceProgramPanel conference={conference} onConferenceChanged={onChanged} refreshKey={programSyncTick} /> : null}
+    <RelatedDocumentsSection
+      entityType="scientific_conference"
+      entityId={conference.id}
+      canCreate={actions.includes("edit")}
+      onEntityFileChanged={() => {
+        setProgramSyncTick((n) => n + 1);
+        void onChanged({ silentOnError: true });
+      }}
+    />
 
     <SectionCard title="Thư đã gửi">
       {!conference.mailings.length ? <p>{t("Chưa gửi thư nào.")}</p> : <div className="table-wrap"><table className="data-table">

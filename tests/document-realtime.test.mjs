@@ -4,6 +4,9 @@ import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import vm from "node:vm";
+import ts from "typescript";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "../dist/apps/api/app.module.js";
 import { ApprovedProjectsService } from "../dist/apps/api/approved-projects/approved-projects.service.js";
@@ -1371,5 +1374,1562 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
       await app?.close();
       process.env.DATABASE_URL = originalUrl;
     }
+  });
+});
+
+const nodeRequire = createRequire(import.meta.url);
+const jsxRuntime = nodeRequire("react/jsx-runtime");
+const { renderToStaticMarkup } = nodeRequire("react-dom/server");
+
+function transpileWebTs(relPath, jsx = false) {
+  const source = readFileSync(new URL(`../${relPath}`, import.meta.url), "utf8");
+  return ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+      ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {})
+    }
+  }).outputText;
+}
+
+function loadMiscEnDict() {
+  const ctx = {
+    exports: {},
+    require(specifier) {
+      if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "Học viện Quân y" };
+      throw new Error(`Unexpected import in misc dict: ${specifier}`);
+    }
+  };
+  vm.runInNewContext(transpileWebTs("apps/web/src/lib/i18n-dict/misc.ts"), ctx);
+  return ctx.exports.EN;
+}
+
+function createRealtimeHookRunner() {
+  const states = [];
+  const refs = [];
+  const memos = [];
+  const lastEffectDeps = [];
+  const effectCleanups = [];
+  let pendingEffects = [];
+  let stateCursor = 0;
+  let refCursor = 0;
+  let memoCursor = 0;
+  let effectCursor = 0;
+  const depsChanged = (prev, next) =>
+    !prev || !next || prev.length !== next.length || next.some((v, i) => !Object.is(v, prev[i]));
+
+  const reactStub = {
+    useState(initial) {
+      const idx = stateCursor++;
+      if (!(idx in states)) states[idx] = typeof initial === "function" ? initial() : initial;
+      return [
+        states[idx],
+        (val) => {
+          states[idx] = typeof val === "function" ? val(states[idx]) : val;
+        }
+      ];
+    },
+    useRef(initial) {
+      const idx = refCursor++;
+      if (!(idx in refs)) refs[idx] = { current: initial };
+      return refs[idx];
+    },
+    useMemo(fn, deps) {
+      const idx = memoCursor++;
+      if (!(idx in memos) || depsChanged(memos[idx].deps, deps)) {
+        memos[idx] = { value: fn(), deps };
+      }
+      return memos[idx].value;
+    },
+    useCallback(fn, deps) {
+      const idx = memoCursor++;
+      if (!(idx in memos) || depsChanged(memos[idx].deps, deps)) {
+        memos[idx] = { value: fn, deps };
+      }
+      return memos[idx].value;
+    },
+    useEffect(fn, deps) {
+      const idx = effectCursor++;
+      if (depsChanged(lastEffectDeps[idx], deps)) {
+        lastEffectDeps[idx] = deps;
+        pendingEffects.push({ idx, fn });
+      }
+    }
+  };
+
+  const resetCursors = () => {
+    stateCursor = 0;
+    refCursor = 0;
+    memoCursor = 0;
+    effectCursor = 0;
+  };
+  const runEffects = () => {
+    while (pendingEffects.length > 0) {
+      const queue = pendingEffects;
+      pendingEffects = [];
+      for (const { idx, fn } of queue) {
+        if (typeof effectCleanups[idx] === "function") effectCleanups[idx]();
+        effectCleanups[idx] = fn();
+      }
+    }
+  };
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  };
+  const flush = async () => {
+    for (let round = 0; round < 3; round += 1) {
+      runEffects();
+      await flushMicrotasks();
+    }
+  };
+  const unmount = () => {
+    for (let i = 0; i < effectCleanups.length; i += 1) {
+      if (typeof effectCleanups[i] === "function") {
+        effectCleanups[i]();
+        effectCleanups[i] = undefined;
+      }
+    }
+  };
+  return { reactStub, resetCursors, flush, flushMicrotasks, unmount };
+}
+
+function createFakeSseEnvironment() {
+  const sources = [];
+  const timers = [];
+  const dispatchedEvents = [];
+  let nextTimerId = 1;
+
+  class MockEventSource {
+    constructor(url, init) {
+      this.url = url;
+      this.init = init;
+      this.closed = false;
+      this.listeners = new Map();
+      sources.push(this);
+    }
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(listener);
+    }
+    removeEventListener(type, listener) {
+      this.listeners.get(type)?.delete(listener);
+    }
+    close() {
+      this.closed = true;
+    }
+    emit(type, payload) {
+      const set = this.listeners.get(type);
+      if (!set) return;
+      const event = payload === undefined ? {} : { data: typeof payload === "string" ? payload : JSON.stringify(payload) };
+      for (const fn of [...set]) fn(event);
+    }
+  }
+
+  class MockEvent {
+    constructor(type) {
+      this.type = type;
+    }
+  }
+
+  const setTimer = (cb, delayMs = 0) => {
+    const id = nextTimerId++;
+    timers.push({ id, cb, delayMs, cleared: false, fired: false });
+    return id;
+  };
+  const clearTimer = (id) => {
+    const entry = timers.find((t) => t.id === id);
+    if (entry) entry.cleared = true;
+  };
+  const windowListeners = new Map();
+  const windowMock = {
+    EventSource: MockEventSource,
+    setTimeout: setTimer,
+    clearTimeout: clearTimer,
+    addEventListener(type, listener) {
+      if (!windowListeners.has(type)) windowListeners.set(type, new Set());
+      windowListeners.get(type).add(listener);
+    },
+    removeEventListener(type, listener) {
+      windowListeners.get(type)?.delete(listener);
+    },
+    dispatchEvent(ev) {
+      dispatchedEvents.push(ev.type);
+      return true;
+    }
+  };
+  const emitWindowEvent = (type) => {
+    for (const fn of [...(windowListeners.get(type) ?? [])]) fn({ type });
+  };
+  const firePendingTimers = (predicate = () => true) => {
+    for (const timer of [...timers]) {
+      if (!timer.cleared && !timer.fired && predicate(timer)) {
+        timer.fired = true;
+        timer.cb();
+      }
+    }
+  };
+
+  return { sources, timers, dispatchedEvents, windowMock, emitWindowEvent, MockEventSource, MockEvent, setTimer, clearTimer, firePendingTimers };
+}
+
+function loadWebModule(relPath, customRequire, env) {
+  const ctx = {
+    exports: {},
+    ...(env
+      ? {
+          window: env.windowMock,
+          Event: env.MockEvent,
+          EventSource: env.MockEventSource,
+          setTimeout: env.setTimer,
+          clearTimeout: env.clearTimer
+        }
+      : {}),
+    Error,
+    FormData: function FormDataCompat(form) {
+      if (form === undefined) return new FormData();
+      if (form instanceof FormData) return form;
+      return new FormData(form);
+    },
+    File,
+    URL,
+    URLSearchParams,
+    Intl,
+    Date,
+    require: customRequire
+  };
+  vm.runInNewContext(transpileWebTs(relPath, relPath.endsWith(".tsx")), ctx);
+  return ctx.exports;
+}
+
+function findWebElements(node, predicate, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) findWebElements(child, predicate, out);
+    return out;
+  }
+  if ("type" in node && "props" in node) {
+    if (predicate(node)) out.push(node);
+    if (node.props?.children !== undefined) findWebElements(node.props.children, predicate, out);
+    if (node.props?.action !== undefined) findWebElements(node.props.action, predicate, out);
+  }
+  return out;
+}
+
+describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translations", () => {
+  it("manages EventSource lifecycle, scope/entity filtering, dedupe/eviction, validation, heartbeat, online & entity-change recovery", async () => {
+    const runner = createRealtimeHookRunner();
+    const env = createFakeSseEnvironment();
+    const realtimeMod = loadWebModule(
+      "apps/web/src/lib/document-realtime.ts",
+      (specifier) => {
+        if (specifier === "react") return runner.reactStub;
+        if (specifier === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+        if (specifier === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+        throw new Error(`Unexpected import: ${specifier}`);
+      },
+      env
+    );
+    const { useDocumentRealtime } = realtimeMod;
+
+    const received = [];
+    const renderHook = (opts) => {
+      runner.resetCursors();
+      return useDocumentRealtime(opts);
+    };
+
+    const opts = {
+      enabled: true,
+      scopes: ["related_document", "entity_file"],
+      entityType: "approved_project",
+      entityId: "proj-1",
+      onEvent: (ev) => received.push(ev)
+    };
+
+    assert.equal(renderHook(opts).status, "connecting");
+    await runner.flush();
+    assert.equal(env.sources.length, 1);
+    assert.equal(env.sources[0].url, "https://api.example.test/api/v1/documents/stream");
+    assert.equal(env.sources[0].init?.withCredentials, true);
+
+    // heartbeat recovers from "connecting" to "live" as well as connected
+    env.sources[0].emit("heartbeat", { ts: "2026-12-04T02:00:00Z" });
+    assert.equal(renderHook(opts).status, "live");
+
+    // Malformed JSON, empty eventId, non-string optional fields, and non-matching scope/entity are ignored
+    env.sources[0].emit("document.changed", "{bad-json");
+    env.sources[0].emit("related_document.changed", {
+      eventId: "   ",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "rd-bad-id",
+      action: "created",
+      title: "Bad id",
+      documentKind: "DECISION",
+      occurredAt: "2026-12-04T02:00:01Z"
+    });
+    env.sources[0].emit("related_document.changed", {
+      eventId: "e-bad-title",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "rd-bad-title",
+      action: "created",
+      title: 123,
+      documentKind: "DECISION",
+      occurredAt: "2026-12-04T02:00:01Z"
+    });
+    env.sources[0].emit("entity_file.changed", {
+      eventId: "e-bad-filename",
+      type: "entity_file.changed",
+      scope: "entity_file",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "f-bad",
+      action: "created",
+      fileName: null,
+      occurredAt: "2026-12-04T02:00:01Z"
+    });
+    env.sources[0].emit("entity_file.changed", {
+      eventId: "e-bad-actor",
+      type: "entity_file.changed",
+      scope: "entity_file",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "f-bad-actor",
+      action: "created",
+      actorName: { name: "bad" },
+      occurredAt: "2026-12-04T02:00:01Z"
+    });
+    env.sources[0].emit("document.changed", {
+      eventId: "e-sci",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "doc-1",
+      documentId: "doc-1",
+      action: "created",
+      occurredAt: "2026-12-04T02:00:01Z"
+    });
+    env.sources[0].emit("related_document.changed", {
+      eventId: "e-other",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-other",
+      documentId: "rd-other",
+      action: "created",
+      title: "Other",
+      documentKind: "PLAN",
+      occurredAt: "2026-12-04T02:00:02Z"
+    });
+    assert.equal(received.length, 0);
+    assert.equal(env.dispatchedEvents.length, 0);
+
+    // Matching event triggers onEvent and NOTIFICATIONS_CHANGED_EVENT; duplicate eventId is ignored
+    const matching = {
+      eventId: "e-match-1",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "rd-1",
+      action: "created",
+      title: "Quyết định giao nhiệm vụ",
+      documentKind: "DECISION",
+      occurredAt: "2026-12-04T02:00:03Z"
+    };
+    env.sources[0].emit("related_document.changed", matching);
+    env.sources[0].emit("related_document.changed", matching);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].documentId, "rd-1");
+    assert.deepEqual([...env.dispatchedEvents], ["notifications-changed"]);
+
+    // SEEN_EVENT_IDS_LIMIT (200) eviction: emitting 200 more unique IDs evicts "e-match-1" while retaining recent IDs
+    for (let i = 0; i < 200; i += 1) {
+      env.sources[0].emit("related_document.changed", {
+        ...matching,
+        eventId: `e-bulk-${i}`,
+        documentId: `rd-bulk-${i}`
+      });
+    }
+    assert.equal(received.length, 201);
+    // Recent ID still deduped; evicted "e-match-1" accepted again
+    env.sources[0].emit("related_document.changed", { ...matching, eventId: "e-bulk-199", documentId: "rd-bulk-199" });
+    assert.equal(received.length, 201);
+    env.sources[0].emit("related_document.changed", matching);
+    assert.equal(received.length, 202);
+
+    // Exponential backoff on repeated errors: 1000ms -> 2000ms -> reset after connected
+    env.sources[0].emit("error");
+    assert.equal(env.sources[0].closed, true);
+    assert.equal(renderHook(opts).status, "reconnecting");
+    assert.equal(env.timers.at(-1).delayMs, 1000);
+
+    env.firePendingTimers((t) => t.delayMs === 1000);
+    assert.equal(env.sources.length, 2);
+    env.sources[1].emit("error");
+    assert.equal(env.sources[1].closed, true);
+    assert.equal(env.timers.at(-1).delayMs, 2000);
+
+    env.firePendingTimers((t) => t.delayMs === 2000);
+    assert.equal(env.sources.length, 3);
+    env.sources[2].emit("connected", { connectedAt: "2026-12-04T02:00:10Z" });
+    assert.equal(renderHook(opts).status, "live");
+
+    // Disabling closes the active EventSource cleanly
+    renderHook({ ...opts, enabled: false });
+    await runner.flush();
+    assert.equal(env.sources[2].closed, true);
+    assert.equal(renderHook({ ...opts, enabled: false }).status, "closed");
+
+    // Exhausting max reconnect attempts (8) caps at 30000ms and settles on "closed"
+    renderHook(opts);
+    await runner.flush();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      env.sources.at(-1).emit("error");
+      assert.equal(renderHook(opts).status, "reconnecting");
+      const lastTimer = env.timers.at(-1);
+      assert.equal(lastTimer.delayMs, Math.min(30_000, 1000 * 2 ** attempt));
+      env.firePendingTimers((t) => t.id === lastTimer.id);
+    }
+    env.sources.at(-1).emit("error");
+    assert.equal(renderHook(opts).status, "closed");
+
+    // window "online" event recovers from "closed"
+    const countBeforeOnline = env.sources.length;
+    env.emitWindowEvent("online");
+    assert.equal(env.sources.length, countBeforeOnline + 1);
+    env.sources.at(-1).emit("connected", { connectedAt: "2026-12-04T02:02:00Z" });
+    assert.equal(renderHook(opts).status, "live");
+
+    // Changing entityId after hitting "closed" opens a fresh EventSource
+    for (let attempt = 0; attempt <= 8; attempt += 1) {
+      env.sources.at(-1).emit("error");
+      const lastTimer = env.timers.at(-1);
+      if (attempt < 8) env.firePendingTimers((t) => t.id === lastTimer.id);
+    }
+    assert.equal(renderHook(opts).status, "closed");
+    const countBeforeEntityChange = env.sources.length;
+    renderHook({ ...opts, entityId: "proj-2" });
+    await runner.flush();
+    assert.equal(env.sources.length, countBeforeEntityChange + 1);
+    assert.equal(renderHook({ ...opts, entityId: "proj-2" }).status, "connecting");
+
+    // Unmount closes source and clears pending reconnect timer
+    const reopened = env.sources.at(-1);
+    reopened.emit("error");
+    const pendingTimer = env.timers.at(-1);
+    assert.equal(pendingTimer.delayMs, 1000);
+    runner.unmount();
+    assert.equal(reopened.closed, true);
+    assert.equal(pendingTimer.cleared, true);
+  });
+
+  it("syncs ScientificDocumentsPanel (non-manager & manager, submit guard, tab/reconnect catch-up) and DocumentRealtimeBanner EN/cap/dismiss", async () => {
+    const enDict = loadMiscEnDict();
+    const makeTranslator = (lang) => {
+      const base = (vi) => vi.split("|")[0];
+      const t = (vi) => (lang === "en" ? enDict[vi] ?? enDict[base(vi)] ?? base(vi) : base(vi));
+      const tf = (vi, vars) => t(vi).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+      return { t, tf };
+    };
+    const { jsx, jsxs } = jsxRuntime;
+    const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
+
+    // 1. DocumentRealtimeBanner EN rendering, 5-entry cap, and dismiss
+    const bannerEnv = createFakeSseEnvironment();
+    const bannerRunner = createRealtimeHookRunner();
+    const bannerRealtimeMod = loadWebModule(
+      "apps/web/src/lib/document-realtime.ts",
+      (s) => {
+        if (s === "react") return bannerRunner.reactStub;
+        if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+        if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      bannerEnv
+    );
+    const enTr = makeTranslator("en");
+    const enStatusMod = loadWebModule("apps/web/src/components/documents/document-realtime-status.tsx", (s) => {
+      if (s === "react/jsx-runtime") return jsxRuntime;
+      if (s === "@/lib/i18n") return { useI18n: () => ({ ...enTr, lang: "en" }) };
+      throw new Error(`Unexpected import: ${s}`);
+    });
+    let logs = [];
+    for (let i = 1; i <= 7; i += 1) {
+      const ev = {
+        eventId: `cap-${i}`,
+        type: "document.changed",
+        scope: "scientific_document",
+        entityType: "scientific_document",
+        entityId: `d-${i}`,
+        documentId: `d-${i}`,
+        action: "created",
+        title: `Doc ${i}`,
+        actorName: `Actor ${i}`,
+        occurredAt: `2026-12-04T02:0${i}:00Z`
+      };
+      const summary = bannerRealtimeMod.describeDocumentRealtimeEvent(ev, enTr.t, enTr.tf);
+      logs = bannerRealtimeMod.appendDocumentRealtimeLog(logs, ev, summary);
+    }
+    assert.equal(logs.length, 5);
+    assert.equal(logs[0].eventId, "cap-7");
+    assert.equal(logs[4].eventId, "cap-3");
+    let dismissed = false;
+    const enBadgeHtml = renderToStaticMarkup(enStatusMod.DocumentRealtimeBadge({ status: "live" }));
+    assert.match(enBadgeHtml, /Live \(Real-time\)/);
+    assert.doesNotMatch(enBadgeHtml, /aria-live=/);
+    const enBannerTree = enStatusMod.DocumentRealtimeBanner({
+      logs,
+      onDismiss: () => {
+        dismissed = true;
+      }
+    });
+    const enBannerHtml = renderToStaticMarkup(enBannerTree);
+    assert.match(enBannerHtml, /Just updated: New document published: Doc 7/);
+    assert.match(enBannerHtml, /Dismiss/);
+    assert.match(enBannerHtml, /Session change log/);
+    assert.doesNotMatch(enBannerHtml, /Doc 2/);
+    assert.match(enBannerHtml, /AM|PM/);
+    findWebElements(enBannerTree, (el) => el.type === "button")[0].props.onClick();
+    assert.equal(dismissed, true);
+
+    // 2. Non-manager ScientificDocumentsPanel: 300ms debounce, removed-doc cleanup with pageError notice
+    const viTr = makeTranslator("vi");
+    const setupPanel = (account, customApi = {}) => {
+      const runner = createRealtimeHookRunner();
+      const env = createFakeSseEnvironment();
+      let docs = [
+        { id: "d1", documentNumber: "01/KH", title: "Kế hoạch 2026", category: "PLAN", status: "ACTIVE", fileName: "kh.pdf", fileSize: 100, version: 1 }
+      ];
+      let listCalls = 0;
+      let detailCalls = 0;
+      let resolveSlowUpdate;
+
+      const realtimeMod = loadWebModule(
+        "apps/web/src/lib/document-realtime.ts",
+        (s) => {
+          if (s === "react") return runner.reactStub;
+          if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+          if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+          throw new Error(`Unexpected import: ${s}`);
+        },
+        env
+      );
+      const statusMod = loadWebModule(
+        "apps/web/src/components/documents/document-realtime-status.tsx",
+        (s) => {
+          if (s === "react/jsx-runtime") return jsxRuntime;
+          if (s === "@/lib/i18n") return { useI18n: () => ({ ...viTr, lang: "vi" }) };
+          throw new Error(`Unexpected import: ${s}`);
+        },
+        env
+      );
+      const panelMod = loadWebModule(
+        "apps/web/src/components/documents/scientific-documents-panel.tsx",
+        (s) => {
+          if (s === "react") return runner.reactStub;
+          if (s === "react/jsx-runtime") return jsxRuntime;
+          if (s === "lucide-react") return iconProxy;
+          if (s === "@/components/auth/session-provider") return { useSession: () => ({ account }) };
+          if (s === "@/components/documents/related-documents-directory") return { RelatedDocumentsDirectory: () => jsx("div", { "data-testid": "related-dir" }) };
+          if (s === "@/components/documents/document-realtime-status") return statusMod;
+          if (s === "@/lib/document-realtime") return realtimeMod;
+          if (s === "@/components/ui/confirm-dialog") return { useConfirm: () => async () => false };
+          if (s === "@/components/ui/dialog") return { Dialog: ({ label, children }) => jsx("dialog", { "aria-label": label, children }) };
+          if (s === "@/components/ui/empty-state") return { EmptyState: ({ title, message }) => jsxs("div", { children: [title, message] }) };
+          if (s === "@/components/ui/section-card") return { SectionCard: ({ title, subtitle, action, children }) => jsxs("section", { children: [jsx("h2", { children: viTr.t(title) }), subtitle ? jsx("p", { children: viTr.t(subtitle) }) : null, action, children] }) };
+          if (s === "@/lib/i18n") return { useI18n: () => ({ ...viTr, lang: "vi" }) };
+          if (s === "@/lib/researcher-profiles-api") return { loadResearcherProfileCatalogs: async () => ({ organizationUnitOptions: [] }) };
+          if (s === "@/lib/scientific-documents-api") {
+            return {
+              listScientificDocuments: async () => {
+                listCalls += 1;
+                return docs;
+              },
+              getScientificDocument: async (id) => {
+                detailCalls += 1;
+                return { ...docs.find((d) => d.id === id), versions: [] };
+              },
+              createScientificDocument: async () => ({}),
+              updateScientificDocument: () =>
+                new Promise((resolve) => {
+                  resolveSlowUpdate = () => resolve({ document: { id: "d1" } });
+                }),
+              deleteScientificDocument: async () => ({}),
+              getScientificDocumentDownloadUrl: (id) => `/dl/${id}`,
+              getScientificDocumentVersionDownloadUrl: (docId, verId) => `/dl/${docId}/v/${verId}`,
+              ...customApi
+            };
+          }
+          throw new Error(`Unexpected import: ${s}`);
+        },
+        env
+      );
+      const renderPanel = () => {
+        runner.resetCursors();
+        const tree = panelMod.ScientificDocumentsPanel();
+        return { tree, html: renderToStaticMarkup(tree) };
+      };
+      return {
+        runner,
+        env,
+        renderPanel,
+        setDocs: (next) => {
+          docs = next;
+        },
+        getDocs: () => docs,
+        getCounts: () => ({ listCalls, detailCalls }),
+        resolveSlowUpdate: () => resolveSlowUpdate?.()
+      };
+    };
+
+    const res = setupPanel({ id: "u-res", systemRole: "RESEARCHER_INTERNAL_USER", organizationScopes: [] });
+    res.renderPanel();
+    await res.runner.flush();
+    let view = res.renderPanel();
+    assert.equal(res.getCounts().listCalls, 1);
+    res.env.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
+    view = res.renderPanel();
+    assert.match(view.html, /Trực tiếp \(Real-time\)/);
+
+    findWebElements(view.tree, (el) => el.type === "button" && JSON.stringify(el.props.children).includes("Chi tiết"))[0].props.onClick();
+    await res.runner.flushMicrotasks();
+
+    res.setDocs([
+      ...res.getDocs(),
+      { id: "d2", documentNumber: "02/KH", title: "Kế hoạch mới", category: "PLAN", status: "ACTIVE", fileName: "kh2.pdf", fileSize: 200, version: 1 }
+    ]);
+    res.env.sources[0].emit("document.changed", {
+      eventId: "ev-1",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "d1",
+      documentId: "d1",
+      action: "updated",
+      title: "Kế hoạch 2026",
+      status: "ACTIVE",
+      actorName: "Cán bộ A",
+      occurredAt: "2026-12-04T02:01:00Z"
+    });
+    res.env.sources[0].emit("document.changed", {
+      eventId: "ev-2",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "d2",
+      documentId: "d2",
+      action: "created",
+      title: "Kế hoạch mới",
+      status: "ACTIVE",
+      actorName: "Cán bộ A",
+      occurredAt: "2026-12-04T02:01:01Z"
+    });
+    assert.equal(res.getCounts().listCalls, 1);
+    assert.equal(res.env.timers.filter((tm) => !tm.cleared && !tm.fired && tm.delayMs === 300).length, 1);
+
+    res.env.firePendingTimers((tm) => tm.delayMs === 300);
+    await res.runner.flush();
+    view = res.renderPanel();
+    assert.equal(res.getCounts().listCalls, 2);
+    assert.equal(res.getCounts().detailCalls, 2);
+
+    // "removed" closes detail modal, sets concise pageError preserved across debounced refresh
+    res.setDocs(res.getDocs().filter((d) => d.id !== "d1"));
+    res.env.sources[0].emit("document.changed", {
+      eventId: "ev-3",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "d1",
+      documentId: "d1",
+      action: "removed",
+      occurredAt: "2026-12-04T02:02:00Z"
+    });
+    res.env.firePendingTimers((tm) => tm.delayMs === 300);
+    await res.runner.flush();
+    view = res.renderPanel();
+    assert.doesNotMatch(view.html, /<dialog /);
+    assert.match(view.html, /Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực\./);
+
+    // Tab switch repository -> related -> repository catches up when SSE was active
+    findWebElements(view.tree, (el) => el.type === "button" && el.props?.id === "documents-tab-related")[0].props.onClick();
+    view = res.renderPanel();
+    await res.runner.flush();
+    assert.equal(res.env.sources[0].closed, true);
+    const listBeforeReturn = res.getCounts().listCalls;
+    findWebElements(view.tree, (el) => el.type === "button" && el.props?.id === "documents-tab-repository")[0].props.onClick();
+    view = res.renderPanel();
+    await res.runner.flush();
+    assert.equal(res.getCounts().listCalls, listBeforeReturn + 1);
+    res.runner.unmount();
+
+    // 3. Manager role: status_changed INACTIVE keeps edit modal open; deleted skipped while isSubmitting, closes when idle with pageError; reconnecting->live catches up
+    const mgr = setupPanel({ id: "u-mgr", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] });
+    mgr.renderPanel();
+    await mgr.runner.flush();
+    let mgrView = mgr.renderPanel();
+    mgr.env.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
+    const listAfterMount = mgr.getCounts().listCalls;
+
+    // status_changed -> INACTIVE for manager leaves edit modal open
+    findWebElements(mgrView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa 01/KH")[0].props.onClick();
+    await mgr.runner.flushMicrotasks();
+    mgrView = mgr.renderPanel();
+    assert.match(mgrView.html, /<dialog /);
+    mgr.env.sources[0].emit("document.changed", {
+      eventId: "mgr-ev-1",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "d1",
+      documentId: "d1",
+      action: "status_changed",
+      title: "Kế hoạch 2026",
+      status: "INACTIVE",
+      occurredAt: "2026-12-04T02:03:00Z"
+    });
+    mgrView = mgr.renderPanel();
+    assert.match(mgrView.html, /<dialog /);
+
+    // Start submit (isSubmitting=true) -> deleted event must NOT close edit modal mid-submit
+    const editForm = findWebElements(mgrView.tree, (el) => el.type === "form")[0];
+    const editFd = new FormData();
+    editFd.set("category", "PLAN");
+    editFd.set("file", new File([], ""));
+    editForm.props.onSubmit({ preventDefault() {}, currentTarget: editFd });
+    mgrView = mgr.renderPanel();
+    mgr.env.sources[0].emit("document.changed", {
+      eventId: "mgr-ev-2",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "d1",
+      documentId: "d1",
+      action: "deleted",
+      title: "Kế hoạch 2026",
+      status: "DELETED",
+      occurredAt: "2026-12-04T02:03:05Z"
+    });
+    mgrView = mgr.renderPanel();
+    assert.match(mgrView.html, /<dialog /);
+
+    mgr.resolveSlowUpdate();
+    await mgr.runner.flush();
+    mgrView = mgr.renderPanel();
+
+    // Open edit again when idle -> deleted closes modal and sets pageError
+    mgr.setDocs([{ id: "d1", documentNumber: "01/KH", title: "Kế hoạch 2026", category: "PLAN", status: "ACTIVE", fileName: "kh.pdf", fileSize: 100, version: 1 }]);
+    mgr.env.firePendingTimers((tm) => tm.delayMs === 300);
+    await mgr.runner.flush();
+    mgrView = mgr.renderPanel();
+    findWebElements(mgrView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa 01/KH")[0].props.onClick();
+    await mgr.runner.flushMicrotasks();
+    mgrView = mgr.renderPanel();
+    assert.match(mgrView.html, /<dialog /);
+    mgr.env.sources[0].emit("document.changed", {
+      eventId: "mgr-ev-3",
+      type: "document.changed",
+      scope: "scientific_document",
+      entityType: "scientific_document",
+      entityId: "d1",
+      documentId: "d1",
+      action: "deleted",
+      title: "Kế hoạch 2026",
+      status: "DELETED",
+      occurredAt: "2026-12-04T02:03:10Z"
+    });
+    mgrView = mgr.renderPanel();
+    assert.doesNotMatch(mgrView.html, /<dialog /);
+    assert.match(mgrView.html, /Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực\./);
+
+    // reconnecting -> live catches up missed events
+    mgr.env.sources[0].emit("error");
+    mgr.renderPanel();
+    await mgr.runner.flush();
+    mgr.env.firePendingTimers((tm) => tm.delayMs === 1000);
+    const listBeforeReconnect = mgr.getCounts().listCalls;
+    mgr.env.sources.at(-1).emit("connected", { connectedAt: "2026-12-04T02:04:00Z" });
+    mgr.renderPanel();
+    await mgr.runner.flush();
+    assert.ok(mgr.getCounts().listCalls > listBeforeReconnect && listAfterMount >= 1);
+    mgr.runner.unmount();
+  });
+
+  it("syncs RelatedDocumentsDirectory (entity filter & reconnect), RelatedDocumentsSection (edit-close guard), ProjectDetail, ProjectFundingSection, and ConferenceProgramPanel", async () => {
+    const enDict = loadMiscEnDict();
+    for (const key of [
+      "Trực tiếp (Real-time)",
+      "Đang kết nối lại",
+      "Đang kết nối...",
+      "Đã ngắt kết nối",
+      "Trạng thái đồng bộ thời gian thực: {status}",
+      "Vừa có cập nhật mới: {summary}",
+      "Nhật ký thay đổi trong phiên",
+      "Ẩn thông báo",
+      "Vừa thêm văn bản liên quan: {title}",
+      "Vừa tải lên tệp mới: {title}",
+      "Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực.",
+      "Văn bản liên quan đang chỉnh sửa đã bị xóa."
+    ]) {
+      assert.ok(enDict[key], `missing EN translation for "${key}"`);
+    }
+
+    const base = (vi) => vi.split("|")[0];
+    const t = (vi) => base(vi);
+    const tf = (vi, vars) => t(vi).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+    const { jsx, jsxs } = jsxRuntime;
+    const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
+
+    // 1. RelatedDocumentsDirectory skips logs/refresh for filtered-out entityType and catches up on reconnecting->live
+    const dirRunner = createRealtimeHookRunner();
+    const dirEnv = createFakeSseEnvironment();
+    let dirListCalls = 0;
+    const dirRealtimeMod = loadWebModule(
+      "apps/web/src/lib/document-realtime.ts",
+      (s) => {
+        if (s === "react") return dirRunner.reactStub;
+        if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+        if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      dirEnv
+    );
+    const dirStatusMod = loadWebModule(
+      "apps/web/src/components/documents/document-realtime-status.tsx",
+      (s) => {
+        if (s === "react/jsx-runtime") return jsxRuntime;
+        if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang: "vi" }) };
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      dirEnv
+    );
+    const dirMod = loadWebModule(
+      "apps/web/src/components/documents/related-documents-directory.tsx",
+      (s) => {
+        if (s === "react") return dirRunner.reactStub;
+        if (s === "react/jsx-runtime") return jsxRuntime;
+        if (s === "next/link") return { __esModule: true, default: ({ href, children }) => jsx("a", { href, children }) };
+        if (s === "lucide-react") return iconProxy;
+        if (s === "@/components/documents/document-realtime-status") return dirStatusMod;
+        if (s === "@/lib/document-realtime") return dirRealtimeMod;
+        if (s === "@/components/ui/empty-state") return { EmptyState: ({ title, message }) => jsxs("div", { children: [title, message] }) };
+        if (s === "@/components/ui/section-card") return { SectionCard: ({ title, action, children }) => jsxs("section", { children: [jsx("h2", { children: t(title) }), action, children] }) };
+        if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang: "vi" }) };
+        if (s === "@/lib/related-documents-api") {
+          return {
+            DOCUMENT_KIND_LABELS: { PLAN: "Kế hoạch" },
+            DOCUMENT_KINDS: ["PLAN"],
+            formatRelatedFileSize: String,
+            formatRelatedIssuedDate: String,
+            getRelatedDocumentDownloadUrl: (id) => `/dl/${id}`,
+            relatedFileBadge: () => ({ label: "PDF", tone: "pdf" }),
+            listRelatedDocuments: async () => {
+              dirListCalls += 1;
+              return [];
+            }
+          };
+        }
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      dirEnv
+    );
+    const renderDir = () => {
+      dirRunner.resetCursors();
+      const tree = dirMod.RelatedDocumentsDirectory();
+      return { tree, html: renderToStaticMarkup(tree) };
+    };
+    let dirView = renderDir();
+    await dirRunner.flush();
+    dirView = renderDir();
+    assert.equal(dirListCalls, 1);
+    dirEnv.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
+
+    // Filter to approved_project -> scientific_conference event must NOT log or schedule refresh
+    const entitySelect = findWebElements(dirView.tree, (el) => el.type === "select" && el.props?.["aria-label"] === "Loại đối tượng")[0];
+    entitySelect.props.onChange({ target: { value: "approved_project" } });
+    dirView = renderDir();
+    await dirRunner.flush();
+    dirEnv.firePendingTimers((tm) => tm.delayMs === 250);
+    await dirRunner.flush();
+    assert.equal(dirListCalls, 2);
+
+    dirEnv.sources[0].emit("related_document.changed", {
+      eventId: "rd-ev-ignored",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "scientific_conference",
+      entityId: "conf-1",
+      documentId: "rd-conf-1",
+      action: "created",
+      title: "Hội nghị không khớp filter",
+      documentKind: "PLAN",
+      occurredAt: "2026-12-04T02:01:00Z"
+    });
+    dirEnv.firePendingTimers((tm) => tm.delayMs === 300);
+    await dirRunner.flush();
+    dirView = renderDir();
+    assert.equal(dirListCalls, 2);
+    assert.doesNotMatch(dirView.html, /Hội nghị không khớp filter/);
+
+    // Matching entityType event logs & refreshes; reconnecting->live catches up
+    dirEnv.sources[0].emit("related_document.changed", {
+      eventId: "rd-ev-match",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "rd-1",
+      action: "created",
+      title: "Kế hoạch 2026",
+      documentKind: "PLAN",
+      occurredAt: "2026-12-04T02:01:10Z"
+    });
+    dirEnv.firePendingTimers((tm) => tm.delayMs === 300);
+    await dirRunner.flush();
+    assert.equal(dirListCalls, 3);
+    dirView = renderDir();
+    assert.match(dirView.html, /Vừa thêm văn bản liên quan: Kế hoạch 2026/);
+
+    dirEnv.sources[0].emit("error");
+    renderDir();
+    await dirRunner.flush();
+    dirEnv.firePendingTimers((tm) => tm.delayMs === 1000);
+    dirEnv.sources.at(-1).emit("connected", { connectedAt: "2026-12-04T02:02:00Z" });
+    renderDir();
+    await dirRunner.flush();
+    assert.equal(dirListCalls, 4);
+    dirRunner.unmount();
+
+    // 2. RelatedDocumentsSection: entity-scoped, edit-modal auto-close + isSubmitting guard + reconnect catch-up
+    const secRunner = createRealtimeHookRunner();
+    const secEnv = createFakeSseEnvironment();
+    let secListCalls = 0;
+    let resolveSlowSecUpdate;
+    const entityFileCallbacks = [];
+    const editableDoc = {
+      id: "rd-1",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      entityCode: "DT-1",
+      entityTitle: "Đề tài 1",
+      entityLink: "/projects/proj-1",
+      documentKind: "DECISION",
+      title: "QĐ 100",
+      documentNumber: "100/QĐ",
+      issuingAuthority: null,
+      issuedDate: null,
+      note: null,
+      status: "ACTIVE",
+      sourceMode: "UPLOADED_FILE",
+      scientificDocument: null,
+      fileRecord: { id: "fr-1", fileName: "qd100.pdf", fileSize: 100, mimeType: "application/pdf" },
+      canEdit: true,
+      canDelete: true,
+      createdBy: { id: "u1", displayName: "A" },
+      createdAt: "2026-12-04T00:00:00Z",
+      updatedAt: "2026-12-04T00:00:00Z"
+    };
+    const secRealtimeMod = loadWebModule(
+      "apps/web/src/lib/document-realtime.ts",
+      (s) => {
+        if (s === "react") return secRunner.reactStub;
+        if (s === "@/lib/notifications-api") return { NOTIFICATIONS_CHANGED_EVENT: "notifications-changed" };
+        if (s === "@/lib/session") return { getApiBaseUrl: () => "https://api.example.test/api/v1" };
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      secEnv
+    );
+    const secStatusMod = loadWebModule(
+      "apps/web/src/components/documents/document-realtime-status.tsx",
+      (s) => {
+        if (s === "react/jsx-runtime") return jsxRuntime;
+        if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang: "vi" }) };
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      secEnv
+    );
+    const secMod = loadWebModule(
+      "apps/web/src/components/documents/related-documents-section.tsx",
+      (s) => {
+        if (s === "react") return secRunner.reactStub;
+        if (s === "react/jsx-runtime") return jsxRuntime;
+        if (s === "lucide-react") return iconProxy;
+        if (s === "@/components/documents/document-realtime-status") return secStatusMod;
+        if (s === "@/lib/document-realtime") return secRealtimeMod;
+        if (s === "@/components/ui/confirm-dialog") return { useConfirm: () => async () => false };
+        if (s === "@/components/ui/dialog") return { Dialog: ({ children }) => jsx("dialog", { children }) };
+        if (s === "@/components/ui/empty-state") return { EmptyState: ({ title }) => jsx("div", { children: title }) };
+        if (s === "@/components/ui/section-card") return { SectionCard: ({ title, action, children }) => jsxs("section", { children: [jsx("h2", { children: t(title) }), action, children] }) };
+        if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf, lang: "vi" }) };
+        if (s === "@/lib/scientific-documents-api") return { listScientificDocuments: async () => [] };
+        if (s === "@/lib/related-documents-api") {
+          return {
+            DOCUMENT_KIND_LABELS: { DECISION: "Quyết định" },
+            DOCUMENT_KINDS: ["DECISION"],
+            formatRelatedFileSize: String,
+            formatRelatedIssuedDate: String,
+            getRelatedDocumentDownloadUrl: (id) => `/dl/${id}`,
+            relatedFileBadge: () => ({ label: "PDF", tone: "pdf" }),
+            listRelatedDocuments: async () => {
+              secListCalls += 1;
+              return [editableDoc];
+            },
+            createRelatedDocumentFromFile: async () => ({}),
+            createRelatedDocumentFromLink: async () => ({}),
+            updateRelatedDocument: () =>
+              new Promise((resolve) => {
+                resolveSlowSecUpdate = () => resolve({ document: editableDoc });
+              }),
+            deleteRelatedDocument: async () => ({})
+          };
+        }
+        throw new Error(`Unexpected import: ${s}`);
+      },
+      secEnv
+    );
+    const renderSec = (entityId = "proj-1") => {
+      secRunner.resetCursors();
+      const tree = secMod.RelatedDocumentsSection({
+        entityType: "approved_project",
+        entityId,
+        canCreate: false,
+        onEntityFileChanged: (ev) => entityFileCallbacks.push(ev)
+      });
+      return { tree, html: renderToStaticMarkup(tree) };
+    };
+    renderSec("proj-1");
+    await secRunner.flush();
+    let secView = renderSec("proj-1");
+    assert.equal(secListCalls, 1);
+    secEnv.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
+
+    // Open edit modal while isSubmitting -> deleted does NOT close mid-submit
+    findWebElements(secView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa QĐ 100")[0].props.onClick();
+    secView = renderSec("proj-1");
+    assert.match(secView.html, /<dialog>/);
+    findWebElements(secView.tree, (el) => el.type === "form")[0].props.onSubmit({ preventDefault() {} });
+    secView = renderSec("proj-1");
+    secEnv.sources[0].emit("related_document.changed", {
+      eventId: "sec-del-submitting",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "rd-1",
+      action: "deleted",
+      title: "QĐ 100",
+      documentKind: "DECISION",
+      occurredAt: "2026-12-04T02:01:00Z"
+    });
+    secView = renderSec("proj-1");
+    assert.match(secView.html, /<dialog>/);
+    resolveSlowSecUpdate();
+    await secRunner.flush();
+    secView = renderSec("proj-1");
+
+    // Open edit modal when idle -> deleted closes modal and sets pageError preserved across refresh
+    findWebElements(secView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa QĐ 100")[0].props.onClick();
+    secView = renderSec("proj-1");
+    assert.match(secView.html, /<dialog>/);
+    secEnv.sources[0].emit("related_document.changed", {
+      eventId: "sec-del-idle",
+      type: "related_document.changed",
+      scope: "related_document",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "rd-1",
+      action: "deleted",
+      title: "QĐ 100",
+      documentKind: "DECISION",
+      occurredAt: "2026-12-04T02:01:05Z"
+    });
+    await secRunner.flush();
+    secView = renderSec("proj-1");
+    assert.doesNotMatch(secView.html, /<dialog>/);
+    assert.match(secView.html, /Văn bản liên quan đang chỉnh sửa đã bị xóa\./);
+
+    // entity_file.changed invokes callback; reconnecting -> live catches up
+    secEnv.sources[0].emit("entity_file.changed", {
+      eventId: "sec-file-1",
+      type: "entity_file.changed",
+      scope: "entity_file",
+      entityType: "approved_project",
+      entityId: "proj-1",
+      documentId: "f-1",
+      action: "created",
+      title: "minh-chung.pdf",
+      fileName: "minh-chung.pdf",
+      occurredAt: "2026-12-04T02:01:10Z"
+    });
+    await secRunner.flush();
+    assert.equal(entityFileCallbacks.length, 1);
+
+    const callsBeforeReconnect = secListCalls;
+    secEnv.sources[0].emit("error");
+    renderSec("proj-1");
+    await secRunner.flush();
+    secEnv.firePendingTimers((tm) => tm.delayMs === 1000);
+    secEnv.sources.at(-1).emit("connected", { connectedAt: "2026-12-04T02:02:00Z" });
+    renderSec("proj-1");
+    await secRunner.flush();
+    assert.equal(secListCalls, callsBeforeReconnect + 1);
+    secRunner.unmount();
+
+    // 3. ProjectFundingSection real execution: refreshKey removes deleted vouchers & prunes incPicked; transient error keeps existing vouchers
+    const fundRunner = createRealtimeHookRunner();
+    let vouchersList = [
+      { id: "v-1", fileName: "chung-tu-1.pdf", filePurpose: "FUNDING_VOUCHER" },
+      { id: "v-2", fileName: "chung-tu-2.pdf", filePurpose: "FUNDING_VOUCHER" }
+    ];
+    let failVoucherList = false;
+    const fundCalls = [];
+    const fundMod = loadWebModule("apps/web/src/components/projects/project-funding-section.tsx", (s) => {
+      if (s === "react") return fundRunner.reactStub;
+      if (s === "react/jsx-runtime") return jsxRuntime;
+      if (s === "@/components/ui/section-card") return { SectionCard: ({ title, children }) => jsxs("section", { children: [jsx("h2", { children: title }), children] }) };
+      if (s === "@/lib/i18n") return { useI18n: () => ({ t, tf }) };
+      if (s === "@/lib/projects-api") {
+        return {
+          FUNDING_INCREASE_STATUS_LABELS: {},
+          FUNDING_KIND_LABELS: { DISBURSEMENT: "Giải ngân", SETTLEMENT: "Quyết toán" },
+          LIQUIDATION_STATUS_LABELS: {},
+          getProjectFunding: async () => ({
+            restricted: false,
+            canWrite: true,
+            totals: { GRANT: 1000, DISBURSEMENT: 0, SETTLEMENT: 0 },
+            records: [],
+            increases: { items: [], canPropose: true, signableId: null }
+          }),
+          listProjectFiles: async () => {
+            if (failVoucherList) throw new Error("Network blip");
+            return vouchersList;
+          },
+          projectAction: async (_id, _path, body) => {
+            fundCalls.push(body);
+            return {};
+          },
+          projectCapability: () => ({ contextVersion: { domain: "approved-project", recordId: "proj-1" } }),
+          projectFileUrl: (id) => id,
+          uploadProjectFile: async () => ({ id: "v-new", fileName: "new.pdf" }),
+          vnd: String
+        };
+      }
+      throw new Error(`Unexpected import: ${s}`);
+    });
+    const fakeProjForFunding = { id: "proj-1", history: [], liquidation: null, viewerAuthorization: { contextVersion: { domain: "approved-project", recordId: "proj-1" } } };
+    const renderFund = (refreshKey = 0) => {
+      fundRunner.resetCursors();
+      const tree = fundMod.ProjectFundingSection({
+        project: fakeProjForFunding,
+        busy: false,
+        setBusy: () => {},
+        setNotice: () => {},
+        onDone: async () => {},
+        refreshKey
+      });
+      return { tree, html: renderToStaticMarkup(tree) };
+    };
+    renderFund(0);
+    await fundRunner.flush();
+    let fundView = renderFund(0);
+    assert.match(fundView.html, /chung-tu-1\.pdf/);
+    assert.match(fundView.html, /chung-tu-2\.pdf/);
+
+    // Select both v-1 and v-2 in incPicked ("Đề nghị nâng kinh phí")
+    const getIncreaseBoxes = (tree) =>
+      findWebElements(
+        findWebElements(tree, (el) => el.props?.title === "Đề nghị nâng kinh phí")[0],
+        (el) => el.type === "input" && el.props?.type === "checkbox"
+      );
+    const incBoxes = getIncreaseBoxes(fundView.tree);
+    assert.equal(incBoxes.length, 2);
+    incBoxes[0].props.onChange({ target: { checked: true } });
+    fundView = renderFund(0);
+    getIncreaseBoxes(fundView.tree)[1].props.onChange({ target: { checked: true } });
+    fundView = renderFund(0);
+
+    // Transient error on listProjectFiles keeps previous vouchers
+    failVoucherList = true;
+    renderFund(1);
+    await fundRunner.flush();
+    fundView = renderFund(1);
+    assert.match(fundView.html, /chung-tu-1\.pdf/);
+    assert.match(fundView.html, /chung-tu-2\.pdf/);
+
+    // Delete v-1 and increment refreshKey=2 -> v-1 disappears from vouchers and is pruned from incPicked
+    failVoucherList = false;
+    vouchersList = [{ id: "v-2", fileName: "chung-tu-2.pdf", filePurpose: "FUNDING_VOUCHER" }];
+    renderFund(2);
+    await fundRunner.flush();
+    fundView = renderFund(2);
+    assert.doesNotMatch(fundView.html, /chung-tu-1\.pdf/);
+    assert.match(fundView.html, /chung-tu-2\.pdf/);
+    const checkedBoxes = getIncreaseBoxes(fundView.tree).filter((c) => c.props.checked);
+    assert.equal(checkedBoxes.length, 1);
+
+    // 4. ProjectDetail real setFiles rendering + stale listProjectFiles guard + evidence pruning
+    const projRunner = createRealtimeHookRunner();
+    let capturedProjectProps;
+    let projectFilesResolveQueue = [];
+    const projMod = loadWebModule("apps/web/src/components/projects/project-detail.tsx", (specifier) => {
+      if (specifier === "react") return projRunner.reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "next/link") return { __esModule: true, default: ({ href, children }) => jsx("a", { href, children }) };
+      if (specifier === "@/components/approvals/routing-status") return { RoutingStatus: () => null };
+      if (specifier === "@/components/projects/project-plan-section") return { ProjectPlanSection: () => null };
+      if (specifier === "@/components/projects/project-funding-section") return { ProjectFundingSection: () => null };
+      if (specifier === "@/components/documents/related-documents-section") {
+        return {
+          RelatedDocumentsSection: (p) => {
+            capturedProjectProps = p;
+            return null;
+          }
+        };
+      }
+      if (specifier === "@/components/ui/section-card") return { SectionCard: ({ title, children }) => jsxs("section", { children: [jsx("h2", { children: title }), children] }) };
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf }) };
+      if (specifier === "@/lib/projects-api") {
+        return {
+          vnd: String,
+          acceptanceDossierStatusLabel: String,
+          ethicsDossierStatusLabel: String,
+          historyActionLabel: String,
+          memberStatusLabel: String,
+          participationRoleLabel: String,
+          projectStatusLabel: String,
+          reportStatusLabel: String,
+          requestStatusLabel: String,
+          canItem: (item, action) => Boolean(item.allowedActions?.includes(action)),
+          canProject: (p, action) => Boolean(p.viewerAuthorization?.allowedActions?.includes(action)),
+          getProject: async () => ({
+            id: "proj-1",
+            proposalId: "prop-1",
+            title: "Đề tài 1",
+            status: "executing",
+            scope: {},
+            members: [],
+            milestones: [],
+            checkpoints: [],
+            reports: [{ id: "rep-1", revision: 1, status: "draft", allowedActions: ["project.report.submit"] }],
+            requests: [],
+            history: [],
+            viewerAuthorization: {
+              schemaVersion: "v1",
+              contextVersion: { domain: "approved-project", recordId: "proj-1" },
+              viewerRelationships: [],
+              allowedActions: ["project.read", "project.evidence.contribute"]
+            }
+          }),
+          listProjectFiles: () =>
+            new Promise((resolve) => {
+              projectFilesResolveQueue.push(resolve);
+            }),
+          projectAction: async () => ({}),
+          projectCapability: (p) => p.viewerAuthorization,
+          projectDenial: () => "",
+          projectFileUrl: (id) => id,
+          projectOfficerCandidates: async () => [],
+          uploadProjectFile: async () => ({})
+        };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    });
+    const renderProj = () => {
+      projRunner.resetCursors();
+      const tree = projMod.ProjectDetail({ id: "proj-1" });
+      return { tree, html: renderToStaticMarkup(tree) };
+    };
+    renderProj();
+    await projRunner.flush();
+    assert.equal(projectFilesResolveQueue.length, 1);
+    projectFilesResolveQueue[0]([{ id: "pf-1", fileName: "tep-cu.pdf", uploadedById: "u1" }]);
+    await projRunner.flush();
+    let projView = renderProj();
+    assert.match(projView.html, /tep-cu\.pdf/);
+    // Select pf-1 in report evidence checkbox
+    findWebElements(projView.tree, (el) => el.type === "input" && el.props?.type === "checkbox")[0].props.onChange({ target: { checked: true } });
+    projView = renderProj();
+
+    // Two overlapping onEntityFileChanged calls: slow request (index 1) must NOT overwrite fast newer request (index 2)
+    capturedProjectProps.onEntityFileChanged({ eventId: "ef-slow", type: "entity_file.changed", scope: "entity_file", entityType: "approved_project", entityId: "proj-1", documentId: "pf-2", action: "created", occurredAt: "2026-12-04T02:01:00Z" });
+    capturedProjectProps.onEntityFileChanged({ eventId: "ef-fast", type: "entity_file.changed", scope: "entity_file", entityType: "approved_project", entityId: "proj-1", documentId: "pf-2", action: "created", occurredAt: "2026-12-04T02:01:01Z" });
+    assert.equal(projectFilesResolveQueue.length, 3);
+    projectFilesResolveQueue[2]([{ id: "pf-2", fileName: "tep-moi-nhat.pdf", uploadedById: "u1" }]);
+    await projRunner.flush();
+    projectFilesResolveQueue[1]([{ id: "pf-stale", fileName: "tep-lac-hau.pdf", uploadedById: "u1" }]);
+    await projRunner.flush();
+    projView = renderProj();
+    assert.match(projView.html, /tep-moi-nhat\.pdf/);
+    assert.doesNotMatch(projView.html, /tep-lac-hau\.pdf/);
+    assert.doesNotMatch(projView.html, /tep-cu\.pdf/);
+    // Deleted pf-1 was pruned from evidence checkboxes
+    const remainingChecked = findWebElements(projView.tree, (el) => el.type === "input" && el.props?.type === "checkbox").filter((c) => c.props.checked);
+    assert.equal(remainingChecked.length, 0);
+
+    // 5. ConferenceProgramPanel real execution: refreshKey renders updated proceedings, preserves dirty minutes, and keeps state on silent error
+    const progRunner = createRealtimeHookRunner();
+    let proceedingsData = [{ id: "proc-1", fileName: "ky-yeu-v1.pdf", versionNumber: 1, uploadedAt: "2026-12-01T00:00:00Z", isbn: null }];
+    let failProgramLoad = false;
+    const progMod = loadWebModule("apps/web/src/components/conferences/conference-program-panel.tsx", (specifier) => {
+      if (specifier === "react") return progRunner.reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "@/components/ui/confirm-dialog") return { useConfirm: () => async () => false, useNotice: () => async () => {} };
+      if (specifier === "@/components/ui/modal-dialog") return { ModalDialog: () => null };
+      if (specifier === "@/components/ui/section-card") return { SectionCard: ({ title, children }) => jsxs("section", { children: [jsx("h2", { children: title }), children] }) };
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf }) };
+      if (specifier === "@/lib/conference-program-word") return { programTime: () => "08:00" };
+      if (specifier === "@/lib/intake-dates") return { formatIntakeDate: () => "20/12/2026", toIntakeDateInput: () => "2026-12-20" };
+      if (specifier === "./program-view") {
+        return {
+          ProceedingsLink: ({ proceedings }) => jsx("span", { children: proceedings.fileName }),
+          PublishedProgramView: () => null
+        };
+      }
+      if (specifier === "@/lib/conferences-api") {
+        return {
+          createSession: async () => ({}),
+          deleteSession: async () => ({}),
+          getProgram: async () => {
+            if (failProgramLoad) throw new Error("Transient program error");
+            return {
+              defaultSlotMinutes: 15,
+              changedSincePublish: false,
+              issues: [],
+              unscheduled: [],
+              sessions: [],
+              versions: [],
+              proceedings: proceedingsData
+            };
+          },
+          getPublished: async () => ({ program: null }),
+          publishProgram: async () => ({}),
+          sendMailing: async () => ({}),
+          setSessionSlots: async () => ({}),
+          setSlotTime: async () => ({}),
+          updateProgramSettings: async () => ({}),
+          updateSession: async () => ({}),
+          uploadProceedings: async () => ({})
+        };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    });
+    const fakeConf = {
+      id: "conf-1",
+      status: "closed",
+      startsAt: "2026-12-20T00:00:00Z",
+      viewer: { actions: ["program.manage", "proceedings.manage"] },
+      invitations: []
+    };
+    const renderProg = (refreshKey = 0) => {
+      progRunner.resetCursors();
+      const tree = progMod.ConferenceProgramPanel({ conference: fakeConf, onConferenceChanged: async () => {}, refreshKey });
+      return { tree, html: renderToStaticMarkup(tree) };
+    };
+    renderProg(0);
+    await progRunner.flush();
+    let progView = renderProg(0);
+    assert.match(progView.html, /ky-yeu-v1\.pdf/);
+    const minutesInput = findWebElements(progView.tree, (el) => el.type === "input" && el.props?.type === "number")[0];
+    assert.equal(minutesInput.props.value, "15");
+    // User edits minutes to 25 (dirty)
+    minutesInput.props.onChange({ target: { value: "25" } });
+    progView = renderProg(0);
+
+    // Background refreshKey=1 updates proceedings to v2 WITHOUT overwriting dirty minutes="25"
+    proceedingsData = [{ id: "proc-2", fileName: "ky-yeu-v2.pdf", versionNumber: 2, uploadedAt: "2026-12-04T00:00:00Z", isbn: null }];
+    renderProg(1);
+    await progRunner.flush();
+    progView = renderProg(1);
+    assert.match(progView.html, /ky-yeu-v2\.pdf/);
+    assert.equal(findWebElements(progView.tree, (el) => el.type === "input" && el.props?.type === "number")[0].props.value, "25");
+
+    // Transient background error on refreshKey=2 keeps existing program & proceedings visible
+    failProgramLoad = true;
+    renderProg(2);
+    await progRunner.flush();
+    progView = renderProg(2);
+    assert.match(progView.html, /ky-yeu-v2\.pdf/);
+    assert.doesNotMatch(progView.html, /Transient program error/);
+
+    // 6. ConferenceDetail: participant mode has no onEntityFileChanged; management mode forwards refreshKey and silent error handling
+    let confCalls = 0;
+    let failNextConf = false;
+    const programRefreshKeys = [];
+    let capturedConfProps;
+    const confRunner = createRealtimeHookRunner();
+    const confMod = loadWebModule("apps/web/src/components/conferences/conference-detail.tsx", (specifier) => {
+      if (specifier === "react") return confRunner.reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "next/link") return { __esModule: true, default: ({ href, children }) => jsx("a", { href, children }) };
+      if (specifier === "@/components/ui/confirm-dialog") return { useAskReason: () => async () => null, useConfirm: () => async () => false, useNotice: () => async () => {} };
+      if (specifier === "@/components/ui/section-card") return { SectionCard: ({ children }) => jsx("section", { children }) };
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf }) };
+      if (specifier === "@/lib/intake-dates") return { formatIntakeDate: String };
+      if (specifier === "./conference-form") return { ConferenceFields: () => null, conferenceFormProblem: () => null, conferenceToForm: () => ({}), formToPayload: () => ({}) };
+      if (specifier === "./conference-invitations-panel") return { ConferenceInvitationsPanel: () => null };
+      if (specifier === "./conference-program-panel") {
+        return {
+          ConferenceProgramPanel: (p) => {
+            programRefreshKeys.push(p.refreshKey);
+            return null;
+          }
+        };
+      }
+      if (specifier === "@/components/documents/related-documents-section") {
+        return {
+          RelatedDocumentsSection: (p) => {
+            capturedConfProps = p;
+            return null;
+          }
+        };
+      }
+      if (specifier === "@/lib/conferences-api") {
+        return {
+          CONFERENCE_EVENT_LABELS: {},
+          CONFERENCE_LEVEL_LABELS: { academy: "Học viện" },
+          CONFERENCE_STATUS_TONES: { closed: "info" },
+          MAILING_KIND_LABELS: {},
+          assignConferenceOfficer: async () => ({}),
+          conferenceExportUrl: (id) => id,
+          getConference: async () => {
+            confCalls += 1;
+            if (failNextConf) throw new Error("Background conference error");
+            return {
+              mode: "management",
+              conference: {
+                id: "conf-1",
+                code: "HN-1",
+                title: "HN",
+                description: null,
+                level: "academy",
+                status: "closed",
+                statusLabel: "Đóng nhận bài",
+                hostOrganizationUnit: { id: "u1", code: "U", name: "Unit" },
+                location: "A",
+                startsAt: "2026-12-20T00:00:00Z",
+                endsAt: "2026-12-21T00:00:00Z",
+                responseDeadline: null,
+                abstractDeadline: "2026-12-10T00:00:00Z",
+                fullPaperDeadline: "2026-12-15T00:00:00Z",
+                cancelReason: null,
+                officer: null,
+                createdBy: { id: "u1", displayName: "A" },
+                version: "1",
+                counts: null,
+                viewer: { actions: ["edit"] },
+                invitations: [],
+                mailings: [],
+                events: []
+              }
+            };
+          },
+          listHostUnits: async () => [],
+          listOfficerCandidates: async () => [],
+          revokeConferenceOfficer: async () => ({}),
+          transitionConference: async () => ({}),
+          updateConference: async () => ({})
+        };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    });
+    const renderConf = () => {
+      confRunner.resetCursors();
+      return renderToStaticMarkup(confMod.ConferenceDetail({ id: "conf-1" }));
+    };
+    renderConf();
+    await confRunner.flush();
+    renderConf();
+    assert.equal(confCalls, 1);
+    assert.equal(programRefreshKeys.at(-1), 0);
+
+    // Background failure on onEntityFileChanged does not wipe page with error alert
+    failNextConf = true;
+    capturedConfProps.onEntityFileChanged({
+      eventId: "ef-conf-1",
+      type: "entity_file.changed",
+      scope: "entity_file",
+      entityType: "scientific_conference",
+      entityId: "conf-1",
+      documentId: "proc-1",
+      action: "created",
+      occurredAt: "2026-12-04T02:01:00Z"
+    });
+    await confRunner.flush();
+    const confHtmlAfterTransientErr = renderConf();
+    assert.equal(confCalls, 2);
+    assert.equal(programRefreshKeys.at(-1), 1);
+    assert.doesNotMatch(confHtmlAfterTransientErr, /Background conference error/);
+
+    // Participant mode does not pass onEntityFileChanged
+    const partRunner = createRealtimeHookRunner();
+    let capturedPartProps;
+    const partMod = loadWebModule("apps/web/src/components/conferences/conference-detail.tsx", (specifier) => {
+      if (specifier === "react") return partRunner.reactStub;
+      if (specifier === "react/jsx-runtime") return jsxRuntime;
+      if (specifier === "next/link") return { __esModule: true, default: ({ href, children }) => jsx("a", { href, children }) };
+      if (specifier === "@/components/ui/confirm-dialog") return { useAskReason: () => async () => null, useConfirm: () => async () => false, useNotice: () => async () => {} };
+      if (specifier === "@/components/ui/section-card") return { SectionCard: ({ children }) => jsx("section", { children }) };
+      if (specifier === "@/lib/i18n") return { useI18n: () => ({ t, tf }) };
+      if (specifier === "@/lib/intake-dates") return { formatIntakeDate: String };
+      if (specifier === "./conference-form") return { ConferenceFields: () => null, conferenceFormProblem: () => null, conferenceToForm: () => ({}), formToPayload: () => ({}) };
+      if (specifier === "./conference-invitations-panel") return { ConferenceInvitationsPanel: () => null };
+      if (specifier === "./conference-program-panel") return { ConferenceProgramPanel: () => null };
+      if (specifier === "@/components/documents/related-documents-section") {
+        return {
+          RelatedDocumentsSection: (p) => {
+            capturedPartProps = p;
+            return null;
+          }
+        };
+      }
+      if (specifier === "@/lib/conferences-api") {
+        return {
+          CONFERENCE_EVENT_LABELS: {},
+          CONFERENCE_LEVEL_LABELS: { academy: "Học viện" },
+          CONFERENCE_STATUS_TONES: { inviting: "warning" },
+          MAILING_KIND_LABELS: {},
+          assignConferenceOfficer: async () => ({}),
+          conferenceExportUrl: (id) => id,
+          getConference: async () => ({
+            mode: "participant",
+            conference: {
+              id: "conf-part",
+              code: "HN-P",
+              title: "HN",
+              description: null,
+              level: "academy",
+              status: "inviting",
+              statusLabel: "Đang mời",
+              hostOrganizationUnit: { id: "u1", code: "U", name: "Unit" },
+              location: "A",
+              startsAt: "2026-12-20T00:00:00Z",
+              endsAt: "2026-12-21T00:00:00Z",
+              responseDeadline: null,
+              abstractDeadline: "2026-12-10T00:00:00Z",
+              fullPaperDeadline: "2026-12-15T00:00:00Z",
+              cancelReason: null
+            }
+          }),
+          listHostUnits: async () => [],
+          listOfficerCandidates: async () => [],
+          revokeConferenceOfficer: async () => ({}),
+          transitionConference: async () => ({}),
+          updateConference: async () => ({})
+        };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    });
+    partRunner.resetCursors();
+    renderToStaticMarkup(partMod.ConferenceDetail({ id: "conf-part" }));
+    await partRunner.flush();
+    partRunner.resetCursors();
+    renderToStaticMarkup(partMod.ConferenceDetail({ id: "conf-part" }));
+    assert.equal(capturedPartProps.onEntityFileChanged, undefined);
   });
 });

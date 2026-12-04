@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConfirm, useNotice } from "@/components/ui/confirm-dialog";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { SectionCard } from "@/components/ui/section-card";
@@ -57,7 +57,15 @@ function formToInput(form: SessionForm): SessionInput {
   };
 }
 
-export function ConferenceProgramPanel({ conference, onConferenceChanged }: { conference: ManagedConference; onConferenceChanged: () => Promise<void> }) {
+export function ConferenceProgramPanel({
+  conference,
+  onConferenceChanged,
+  refreshKey = 0
+}: {
+  conference: ManagedConference;
+  onConferenceChanged: () => Promise<void>;
+  refreshKey?: number;
+}) {
   const { t, tf } = useI18n();
   const actions = conference.viewer.actions;
   const canManage = actions.includes("program.manage");
@@ -72,14 +80,46 @@ export function ConferenceProgramPanel({ conference, onConferenceChanged }: { co
   const [minutes, setMinutes] = useState("");
   const [manual, setManual] = useState<{ slot: ProgramSlot; day: string; start: string; end: string } | null>(null);
   const [book, setBook] = useState<{ file: File | null; isbn: string; note: string }>({ file: null, isbn: "", note: "" });
+  const loadRequestIdRef = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const minutesRef = useRef(minutes);
+  minutesRef.current = minutes;
+  const activeConferenceIdRef = useRef(conference.id);
+  activeConferenceIdRef.current = conference.id;
+  const prevSyncRef = useRef({ id: conference.id, status: conference.status, refreshKey });
 
-  async function load() {
+  async function load(options?: { silentOnError?: boolean; resetMinutes?: boolean }) {
+    const targetId = conference.id;
+    const reqId = ++loadRequestIdRef.current;
     try {
-      const [program, latest] = await Promise.all([getProgram(conference.id), getPublished(conference.id)]);
-      setState(program); setPublished(latest.program); setMinutes(String(program.defaultSlotMinutes)); setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được chương trình."); }
+      const [program, latest] = await Promise.all([getProgram(targetId), getPublished(targetId)]);
+      if (loadRequestIdRef.current !== reqId || activeConferenceIdRef.current !== targetId) return;
+      const prevDefault = stateRef.current?.defaultSlotMinutes;
+      const currentMinutes = minutesRef.current;
+      setState(program);
+      setPublished(latest.program);
+      if (
+        options?.resetMinutes ||
+        !currentMinutes.trim() ||
+        (prevDefault !== undefined && currentMinutes === String(prevDefault))
+      ) {
+        setMinutes(String(program.defaultSlotMinutes));
+      }
+      setError("");
+    } catch (cause) {
+      if (loadRequestIdRef.current !== reqId || activeConferenceIdRef.current !== targetId) return;
+      if (options?.silentOnError && stateRef.current) return;
+      setError(cause instanceof Error ? cause.message : "Không tải được chương trình.");
+    }
   }
-  useEffect(() => { void load(); }, [conference.id, conference.status]);
+  useEffect(() => {
+    const prev = prevSyncRef.current;
+    prevSyncRef.current = { id: conference.id, status: conference.status, refreshKey };
+    const idChanged = prev.id !== conference.id;
+    const isBackgroundTick = !idChanged && prev.status === conference.status && prev.refreshKey !== refreshKey;
+    void load({ silentOnError: isBackgroundTick, resetMinutes: idChanged });
+  }, [conference.id, conference.status, refreshKey]);
 
   async function run(work: () => Promise<ProgramState | unknown>, success?: string) {
     setBusy(true);

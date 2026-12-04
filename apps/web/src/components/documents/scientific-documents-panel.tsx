@@ -3,11 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, CalendarRange, Download, FileCode, FolderKanban, Pencil, Plus, Scale, ScrollText, Trash2, type LucideIcon } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
+import { DocumentRealtimeBadge, DocumentRealtimeBanner } from "@/components/documents/document-realtime-status";
 import { RelatedDocumentsDirectory } from "@/components/documents/related-documents-directory";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import {
+  appendDocumentRealtimeLog,
+  describeDocumentRealtimeEvent,
+  useDocumentRealtime,
+  type DocumentRealtimeEvent,
+  type DocumentRealtimeLogEntry,
+  type DocumentRealtimeStatus
+} from "@/lib/document-realtime";
 import { useI18n } from "@/lib/i18n";
 import { loadResearcherProfileCatalogs } from "@/lib/researcher-profiles-api";
 import {
@@ -142,6 +151,7 @@ export function ScientificDocumentsPanel() {
   const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
   const [pageError, setPageError] = useState("");
+  const [realtimeLogs, setRealtimeLogs] = useState<DocumentRealtimeLogEntry[]>([]);
 
   const listRequestId = useRef(0);
   const activeCacheRequestId = useRef(0);
@@ -151,6 +161,17 @@ export function ScientificDocumentsPanel() {
   const busyIdsRef = useRef(new Set<string>());
   const lastFetchedFilterKey = useRef<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const realtimeDebounceRef = useRef<number | null>(null);
+  const pendingDetailRefreshIdsRef = useRef(new Set<string>());
+  const formDocumentIdRef = useRef<string | null>(null);
+  formDocumentIdRef.current = form?.document?.id ?? null;
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+  const canManageRef = useRef(canManage);
+  canManageRef.current = canManage;
+  const preservePageErrorRef = useRef(false);
+  const translatorRef = useRef({ t, tf });
+  translatorRef.current = { t, tf };
 
   function setRowBusy(id: string, busy: boolean) {
     if (busy) busyIdsRef.current.add(id);
@@ -178,7 +199,15 @@ export function ScientificDocumentsPanel() {
   }, [canManage, statusFilter, planYearFilter, issuingAuthorityFilter, keyword]);
 
   const refresh = useCallback(
-    async (filters?: ListScientificDocumentsFilters) => {
+    async (filters?: ListScientificDocumentsFilters, options?: { preservePageError?: boolean }) => {
+      if (realtimeDebounceRef.current !== null) {
+        window.clearTimeout(realtimeDebounceRef.current);
+        realtimeDebounceRef.current = null;
+        pendingDetailRefreshIdsRef.current.clear();
+      }
+      if (!options?.preservePageError) {
+        preservePageErrorRef.current = false;
+      }
       const activeFilters = filters ?? buildApiFilters();
       listRequestId.current += 1;
       const reqId = listRequestId.current;
@@ -190,7 +219,11 @@ export function ScientificDocumentsPanel() {
         setListError(false);
         setIsRefreshing(false);
         setDocuments(items);
-        setPageError("");
+        if (preservePageErrorRef.current) {
+          preservePageErrorRef.current = false;
+        } else {
+          setPageError("");
+        }
         setState("ready");
 
         const isUnfilteredActive =
@@ -601,6 +634,119 @@ export function ScientificDocumentsPanel() {
   const editing = form?.document ?? null;
   const hasDetailBody = Boolean(viewing?.status && viewing?.fileName);
 
+  const latestRefreshRef = useRef(refresh);
+  latestRefreshRef.current = refresh;
+  const latestRefreshCacheRef = useRef(refreshActiveDocsCache);
+  latestRefreshCacheRef.current = refreshActiveDocsCache;
+  const latestOpenDetailRef = useRef(openDetailById);
+  latestOpenDetailRef.current = openDetailById;
+  const latestCloseDetailRef = useRef(closeDetail);
+  latestCloseDetailRef.current = closeDetail;
+  const latestCloseFormRef = useRef(closeForm);
+  latestCloseFormRef.current = closeForm;
+  const prevTabRef = useRef<DocumentsTab>(activeTab);
+  const pausedRealtimeSessionRef = useRef(false);
+  const wasReconnectingRef = useRef(false);
+  const realtimeStatusRef = useRef<DocumentRealtimeStatus>("connecting");
+
+  const handleRealtimeEvent = useCallback((event: DocumentRealtimeEvent) => {
+    if (event.type !== "document.changed") return;
+    const { t: translate, tf: translateFmt } = translatorRef.current;
+    const summary = describeDocumentRealtimeEvent(event, translate, translateFmt);
+    setRealtimeLogs((prev) => appendDocumentRealtimeLog(prev, event, summary));
+
+    const isRemoved =
+      event.action === "deleted" ||
+      event.action === "removed" ||
+      (!canManageRef.current && event.action === "status_changed" && event.status !== "ACTIVE");
+
+    if (isRemoved) {
+      setDocuments((prev) => prev.filter((item) => item.id !== event.documentId));
+      setActiveDocsCache((prev) => prev.filter((item) => item.id !== event.documentId));
+      let closedModal = false;
+      if (viewingIdRef.current === event.documentId) {
+        latestCloseDetailRef.current();
+        closedModal = true;
+      }
+      if (formDocumentIdRef.current === event.documentId && !isSubmittingRef.current) {
+        latestCloseFormRef.current();
+        closedModal = true;
+      }
+      if (closedModal) {
+        preservePageErrorRef.current = true;
+        setPageError("Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực.");
+      }
+      pendingDetailRefreshIdsRef.current.delete(event.documentId);
+    } else {
+      pendingDetailRefreshIdsRef.current.add(event.documentId);
+    }
+
+    if (realtimeDebounceRef.current !== null) {
+      window.clearTimeout(realtimeDebounceRef.current);
+    }
+    realtimeDebounceRef.current = window.setTimeout(() => {
+      realtimeDebounceRef.current = null;
+      const detailIds = [...pendingDetailRefreshIdsRef.current];
+      pendingDetailRefreshIdsRef.current.clear();
+      void latestRefreshRef.current(undefined, { preservePageError: true });
+      void latestRefreshCacheRef.current();
+      if (viewingIdRef.current && detailIds.includes(viewingIdRef.current)) {
+        void latestOpenDetailRef.current(viewingIdRef.current);
+      }
+    }, 300);
+  }, []);
+
+  const { status: realtimeStatus } = useDocumentRealtime({
+    enabled: activeTab === "repository",
+    scopes: ["scientific_document"],
+    onEvent: handleRealtimeEvent
+  });
+
+  useEffect(() => {
+    const prevTab = prevTabRef.current;
+    prevTabRef.current = activeTab;
+    if (prevTab === "repository" && activeTab !== "repository") {
+      if (realtimeDebounceRef.current !== null) {
+        window.clearTimeout(realtimeDebounceRef.current);
+        realtimeDebounceRef.current = null;
+        pendingDetailRefreshIdsRef.current.clear();
+      }
+      if (realtimeStatusRef.current !== "closed") {
+        pausedRealtimeSessionRef.current = true;
+      }
+    } else if (prevTab !== "repository" && activeTab === "repository" && pausedRealtimeSessionRef.current) {
+      pausedRealtimeSessionRef.current = false;
+      wasReconnectingRef.current = false;
+      void latestRefreshRef.current(undefined, { preservePageError: true });
+      void latestRefreshCacheRef.current();
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    realtimeStatusRef.current = realtimeStatus;
+    if (activeTab !== "repository") {
+      wasReconnectingRef.current = false;
+      return;
+    }
+    if (realtimeStatus === "reconnecting") {
+      wasReconnectingRef.current = true;
+    } else if (realtimeStatus === "live" && wasReconnectingRef.current) {
+      wasReconnectingRef.current = false;
+      void latestRefreshRef.current(undefined, { preservePageError: true });
+      void latestRefreshCacheRef.current();
+    }
+  }, [activeTab, realtimeStatus]);
+
+  useEffect(() => {
+    return () => {
+      if (realtimeDebounceRef.current !== null) {
+        window.clearTimeout(realtimeDebounceRef.current);
+        realtimeDebounceRef.current = null;
+      }
+      pendingDetailRefreshIdsRef.current.clear();
+    };
+  }, []);
+
   return (
     <div className="grid">
       <div className="tabs-nav" role="tablist" aria-label={t("Danh mục văn bản và biểu mẫu")}>
@@ -653,13 +799,19 @@ export function ScientificDocumentsPanel() {
       <SectionCard
         title="Kho văn bản & biểu mẫu"
         subtitle="Bấm vào tên văn bản để tải tệp về"
-        action={canManage ? (
-          <button className="button primary" type="button" onClick={() => openForm({ document: null, category: focused === "ALL" ? "LAW_REGULATION" : focused })}>
-            <Plus size={16} aria-hidden="true" />
-            {t("Tải lên văn bản")}
-          </button>
-        ) : null}
+        action={
+          <div className="row-actions">
+            <DocumentRealtimeBadge status={realtimeStatus} />
+            {canManage ? (
+              <button className="button primary" type="button" onClick={() => openForm({ document: null, category: focused === "ALL" ? "LAW_REGULATION" : focused })}>
+                <Plus size={16} aria-hidden="true" />
+                {t("Tải lên văn bản")}
+              </button>
+            ) : null}
+          </div>
+        }
       >
+        <DocumentRealtimeBanner logs={realtimeLogs} onDismiss={() => setRealtimeLogs([])} />
         <div className="filter-bar">
           <label className="filter-field">
             <span>{t("Tìm kiếm")}</span>
