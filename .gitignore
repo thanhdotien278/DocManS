@@ -33,3 +33,6 @@ outputs/
 /docs/deploy-may29.md
 
 .impeccable/
+
+# Bằng chứng kiểm tra trực quan (/verify-ui)
+verify-evidence/
