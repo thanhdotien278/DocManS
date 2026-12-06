@@ -11,6 +11,9 @@ updates:
       # nx@24 chỉ hỗ trợ peer typescript "^5.8.0 || ^6.0.0" và TS 7 bỏ baseUrl.
       - dependency-name: "typescript"
         versions: [">= 7.0.0"]
+      # Khớp NODE_VERSION: "24" trong CI; tránh để typecheck chấp nhận API chỉ có trên Node 25/26.
+      - dependency-name: "@types/node"
+        versions: [">= 25.0.0"]
     groups:
       # Nhóm toàn bộ @nestjs/* (gồm cả major) để tránh lỗi peerDependency ERESOLVE.
       nestjs:

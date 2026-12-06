@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 
 export const MANAGEMENT_OFFICER_STATUS = {
@@ -104,7 +105,7 @@ export class ProposalManagementOfficerService {
  * các authorization*Version như assignManagementOfficer; không kiểm tra xung đột PI/thành viên.
  * Phải chạy trong transaction của mutation gọi nó.
  */
-export async function replaceProposalManagementOfficer(prisma: PrismaService, input: { proposalId: string; officerUserId: string; assignedById: string; reason: string; now: Date }) {
+export async function replaceProposalManagementOfficer(prisma: PrismaService | Prisma.TransactionClient, input: { proposalId: string; officerUserId: string; assignedById: string; reason: string; now: Date }) {
   const { proposalId, officerUserId, assignedById, reason, now } = input;
   const activeRows = await prisma.proposalManagementOfficer.findMany({ where: { proposalId, status: MANAGEMENT_OFFICER_STATUS.active }, select: { id: true, effectiveUntil: true } });
   for (const row of activeRows) {
