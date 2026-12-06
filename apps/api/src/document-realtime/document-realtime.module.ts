@@ -1,24 +1,16 @@
 import { Module } from "@nestjs/common";
-import { ApprovedProjectsService } from "../approved-projects/approved-projects.service.js";
-import { AuditLogService } from "../auth/audit-log.service.js";
+import { ApprovedProjectsModule } from "../approved-projects/approved-projects.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
-import { ProposalManagementOfficerService } from "../proposals-shared/proposal-management-officer.service.js";
-import { ProposalReviewAccessService } from "../proposals-shared/proposal-review-access.service.js";
-import { ProposalParticipationService } from "../research-proposals/proposal-participation.service.js";
+import { ResearchProposalsModule } from "../research-proposals/research-proposals.module.js";
 import { DocumentRealtimeController } from "./document-realtime.controller.js";
 import { DocumentRealtimeService } from "./document-realtime.service.js";
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, ApprovedProjectsModule, ResearchProposalsModule],
   controllers: [DocumentRealtimeController],
   providers: [
     PrismaService,
-    AuditLogService,
-    ProposalParticipationService,
-    ProposalReviewAccessService,
-    ProposalManagementOfficerService,
-    ApprovedProjectsService,
     DocumentRealtimeService
   ],
   exports: [DocumentRealtimeService]
