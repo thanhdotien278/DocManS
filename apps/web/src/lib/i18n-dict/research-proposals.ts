@@ -682,5 +682,7 @@ export const EN: Record<string, string> = {
   "Bảng mảng phụ trách của chuyên viên": "Specialist portfolio table",
   "Các mảng phụ trách": "Assigned portfolios",
   "Số hồ sơ đang phụ trách": "Active proposals",
-  "{count} đề tài đang theo dõi": "{count} active projects"
+  "{count} đề tài đang theo dõi": "{count} active projects",
+  "Thông tin, tài liệu, tiến trình xử lý và lịch sử của hồ sơ đề xuất đề tài.": "Information, documents, processing progress and history of the research proposal.",
+  "Đợt tiếp nhận": "Intake period"
 };

@@ -973,10 +973,11 @@ summary:focus-visible {
   margin-top: 0;
 }
 
-.timeline-table th,
-.timeline-table td {
-  width: 50%;
-}
+/* Bảng lịch sử nằm ở cột phụ hẹp: bỏ min-width của .data-table và để cột "Nội dung" rộng nhất. */
+.timeline-table { min-width: 0; }
+.timeline-table th:last-child,
+.timeline-table td:last-child { width: 50%; }
+.timeline-table td { overflow-wrap: anywhere; }
 
 .alert-list {
   display: grid;
@@ -2844,6 +2845,38 @@ a.auth-submit { display: inline-flex; align-items: center; margin-top: 8px; text
 .record-summary h2 { margin: 0; color: var(--text-primary); font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
 .record-summary p { margin: 0; }
 .record-summary-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; }
+.record-summary { gap: 12px; }
+.record-summary-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.record-summary-code { color: var(--text-secondary); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.record-summary-top .button { min-height: 36px; padding-inline: 12px; font-size: 13px; }
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.record-fact { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-muted); padding: 10px 12px; }
+.record-fact dt { color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+.record-fact dd { margin: 2px 0 0; color: var(--text-primary); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.record-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  padding: 10px 14px;
+}
+.record-alert { border: 1px solid var(--warning); border-radius: var(--radius); background: var(--warning-soft); padding: 10px 14px; }
+.meta-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.prose-block { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+@media screen and (max-width: 700px) {
+  .meta-grid.three { grid-template-columns: minmax(0, 1fr); }
+  .record-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .record-fact { padding: 8px 10px; }
+}
 
 @media screen and (max-width: 900px) {
   /* Mobile: header một hàng (logo + tên Học viện), mục lục phần là một hàng thẻ cuộn ngang. */

@@ -8,7 +8,7 @@ import { loadProposalCatalogs,
 import { loadResearcherProfileCatalogs } from "@/lib/researcher-profiles-api";
 import { ProposalMembersEditor } from "@/components/research-proposals/proposal-members-editor";
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Download, FileText, Pencil, Save, Send, Trash2, UploadCloud, X } from "lucide-react";
+import { CheckCircle2, Download, FileText, Pencil, RefreshCw, Save, Send, Trash2, UploadCloud, X } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
 import { useI18n } from "@/lib/i18n";
 import { RoutingStatus } from "@/components/approvals/routing-status";
@@ -100,6 +100,15 @@ function toDraftInput(proposal: ResearchProposal): ProposalDraftInput {
     budgetMetadata: proposal.budgetMetadata,
     members: proposal.members?.filter((member) => !member.status || member.status === "ACTIVE").map((member) => ({ ...member, username: "" })) ?? []
   };
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="record-fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
 }
 
 export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) {
@@ -211,6 +220,8 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   const showCompletenessCheck = shouldRenderAction("proposal.completeness.check");
   const showSubmitPanel = shouldRenderAction("proposal.submit");
   const showStaffProposalSummary = (["proposal.completeness.check", "proposal.supplement.request", "proposal.review.assign", "proposal.review.consolidate", "proposal.review.finalize", "proposal.review.submit-package"] as const).some(shouldRenderAction);
+  // Người đánh giá ẩn danh hai chiều: chỉ chủ nhiệm, thành viên và cán bộ điều phối mới thấy dải thông tin chính.
+  const canSeeFacts = Boolean(proposal?.viewerParticipation?.isOwner || proposal?.viewerParticipation?.isParticipant || showStaffProposalSummary);
   const requirementOptions = proposal?.requiredPackage ?? [];
   const documentGroups = useMemo(
     () =>
@@ -223,10 +234,10 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
     [proposal?.attachments, requirementOptions, t]
   );
   const budgetWords = numberToVietnameseWords(form?.budgetMetadata?.amount);
-  const researchFieldLabel = catalogs.find((item) => item.type === "research-field" && item.code === proposal?.researchFieldCode)?.name ?? proposal?.researchFieldCode ?? none;
-  const proposalTypeLabel = catalogs.find((item) => item.type === "proposal-type" && item.code === proposal?.proposalTypeCode)?.name ?? proposal?.proposalTypeCode ?? none;
-  const proposalNatureLabel = catalogs.find((item) => item.type === "proposal-nature" && item.code === proposal?.proposalNatureCode)?.name ?? proposal?.proposalNatureCode ?? none;
-  const hostOrganizationLabel = (unitOptions.find((unit) => unit.id === proposal?.hostOrganizationUnitId) ?? account?.organizationScopes?.find((unit) => unit.id === proposal?.hostOrganizationUnitId))?.name ?? proposal?.hostOrganizationUnitId ?? none;
+  const researchFieldLabel = catalogs.find((item) => item.type === "research-field" && item.code === proposal?.researchFieldCode)?.name || proposal?.researchFieldCode || none;
+  const proposalTypeLabel = catalogs.find((item) => item.type === "proposal-type" && item.code === proposal?.proposalTypeCode)?.name || proposal?.proposalTypeCode || none;
+  const proposalNatureLabel = catalogs.find((item) => item.type === "proposal-nature" && item.code === proposal?.proposalNatureCode)?.name || proposal?.proposalNatureCode || none;
+  const hostOrganizationLabel = (unitOptions.find((unit) => unit.id === proposal?.hostOrganizationUnitId) ?? account?.organizationScopes?.find((unit) => unit.id === proposal?.hostOrganizationUnitId))?.name || proposal?.hostOrganizationUnitId || none;
 
 
   function getSubmissionActorName(event: NonNullable<ResearchProposal["history"]>[number]) {
@@ -489,26 +500,46 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   return (
     <div className="grid detail-grid">
       <div className="grid">
-        {/* Chỉ hiện ở theme "Không gian làm việc" (CSS): tên hồ sơ, trạng thái, quan hệ của người xem và việc đang chờ. */}
+        {/* Tóm tắt đầu hồ sơ ở mọi theme: tên, trạng thái, thông tin chính (theo quyền xem), việc đang chờ và mục còn thiếu. */}
         <header className="record-summary">
+          <div className="record-summary-top">
+            <p className="record-summary-code">{tf("Hồ sơ đề xuất {code}", { code: proposal.code })}</p>
+            <button className="button" type="button" disabled={isSaving || isUploading || isSubmitting || isResubmitting} onClick={() => { if (!unsaved || window.confirm(t("Bỏ thay đổi chưa lưu và tải lại hồ sơ?"))) void refresh(); }}>
+              <RefreshCw size={16} aria-hidden="true" />
+              {t("Tải lại hồ sơ")}
+            </button>
+          </div>
           <h2>{proposal.title}</h2>
           <p className="record-summary-meta">
-            <span>{tf("Hồ sơ đề xuất {code}", { code: proposal.code })}</span>
             <StatusBadge status={proposal.status} />
             {(capabilityState.capability?.viewerRelationships ?? []).map((relationship) => (
               <span className="status-badge info" key={relationship.type}>{relationshipLabel(relationship.type)}</span>
             ))}
           </p>
-          <p><span className="work-item-label">{t("Việc của bạn ở bước này")}</span> <strong>{t(proposalNextStep(proposal)?.waiting ?? "Không có việc đang chờ bạn")}</strong></p>
-          {proposal.status === "approved" ? <CreateProjectFromProposal proposal={proposal} /> : null}
+          {canSeeFacts ? (
+            <dl className="record-facts">
+              {(proposal.ownerDisplayName || proposal.ownerId) ? <Fact label={t("Chủ nhiệm (PI)")}>{proposal.ownerDisplayName || proposal.ownerId}</Fact> : null}
+              <Fact label={t("Đơn vị chủ trì")}>{proposal.hostOrganizationUnitName || hostOrganizationLabel}</Fact>
+              <Fact label={t("Thời gian thực hiện")}>
+                {proposal.startDate || proposal.endDate ? `${proposal.startDate ? formatIntakeDate(proposal.startDate) : "…"} – ${proposal.endDate ? formatIntakeDate(proposal.endDate) : "…"}` : none}
+              </Fact>
+              <Fact label={t("Kinh phí dự kiến")}>{proposal.budgetMetadata?.amount ? `${formatVndNumber(proposal.budgetMetadata.amount)} VND` : none}</Fact>
+              <Fact label={t("Ngày nộp")}>{proposal.submittedAt ? formatDate(proposal.submittedAt, none) : t("Chưa nộp")}</Fact>
+              {proposal.intakePeriodTitle ? <Fact label={t("Đợt tiếp nhận")}>{proposal.intakePeriodTitle}</Fact> : null}
+            </dl>
+          ) : null}
+          <div className="record-next">
+            <p><span className="work-item-label">{t("Việc của bạn ở bước này")}</span> <strong>{t(proposalNextStep(proposal)?.waiting ?? "Không có việc đang chờ bạn")}</strong></p>
+            {proposal.status === "approved" ? <CreateProjectFromProposal proposal={proposal} /> : null}
+          </div>
           {isSupplementFlow && latestSupplementRequest ? (
-            <p>
+            <p className="record-alert">
               <span className="work-item-label">{t("Yêu cầu bổ sung")}</span> {latestSupplementRequest.reason} · <strong className={isSupplementOverdue(latestSupplementRequest) ? "work-item-overdue" : undefined}>{tf("Hạn sửa {date}", { date: formatIntakeDate(latestSupplementRequest.dueDate) })}{isSupplementOverdue(latestSupplementRequest) ? ` · ${t("Quá hạn")}` : ""}</strong>
               {proposal.versions?.length ? ` · ${tf("Sửa trên bản nháp sau phiên bản đã nộp gần nhất ({count} phiên bản đã nộp)", { count: proposal.versions.length })}` : ""}
             </p>
           ) : null}
           {showSubmitPanel && readiness && !readiness.ready && readiness.missingFields.length + readiness.missingFiles.length > 0 ? (
-            <nav aria-label={t("Mục còn thiếu trước khi nộp")}>
+            <nav className="record-alert" aria-label={t("Mục còn thiếu trước khi nộp")}>
               <span className="work-item-label">{t("Còn thiếu trước khi nộp")}</span>
               <ul className="missing-links">
                 {readiness.missingFields.map((item) => <li key={item.code}><a href={`#proposal-field-${item.code}`}>{item.label}</a></li>)}
@@ -517,7 +548,6 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
             </nav>
           ) : null}
         </header>
-        <button className="button" type="button" disabled={isSaving || isUploading || isSubmitting || isResubmitting} onClick={() => { if (!unsaved || window.confirm(t("Bỏ thay đổi chưa lưu và tải lại hồ sơ?"))) void refresh(); }}>{t("Tải lại hồ sơ")}</button>
         {unsaved ? <p role="status" className="state-message">{t("Có thay đổi chưa lưu. Lưu bản nháp trước khi nộp.")}</p> : null}
         {message ? <p className="state-message success" role="status">{message}</p> : null}
         {showCompletenessCheck ? (
@@ -534,43 +564,9 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
             {!canPerformProposalAction(capabilityState, "proposal.completeness.check") ? <p className="record-meta">{blockedProposalAction(capabilityState, "proposal.completeness.check")?.reason}</p> : null}
           </SectionCard>
         ) : null}
-        {proposal.versions?.length ? <SectionCard title={t("Phiên bản đã nộp")} subtitle={t("Nội dung đã khóa được giữ nguyên")}><div>{proposal.versions.map((version) => <details key={version.id}><summary>{tf("Phiên bản {version} — {time}", { version: version.version, time: formatDate(version.submittedAt, none) })}</summary><h3>{version.content.title}</h3><p style={{ whiteSpace: "pre-wrap" }}>{version.content.objectives}</p><p style={{ whiteSpace: "pre-wrap" }}>{version.content.summary}</p><ul>{version.content.attachments?.map((file) => <li key={file.id}><a href={getProposalAttachmentDownloadUrl(file.id)}>{file.fileName}</a></li>)}</ul></details>)}</div></SectionCard> : null}
         {(proposal.viewerParticipation?.isOwner || proposal.viewerParticipation?.isParticipant) ? (
         <SectionCard title={t("Thông tin hồ sơ")} subtitle={canEdit ? t("Có thể lưu nháp nhiều lần trước khi nộp chính thức") : t("Hồ sơ đang ở trạng thái chỉ đọc")}>
           <form className="admin-form" onSubmit={(event) => void handleSave(event)}>
-            <div className="meta-grid">
-              {(proposal.ownerDisplayName || proposal.ownerId) ? (
-                <div className="meta-item">
-                  <span className="meta-label">{t("Chủ nhiệm (PI)")}</span>
-                  <span className="meta-value">{proposal.ownerDisplayName || proposal.ownerId}</span>
-                </div>
-              ) : null}
-              <div className="meta-item">
-                <span className="meta-label">{t("Vai trò của tôi với hồ sơ này")}</span>
-                <span className="meta-value">
-                  {(capabilityState.capability?.viewerRelationships ?? []).map((relationship) => (
-                    <span className="status-badge info" key={relationship.type}>{relationshipLabel(relationship.type)}</span>
-                  ))}
-                </span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-label">{t("Trạng thái")}</span>
-                <span className="meta-value">
-                  <StatusBadge status={proposal.status} />
-                </span>
-              </div>
-              <div className="meta-item">
-                <span className="meta-label">{t("Ngày nộp")}</span>
-                <span className="meta-value">{proposal.submittedAt ? formatDate(proposal.submittedAt, none) : t("Chưa nộp")}</span>
-              </div>
-              {latestSupplementRequest ? (
-                <div className="meta-item">
-                  <span className="meta-label">{t("Yêu cầu bổ sung")}</span>
-                  <span className="meta-value">{tf("Hạn phản hồi {date}", { date: formatIntakeDate(latestSupplementRequest.dueDate) })}{isSupplementOverdue(latestSupplementRequest) ? ` · ${t("Quá hạn")}` : ""}</span>
-                </div>
-              ) : null}
-            </div>
-
             {capabilityState.reloadRequired ? (
               <p className="state-message warning" role="status">
                 {capabilityState.reason}
@@ -690,17 +686,16 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
 
         {showStaffProposalSummary ? (
           <SectionCard title={t("Thông tin đề tài")} subtitle={t("Thông tin chỉ đọc phục vụ kiểm tra và điều phối")}>
-            <div className="meta-grid">
-              <div className="meta-item"><span className="meta-label">{t("Tên đề tài")}</span><span className="meta-value">{proposal.title}</span></div>
-              <div className="meta-item"><span className="meta-label">{t("Chủ nhiệm (PI)")}</span><span className="meta-value">{proposal.ownerDisplayName || proposal.ownerId}</span></div>
+            <div className="meta-grid three">
               <div className="meta-item"><span className="meta-label">{t("Lĩnh vực")}</span><span className="meta-value">{researchFieldLabel}</span></div>
               <div className="meta-item"><span className="meta-label">{t("Loại đề tài")}</span><span className="meta-value">{proposalTypeLabel}</span></div>
               <div className="meta-item"><span className="meta-label">{t("Tính chất đề tài")}</span><span className="meta-value">{proposalNatureLabel || none}</span></div>
-              <div className="meta-item"><span className="meta-label">{t("Đơn vị chủ trì")}</span><span className="meta-value">{hostOrganizationLabel}</span></div>
-              <div className="meta-item"><span className="meta-label">{t("Trạng thái")}</span><span className="meta-value"><StatusBadge status={proposal.status} /></span></div>
-              <div className="meta-item"><span className="meta-label">{t("Bắt đầu")}</span><span className="meta-value">{formatIntakeDate(proposal.startDate)}</span></div>
-              <div className="meta-item"><span className="meta-label">{t("Kết thúc")}</span><span className="meta-value">{formatIntakeDate(proposal.endDate)}</span></div>
-              <div className="meta-item"><span className="meta-label">{t("Kinh phí dự kiến")}</span><span className="meta-value">{formatVndNumber(proposal.budgetMetadata?.amount)} VND</span></div>
+            </div>
+            <div className="form-section-inline">
+              <div className="section-mini-heading">{t("Mục tiêu")}</div>
+              <p className="prose-block">{proposal.objectives || none}</p>
+              <div className="section-mini-heading">{t("Tóm tắt")}</div>
+              <p className="prose-block">{proposal.summary || none}</p>
             </div>
             <div className="form-section-inline">
               <div className="section-mini-heading">{t("Thành viên nhóm nghiên cứu")}</div>
@@ -716,6 +711,45 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
                 </ul>
               ) : <p className="record-meta">{t("Chưa có thành viên.")}</p>}
             </div>
+          </SectionCard>
+        ) : null}
+
+        {proposal.publishedDecision ? (
+          <SectionCard title={t("Kết quả quyết định")} subtitle={t("Thông tin được công bố về quyết định của Giám đốc")}>
+            <div className="meta-grid">
+              <div className="meta-item"><span className="meta-label">{t("Quyết định")}</span><span className="meta-value">{proposal.publishedDecision.decisionLabel}</span></div>
+              <div className="meta-item"><span className="meta-label">{t("Ngày quyết định")}</span><span className="meta-value">{formatDate(proposal.publishedDecision.decidedAt, none)}</span></div>
+              {proposal.approvalDecision ? (
+                <div className="meta-item"><span className="meta-label">{t("Số quyết định")}</span><span className="meta-value doc-number">{proposal.approvalDecision.decisionNumber}</span></div>
+              ) : null}
+            </div>
+            {proposal.publishedDecision.publicSummary ? <p style={{ whiteSpace: "pre-wrap" }}>{proposal.publishedDecision.publicSummary}</p> : null}
+            {proposal.publishedDecision.requiredFollowUp ? <><div className="section-mini-heading">{t("Yêu cầu tiếp theo")}</div><p style={{ whiteSpace: "pre-wrap" }}>{proposal.publishedDecision.requiredFollowUp}</p></> : null}
+            {proposal.approvalDecision ? (
+              <div className="button-row" style={{ marginTop: 12 }}>
+                <button className="button secondary" type="button" onClick={() => setShowApprovalDecisionModal(true)}>
+                  <FileText size={16} aria-hidden="true" />
+                  {t("Xem & Xuất QĐ phê duyệt (QĐ 4626)")}
+                </button>
+              </div>
+            ) : null}
+            {proposal.approvalDecision ? (
+              <OfficialDecisionModal
+                isOpen={showApprovalDecisionModal}
+                onClose={() => setShowApprovalDecisionModal(false)}
+                proposal={{
+                  ...proposal,
+                  decisions: [{
+                    id: proposal.id,
+                    decision: "approved",
+                    decisionLabel: proposal.publishedDecision.decisionLabel,
+                    decidedAt: proposal.approvalDecision.decidedAt,
+                    decidedByDisplayName: proposal.approvalDecision.decidedByDisplayName || undefined,
+                    decisionNumber: proposal.approvalDecision.decisionNumber
+                  }]
+                }}
+              />
+            ) : null}
           </SectionCard>
         ) : null}
 
@@ -797,45 +831,6 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
             }}
             onChanged={() => void refreshWorkflowState()}
           />
-        ) : null}
-
-        {proposal.publishedDecision ? (
-          <SectionCard title={t("Kết quả quyết định")} subtitle={t("Thông tin được công bố về quyết định của Giám đốc")}>
-            <div className="meta-grid">
-              <div className="meta-item"><span className="meta-label">{t("Quyết định")}</span><span className="meta-value">{proposal.publishedDecision.decisionLabel}</span></div>
-              <div className="meta-item"><span className="meta-label">{t("Ngày quyết định")}</span><span className="meta-value">{formatDate(proposal.publishedDecision.decidedAt, none)}</span></div>
-              {proposal.approvalDecision ? (
-                <div className="meta-item"><span className="meta-label">{t("Số quyết định")}</span><span className="meta-value doc-number">{proposal.approvalDecision.decisionNumber}</span></div>
-              ) : null}
-            </div>
-            {proposal.publishedDecision.publicSummary ? <p style={{ whiteSpace: "pre-wrap" }}>{proposal.publishedDecision.publicSummary}</p> : null}
-            {proposal.publishedDecision.requiredFollowUp ? <><div className="section-mini-heading">{t("Yêu cầu tiếp theo")}</div><p style={{ whiteSpace: "pre-wrap" }}>{proposal.publishedDecision.requiredFollowUp}</p></> : null}
-            {proposal.approvalDecision ? (
-              <div className="button-row" style={{ marginTop: 12 }}>
-                <button className="button secondary" type="button" onClick={() => setShowApprovalDecisionModal(true)}>
-                  <FileText size={16} aria-hidden="true" />
-                  {t("Xem & Xuất QĐ phê duyệt (QĐ 4626)")}
-                </button>
-              </div>
-            ) : null}
-            {proposal.approvalDecision ? (
-              <OfficialDecisionModal
-                isOpen={showApprovalDecisionModal}
-                onClose={() => setShowApprovalDecisionModal(false)}
-                proposal={{
-                  ...proposal,
-                  decisions: [{
-                    id: proposal.id,
-                    decision: "approved",
-                    decisionLabel: proposal.publishedDecision.decisionLabel,
-                    decidedAt: proposal.approvalDecision.decidedAt,
-                    decidedByDisplayName: proposal.approvalDecision.decidedByDisplayName || undefined,
-                    decisionNumber: proposal.approvalDecision.decisionNumber
-                  }]
-                }}
-              />
-            ) : null}
-          </SectionCard>
         ) : null}
 
         {showDecisionPanel ? (
@@ -1070,6 +1065,8 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
             </form>
           ) : null}
         </SectionCard>
+
+        {proposal.versions?.length ? <SectionCard title={t("Phiên bản đã nộp")} subtitle={t("Nội dung đã khóa được giữ nguyên")}><div>{proposal.versions.map((version) => <details key={version.id}><summary>{tf("Phiên bản {version} — {time}", { version: version.version, time: formatDate(version.submittedAt, none) })}</summary><h3>{version.content.title}</h3><p style={{ whiteSpace: "pre-wrap" }}>{version.content.objectives}</p><p style={{ whiteSpace: "pre-wrap" }}>{version.content.summary}</p><ul>{version.content.attachments?.map((file) => <li key={file.id}><a href={getProposalAttachmentDownloadUrl(file.id)}>{file.fileName}</a></li>)}</ul></details>)}</div></SectionCard> : null}
 
         {evaluationFiles.length || canUploadMeetingMaterial ? (
           <SectionCard title={t("Tệp hành chính đánh giá")} subtitle={t("Tài liệu họp và biên bản họp hội đồng; tệp đã tải được giữ nguyên")}>
