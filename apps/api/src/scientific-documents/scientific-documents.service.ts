@@ -331,20 +331,16 @@ export class ScientificDocumentsService {
           },
           select: VERSION_SELECT
         });
-        const txAny = tx as unknown as {
-          user?: { findMany?: (args: unknown) => Promise<Array<{ id: string }>> };
-          userNotification?: { createMany?: unknown };
-        };
         if (
           NOTIFIABLE_DOCUMENT_CATEGORIES.has(doc.category) &&
-          typeof txAny.user?.findMany === "function" &&
-          typeof txAny.userNotification?.createMany === "function"
+          typeof tx.user?.findMany === "function" &&
+          typeof tx.userNotification?.createMany === "function"
         ) {
           const recipients = await tx.user.findMany({
             where: { status: "active", id: { not: actor.id } },
             select: { id: true }
           });
-          await notifyUsers(tx as never, {
+          await notifyUsers(tx, {
             userIds: recipients.map((user) => user.id),
             exclude: [actor.id],
             type: "scientific-document.published",

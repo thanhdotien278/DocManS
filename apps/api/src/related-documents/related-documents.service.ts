@@ -627,14 +627,10 @@ export class RelatedDocumentsService {
           include: RELATED_DOCUMENT_INCLUDE
         })) as RelatedDocumentRow;
 
-        const txAny = tx as unknown as {
-          user?: { findMany?: unknown };
-          userNotification?: { createMany?: unknown };
-        };
         if (
           IMPORTANT_RELATED_DOCUMENT_KINDS.has(created.documentKind) &&
-          typeof txAny.user?.findMany === "function" &&
-          typeof txAny.userNotification?.createMany === "function"
+          typeof tx.user?.findMany === "function" &&
+          typeof tx.userNotification?.createMany === "function"
         ) {
           const recipientIds = await this.resolveNotificationRecipientIds(txClient, created.entityType, created.entityId);
           await notifyUsers(tx, {
