@@ -519,7 +519,7 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
           entityId: approvedProject.id,
           documentKind: "DECISION",
           title: "Invalid entity type",
-          scientificDocumentId: "00000000-0000-0000-0000-000000000001",
+          scientificDocumentId: "00000000-0000-0000-0000-a00000000001",
           createdById: officerA.id
         }
       })
