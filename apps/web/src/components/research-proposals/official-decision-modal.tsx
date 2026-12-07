@@ -2,6 +2,8 @@
 
 import { OfficialDocumentDialog } from "@/components/research-proposals/official-document-dialog";
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { INSTITUTION_NAME } from "@/lib/institution";
+import { useI18n } from "@/lib/i18n";
 import { approvalDecisionDocument } from "@/lib/decision-templates";
 import { exportProposalApprovalDecisionWord } from "@/lib/word-export";
 
@@ -37,8 +39,9 @@ export interface OfficialDecisionModalProps {
   };
 }
 
-/** Xem trước, in/PDF và xuất Word quyết định phê duyệt đề tài (QĐ 4626/QĐ-HVQY & TT 14/2022/TT-BQP). */
+/** Xem trước, in/PDF và xuất Word quyết định phê duyệt đề tài. */
 export function OfficialDecisionModal({ isOpen, onClose, proposal }: OfficialDecisionModalProps) {
+  const { tf } = useI18n();
   if (!isOpen) return null;
 
   const approvedDecision = proposal.decisions?.find((d) => d.decision === "approved");
@@ -53,7 +56,7 @@ export function OfficialDecisionModal({ isOpen, onClose, proposal }: OfficialDec
       isOpen={isOpen}
       onClose={onClose}
       title="Quyết định phê duyệt đề tài"
-      subtitle="Mẫu QĐ 4626/QĐ-HVQY & Thông tư 14/2022/TT-BQP"
+      subtitle={tf("Quyết định phê duyệt đề tài - {name}", { name: INSTITUTION_NAME })}
       html={html}
       onDownloadWord={() => exportProposalApprovalDecisionWord(decisionInput)}
     />

@@ -126,7 +126,7 @@ Set these in `.env` before building. Empty values fall back to neutral placehold
 | --- | --- | --- |
 | `INSTITUTION_NAME` | `DocManS Research Institute` | Page title and header, email sender and footer, report headers, Word and Excel exports (upper-cased where the form requires it) |
 | `INSTITUTION_SHORT_NAME` | `DOCMANS` | Document number suffixes: `QĐ-<short>`, `BBTL-<short>`, `BC-<short>` |
-| `INSTITUTION_OFFICE_NAME` | `Research Management Office` | Email sender name and report headers |
+| `INSTITUTION_OFFICE_NAME` | `Research Management Office` | Email sender name, report headers, and the requesting-office line in decision documents |
 
 - The API reads `INSTITUTION_*` at runtime (`apps/api/src/infrastructure/institution.ts`).
 - The web app reads `NEXT_PUBLIC_INSTITUTION_*` (`apps/web/src/lib/institution.ts`). Next.js embeds these at build time, so rebuild the web app after changing them. `docker-compose.prod.yml` passes the `INSTITUTION_*` values from `.env` as build arguments, so you set them once. For `npm run dev:web`, put the `NEXT_PUBLIC_INSTITUTION_*` values in `apps/web/.env.local`.
@@ -135,9 +135,15 @@ Set these in `.env` before building. Empty values fall back to neutral placehold
 
 ## 6. What is still hard-coded
 
-- **Legal bases in decisions**: `DECISION_BASES` in `apps/web/src/lib/decision-document.ts` cites the original academy's regulations (for example `5379/QC-HVQY`). Replace them with your own; they are not derived from the institution name because that would produce a legal basis that does not exist.
-- **Requesting office in decisions**: `DECISION_BASES.request` ("Theo đề nghị của Trưởng phòng Khoa học Quân sự.") names the original office and its head. It is not derived from `INSTITUTION_OFFICE_NAME`; edit it with the other bases.
-- **Template references**: subtitles such as "Mẫu QĐ 4626/QĐ-HVQY" name the original forms the documents follow.
+Các hạng mục sau **không còn** bị gắn cứng (đã xử lý theo issue #103):
+
+- **Căn cứ pháp lý trong quyết định**: `DECISION_BASES` trong `apps/web/src/lib/decision-document.ts` dẫn các văn bản khung chung của Việt Nam và để trống căn cứ quy chế (số/ngày … của &lt;institution&gt;) để nơi ban hành điền khi ký. Không còn trích dẫn quy chế riêng của đơn vị gốc; sửa trực tiếp hằng số nếu đơn vị bạn muốn trích dẫn cố định.
+- **Đơn vị đề nghị và các điều khoản thi hành trong quyết định**: lấy theo `INSTITUTION_OFFICE_NAME` ("Thủ trưởng &lt;office&gt;"), đồng nhất với cơ quan được nêu ở các điều thi hành của mẫu quyết định.
+- **Tiêu đề hộp thoại**: các hộp thoại quyết định không còn in số hiệu mẫu (ví dụ "Mẫu QĐ 4626/QĐ-HVQY"); mỗi hộp thoại hiện tên văn bản trung tính kèm tên đơn vị đã cấu hình.
+- **Tham chiếu mẫu biểu**: bố cục quyết định vẫn mô phỏng các mẫu của đơn vị gốc; lịch sử đó chỉ còn ở comment trong mã nguồn, không xuất hiện trong văn bản sinh ra hay giao diện.
+
+Vẫn còn gắn cứng:
+
 - **Generic wording**: labels such as "Cấp Học viện", "Toàn Học viện", and "Ngoài Học viện" assume the institution is an academy (học viện).
 - **Data conventions**: student units are recognised by the `HVQY-HE-` code prefix (`apps/api/src/registration/registration.service.ts`), and proposal codes starting with `HVQY` are classified as military (`apps/web/src/lib/proposal-classification.ts`).
 - **Seed data**: `apps/api/prisma/hvqy-organization-units.json` and catalog values in `apps/api/prisma/seed.mjs`.
