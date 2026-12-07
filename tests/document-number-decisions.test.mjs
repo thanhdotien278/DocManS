@@ -207,4 +207,77 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
     assert.match(panelHtml, /Tổ thẩm định, đánh giá sản phẩm KH&amp;CN/);
     assert.match(panelHtml, /Tổ trưởng/);
   });
+
+  it("generated decisions contain no legacy academy names with default settings", async () => {
+    const [instSrc, docSrc, tplSrc, clsSrc, vndSrc] = await Promise.all([
+      readFile("apps/web/src/lib/institution.ts", "utf8"),
+      readFile("apps/web/src/lib/decision-document.ts", "utf8"),
+      readFile("apps/web/src/lib/decision-templates.ts", "utf8"),
+      readFile("apps/web/src/lib/proposal-classification.ts", "utf8"),
+      readFile("apps/web/src/lib/vietnamese-currency.ts", "utf8")
+    ]);
+
+    const instMod = compileTsModule(instSrc, "institution.ts", {});
+    const docMod = compileTsModule(docSrc, "decision-document.ts", { "@/lib/institution": instMod });
+    const clsMod = compileTsModule(clsSrc, "proposal-classification.ts", {});
+    const vndMod = compileTsModule(vndSrc, "vietnamese-currency.ts", {});
+    const tplMod = compileTsModule(tplSrc, "decision-templates.ts", {
+      "@/lib/decision-document": docMod,
+      "@/lib/institution": instMod,
+      "@/lib/proposal-classification": clsMod,
+      "@/lib/vietnamese-currency": vndMod
+    });
+
+    const documents = [
+      tplMod.councilDecisionDocument({
+        code: "2026-KHTH-001",
+        title: "Nghiên cứu thử nghiệm",
+        ownerDisplayName: "TS. Nguyễn Văn A",
+        hostOrganizationUnitName: "Khoa Toán - Tin học",
+        proposalTypeCode: "academy-level",
+        councilMetadata: {
+          decisionNumber: "1273/QĐ-2026",
+          decidedAt: "2026-05-15T03:00:00.000Z",
+          decidedByName: "Thiếu tướng, PGS. TS. Lê Quang Khải",
+          decidedByRole: "SCIENCE_DEPUTY_DIRECTOR",
+          members: [
+            { displayName: "GS. TS. Trần A", assignmentRole: "council_chair", academicTitle: "GS. TS.", unit: "Bộ môn Nội" }
+          ]
+        }
+      }),
+      tplMod.approvalDecisionDocument({
+        code: "2026-KHTH-002",
+        title: "Đề tài thử nghiệm",
+        ownerDisplayName: "TS. Nguyễn Văn A",
+        hostOrganizationUnitName: "Viện Nghiên cứu",
+        budgetMetadata: { approvedAmount: 150_000_000 },
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        decisions: []
+      }),
+      tplMod.productPanelDecisionDocument({
+        project: { code: "2026-KHTH-003", title: "Đề tài nghiệm thu", piName: "TS. Lê C", unitName: "Khoa Ngoại" },
+        products: [{ title: "Phần mềm xử lý ảnh", productForm: 1, requirements: "Đạt chuẩn" }],
+        members: [{ fullName: "TS. Đỗ E", academicTitle: "TS.", unit: "Khoa CNTT", role: "LEADER" }]
+      }),
+      tplMod.acceptanceCouncilDecisionDocument({
+        project: { code: "2026-KHTH-003", title: "Đề tài nghiệm thu", piName: "TS. Lê C", unitName: "Khoa Ngoại", startDate: "2026-01-01", endDate: "2026-12-31" },
+        decisionNumber: "4626/QĐ-2026",
+        decidedAt: "2026-11-20T00:00:00Z",
+        decidedByName: "Trung tướng Nguyễn Văn Bảo",
+        decidedByRole: "LEADERSHIP_APPROVAL_AUTHORITY",
+        members: [{ displayName: "PGS. TS. Hoàng D", councilRole: "council_chair", unit: "Bộ môn Ngoại" }]
+      })
+    ].map((doc) => docMod.buildDecisionHtml(doc));
+
+    for (const html of documents) {
+      assert.doesNotMatch(html, /Học viện Quân y/i);
+      assert.doesNotMatch(html, /(Phòng|phòng) Khoa học Quân sự/i);
+      assert.doesNotMatch(html, /5379\/QC-?HVQY/i);
+      assert.doesNotMatch(html, /HVQY/);
+      assert.doesNotMatch(html, /ngày 23\/12\/2023/);
+    }
+    // The requesting office and the closing articles name the configured office, not a legacy one.
+    assert.match(documents.join("\n"), new RegExp(instMod.RESEARCH_OFFICE_NAME));
+  });
 });

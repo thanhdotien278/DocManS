@@ -2,6 +2,8 @@
 
 import { OfficialDocumentDialog } from "@/components/research-proposals/official-document-dialog";
 import { buildDecisionHtml } from "@/lib/decision-document";
+import { INSTITUTION_NAME } from "@/lib/institution";
+import { useI18n } from "@/lib/i18n";
 import { councilDecisionDocument, type CouncilDecisionInput } from "@/lib/decision-templates";
 import { exportCouncilDecisionWord } from "@/lib/word-export";
 
@@ -11,8 +13,9 @@ export interface OfficialCouncilDecisionModalProps {
   proposal: CouncilDecisionInput;
 }
 
-/** Xem trước, in/PDF và xuất Word Quyết định thành lập Hội đồng xét duyệt thuyết minh (mẫu QĐ 1273/QĐ-HVQY). */
+/** Xem trước, in/PDF và xuất Word Quyết định thành lập Hội đồng xét duyệt thuyết minh. */
 export function OfficialCouncilDecisionModal({ isOpen, onClose, proposal }: OfficialCouncilDecisionModalProps) {
+  const { tf } = useI18n();
   if (!isOpen) return null;
 
   const html = buildDecisionHtml(councilDecisionDocument(proposal));
@@ -22,7 +25,7 @@ export function OfficialCouncilDecisionModal({ isOpen, onClose, proposal }: Offi
       isOpen={isOpen}
       onClose={onClose}
       title="Quyết định thành lập Hội đồng xét duyệt thuyết minh"
-      subtitle="Mẫu QĐ 1273/QĐ-HVQY — Học viện Quân y"
+      subtitle={tf("Quyết định thành lập Hội đồng xét duyệt - {name}", { name: INSTITUTION_NAME })}
       html={html}
       onDownloadWord={() => exportCouncilDecisionWord(proposal)}
     />
