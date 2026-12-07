@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-DocManS (legacy name RTMS): internal research-management system for Học viện Quân y. All users, UI copy and docs are Vietnamese; keep English only for identifiers, paths and commands. Domain terms are fixed in `CONTEXT.md`.
+DocManS (legacy name RTMS): internal research-management system for Học viện Quân y. All users, UI copy and docs are Vietnamese; keep English only for identifiers, paths and commands.
 
 ## Commands
 
