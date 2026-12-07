@@ -58,7 +58,13 @@
     "seed": "node apps/api/prisma/seed.mjs"
   },
   "overrides": {
+    "archiver-utils": {
+      "glob": "^14.0.6"
+    },
     "effect": "^3.22.1",
+    "exceljs": {
+      "unzipper": "^0.12.4"
+    },
     "nx": {
       "minimatch": "^11.0.10"
     },
