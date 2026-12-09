@@ -2,16 +2,18 @@ import {
   academyUnit,
   BLANK,
   DECISION_BASES,
+  decisionDateLine,
   decisionRecipients,
   esc,
   memberAppendix,
   officialName,
   officialNameFromDisplay,
   shortDate,
+  signerLine,
   topicClause,
   type DecisionDocument
 } from "@/lib/decision-document";
-import { INSTITUTION_NAME, RESEARCH_OFFICE_NAME, mentionsInstitution } from "@/lib/institution";
+import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME, mentionsInstitution } from "@/lib/institution";
 import { getProposalLevelLabel } from "@/lib/proposal-classification";
 import { numberToVietnameseWords } from "@/lib/vietnamese-currency";
 
@@ -443,4 +445,99 @@ export function irbCouncilDecisionDocument(input: IrbCouncilDecisionInput): Deci
     signer: { titleLines: directorSignatureTitle(input.decidedByRole), displayName: input.decidedByName },
     appendices
   };
+}
+
+export type IrbCertificateDocumentInput = {
+  certificateNumber: string;
+  project: {
+    code?: string | null;
+    title: string;
+    piName?: string | null;
+    unitName?: string | null;
+  };
+  establishmentDecisionNumber?: string | null;
+  dossierVersion: number;
+  researchSubjects: string;
+  riskLevelLabel: string;
+  meetingDate?: string | null;
+  decisionLabel: string;
+  summaryComment: string;
+  conditionsOrRequirements?: string | null;
+  issuedAt?: string | null;
+  validFrom?: string | null;
+  validUntil?: string | null;
+  issuedByName?: string | null;
+  issuedByRole?: string | null;
+};
+
+/** Giấy chứng nhận chấp thuận về đạo đức trong nghiên cứu Y sinh học (IRB) theo thể thức Nghị định 30/2020/NĐ-CP. */
+export function buildIrbCertificateHtml(input: IrbCertificateDocumentInput): string {
+  const { project } = input;
+  const signerTitles = directorSignatureTitle(input.issuedByRole);
+  const signer = signerLine(input.issuedByName);
+  const p = (html: string) => `<p style="margin: 0 0 6pt 0; text-indent: 1cm; text-align: justify;">${html}</p>`;
+  const bullet = (html: string) => `<p style="margin: 0 0 4pt 0; padding-left: 18pt; text-align: justify;">${html}</p>`;
+  const recipients = [
+    `${RESEARCH_OFFICE_NAME};`,
+    "Chủ nhiệm đề tài;",
+    "Lưu: VT, Hội đồng IRB."
+  ];
+
+  return `
+    <table class="header-table" style="width: 100%; margin-bottom: 12pt;">
+      <tr>
+        <td style="width: 45%; text-align: center;">
+          <p style="margin: 0; font-size: 12pt;">BỘ QUỐC PHÒNG</p>
+          <p style="margin: 0; font-size: 13pt; font-weight: bold;">${esc(INSTITUTION_NAME_UPPER)}</p>
+          <p style="margin: 2pt 0 0 0; font-size: 11pt; font-weight: bold; text-decoration: underline;">HỘI ĐỒNG ĐẠO ĐỨC TRONG NGHIÊN CỨU Y SINH HỌC</p>
+          <p style="margin: 6pt 0 0 0; font-size: 12pt;">Số: <b>${esc(input.certificateNumber || BLANK)}</b></p>
+        </td>
+        <td style="width: 55%; text-align: center;">
+          <p style="margin: 0; font-size: 12pt; font-weight: bold;">CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
+          <p style="margin: 0; font-size: 13pt; font-weight: bold; text-decoration: underline;">Độc lập - Tự do - Hạnh phúc</p>
+          <p style="margin: 6pt 0 0 0; font-size: 13pt; font-style: italic;">${decisionDateLine(input.issuedAt)}</p>
+        </td>
+      </tr>
+    </table>
+
+    <div style="text-align: center; margin: 14pt 0 12pt 0;">
+      <p style="margin: 0; font-size: 15pt; font-weight: bold;">GIẤY CHỨNG NHẬN</p>
+      <p style="margin: 4pt 0 0 0; font-size: 13pt; font-weight: bold;">CHẤP THUẬN VỀ ĐẠO ĐỨC TRONG NGHIÊN CỨU Y SINH HỌC</p>
+    </div>
+
+    ${p(
+      `Căn cứ kết quả thẩm định hồ sơ đạo đức (phiên bản ${esc(input.dossierVersion)}) tại phiên họp ngày ${esc(shortDate(input.meetingDate))} của Hội đồng Đạo đức trong nghiên cứu Y sinh học (${input.establishmentDecisionNumber ? `Quyết định thành lập số ${esc(input.establishmentDecisionNumber)}` : "theo quyết định thành lập của Thủ trưởng Học viện"}),`
+    )}
+    ${p(`${esc(INSTITUTION_NAME)} chứng nhận chấp thuận về khía cạnh đạo đức trong nghiên cứu Y sinh học đối với đề tài sau:`)}
+
+    ${bullet(`- Tên đề tài: <b>${esc(project.title)}</b>`)}
+    ${bullet(`- Mã số đề tài: <b>${esc(project.code || BLANK)}</b>`)}
+    ${bullet(`- Chủ nhiệm đề tài: <b>${esc(officialNameFromDisplay(project.piName) || project.piName || BLANK)}</b>`)}
+    ${bullet(`- Đơn vị chủ trì: <b>${esc(academyUnit(project.unitName))}</b>`)}
+    ${bullet(`- Đối tượng nghiên cứu: ${esc(input.researchSubjects || BLANK)}`)}
+    ${bullet(`- Mức độ rủi ro: <b>${esc(input.riskLevelLabel || BLANK)}</b>`)}
+    ${bullet(`- Ngày họp Hội đồng IRB: <b>${esc(shortDate(input.meetingDate))}</b>`)}
+    ${bullet(`- Kết luận của Hội đồng: <b>${esc(input.decisionLabel)}</b>`)}
+    ${bullet(`- Ý kiến kết luận chuyên môn: <i>${esc(input.summaryComment || BLANK)}</i>`)}
+    ${input.conditionsOrRequirements ? bullet(`- Ghi chú / yêu cầu kèm theo: ${esc(input.conditionsOrRequirements)}`) : ""}
+    ${bullet(`- Thời hạn hiệu lực Giấy chứng nhận: <b>Từ ngày ${esc(shortDate(input.validFrom))} đến ngày ${esc(shortDate(input.validUntil))}</b>`)}
+
+    ${p(
+      "Chủ nhiệm đề tài và nhóm nghiên cứu có trách nhiệm thực hiện nghiên cứu đúng đề cương, hồ sơ đạo đức đã được phê duyệt, tuân thủ đầy đủ quy trình chấp thuận tham gia nghiên cứu, bảo mật thông tin đối tượng nghiên cứu và báo cáo kịp thời các biến cố bất lợi (nếu có) theo quy định."
+    )}
+
+    <table class="footer-table" style="width: 100%; margin-top: 18pt;">
+      <tr>
+        <td style="width: 45%; text-align: left;">
+          <p style="margin: 0; font-size: 12pt; font-weight: bold; font-style: italic;">Nơi nhận:</p>
+          ${recipients.map((line) => `<p style="margin: 0; font-size: 11pt;">- ${esc(line)}</p>`).join("")}
+        </td>
+        <td style="width: 55%; text-align: center;">
+          ${signerTitles.map((line) => `<p style="margin: 0; font-size: 13pt; font-weight: bold;">${esc(line)}</p>`).join("")}
+          <p style="margin: 0;">&nbsp;</p><p style="margin: 0;">&nbsp;</p><p style="margin: 0;">&nbsp;</p><p style="margin: 0;">&nbsp;</p>
+          <p style="margin: 0; font-size: 13pt; font-weight: bold;">${signer ? esc(signer) : "&nbsp;"}</p>
+        </td>
+      </tr>
+    </table>
+  `;
 }

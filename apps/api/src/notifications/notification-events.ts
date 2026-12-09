@@ -8,6 +8,7 @@ export type NotificationSourceType =
   | "acceptance_dossier"
   | "acceptance_council"
   | "irb_council"
+  | "irb_certificate"
   | "registration_request"
   | "project_funding"
   | "project_liquidation"

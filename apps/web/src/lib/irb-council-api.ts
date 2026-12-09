@@ -109,6 +109,46 @@ export type IrbCouncilApproval = {
   lastNote: string | null;
 };
 
+export type IrbCertificateSnapshot = {
+  certificateNumber: string;
+  projectTitle: string;
+  projectCode: string | null;
+  piName: string | null;
+  hostOrganizationUnitName: string;
+  establishmentDecisionNumber: string | null;
+  dossierVersion: number;
+  conclusionRevision: number;
+  decision: IrbRecommendation;
+  decisionLabel: string;
+  riskLevel: IrbRiskLevel;
+  riskLevelLabel: string;
+  researchSubjects: string;
+  meetingDate: string;
+  summaryComment: string;
+  conditionsOrRequirements: string | null;
+  issuedByName: string;
+  issuedByRole: string | null;
+  signerTitle: string;
+  issuedAt: string;
+  validFrom: string;
+  validUntil: string;
+};
+
+export type IrbCertificateView = {
+  id: string;
+  certificateNumber: string;
+  conclusionId: string;
+  dossierVersion: number;
+  issuedById: string;
+  issuedByName: string;
+  issuedByRole: string | null;
+  signerTitle: string;
+  issuedAt: string;
+  validFrom: string;
+  validUntil: string;
+  snapshot: IrbCertificateSnapshot;
+};
+
 export type IrbCouncilView = {
   contextVersion: unknown;
   projectId: string;
@@ -135,6 +175,7 @@ export type IrbCouncilView = {
   decidedByName: string | null;
   decidedByRole: string | null;
   approval: IrbCouncilApproval | null;
+  certificateApproval: IrbCouncilApproval | null;
   config: null | { memberCount: number; structure: Record<IrbCouncilRole, number> };
   blockers: string[];
   ethicsDossierSummary: IrbEthicsDossierSummary | null;
@@ -142,7 +183,9 @@ export type IrbCouncilView = {
   reviewProgress: IrbReviewItem[];
   missingReviewerNames: string[];
   concluded: boolean;
+  conclusionInRevision: boolean;
   latestConclusion: IrbConclusionView | null;
+  certificate: IrbCertificateView | null;
   members: IrbCouncilMember[];
   allowedActions: string[];
   blockedActions: Array<{ action: string; code?: string; reason: string }>;
@@ -305,6 +348,31 @@ export async function finalizeIrbConclusion(projectId: string, input: IrbConclus
     await apiRequest<{ irbCouncil: IrbCouncilView }>(
       `${basePath(projectId)}/conclusion/finalize`,
       { method: "POST", body: JSON.stringify(input) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function submitIrbCertificate(projectId: string, note: string, contextVersion: unknown): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/certificate/submit`,
+      { method: "POST", body: JSON.stringify({ note, contextVersion }) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function decideIrbCertificate(
+  projectId: string,
+  decision: "approve" | "return",
+  reason: string,
+  contextVersion: unknown
+): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/certificate/${decision}`,
+      { method: "POST", body: JSON.stringify({ reason, contextVersion }) },
       fallback
     )
   ).irbCouncil;

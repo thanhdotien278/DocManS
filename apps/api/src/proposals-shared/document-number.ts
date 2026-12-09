@@ -11,6 +11,7 @@ type SequenceTx = {
   proposalDecision?: { findFirst?: (args: { where: { decisionNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
   approvalSubmission?: { findFirst?: (args: { where: { decisionNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
   projectLiquidation?: { findFirst?: (args: { where: { liquidationNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
+  irbCertificate?: { findFirst?: (args: { where: { certificateNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
 };
 
 export function vietnamYear(at = new Date()): number {
@@ -119,6 +120,27 @@ export async function allocateLiquidationNumber(tx: SequenceTx, year: number): P
   throw new ConflictException({
     code: "LIQUIDATION_NUMBER_TAKEN",
     message: "Không cấp được số biên bản thanh lý duy nhất."
+  });
+}
+
+/** Định dạng số Giấy chứng nhận đạo đức IRB: `IRB-<INSTITUTION_SHORT_NAME>-<năm>-<số 3 chữ số>`. */
+export function formatIrbCertificateNumber(year: number, sequence: number): string {
+  return `IRB-${institutionShortName()}-${year}-${String(sequence).padStart(3, "0")}`;
+}
+
+/** Cấp số Giấy chứng nhận đạo đức IRB nguyên tử theo năm trên `document_number_counters` (`scope = "irb-certificate"`). */
+export async function allocateIrbCertificateNumber(tx: SequenceTx, year: number): Promise<string> {
+  for (let attempt = 0; attempt < MAX_SEQUENCE_ATTEMPTS; attempt += 1) {
+    const sequence = await nextDocumentSequence(tx, "irb-certificate", year);
+    const candidate = formatIrbCertificateNumber(year, sequence);
+    const taken = typeof tx.irbCertificate?.findFirst === "function"
+      ? await tx.irbCertificate.findFirst({ where: { certificateNumber: candidate }, select: { id: true } })
+      : null;
+    if (!taken) return candidate;
+  }
+  throw new ConflictException({
+    code: "IRB_CERTIFICATE_NUMBER_TAKEN",
+    message: "Không cấp được số Giấy chứng nhận đạo đức duy nhất."
   });
 }
 

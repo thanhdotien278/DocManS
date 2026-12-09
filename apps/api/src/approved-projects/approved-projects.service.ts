@@ -114,6 +114,10 @@ const PROJECT_INCLUDE = {
           finalizedBy: { select: { id: true, displayName: true } }
         },
         orderBy: { revision: "desc" }
+      },
+      certificates: {
+        include: { issuedBy: { select: { id: true, displayName: true, systemRole: true } } },
+        orderBy: { issuedAt: "desc" }
       }
     }
   }
@@ -123,21 +127,39 @@ const PROJECT_INCLUDE = {
 export class ApprovedProjectsService {
   constructor(private readonly prisma: PrismaService, private readonly auditLog: AuditLogService) {}
 
-  mutate<T>(actor: SafeUserContext, projectId: string, expected: unknown | typeof SKIP_CONTEXT, work: (tx: any, currentActor: SafeUserContext, project: AnyRecord) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx: any) => {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
-      const currentActor = await this.readCurrentActor(tx, actor.id);
-      await tx.$queryRaw`SELECT id FROM approved_projects WHERE id = ${projectId} FOR UPDATE`;
-      const project = await tx.approvedProject.findUnique({ where: { id: projectId }, include: PROJECT_INCLUDE });
-      if (!project) throw new NotFoundException({ message: "Không tìm thấy đề tài đã được duyệt." });
-      if (expected !== SKIP_CONTEXT) assertProjectContext(expected, project);
-      return work(tx, currentActor, project);
-    }, { isolationLevel: "Serializable", timeout: 15000 }).catch(async (error: AnyRecord) => {
-      const denied = isSerializationFailure(error) || error?.code === "P2002" ? new ConflictException({ code: "CONTEXT_VERSION_MISMATCH" }) : error;
-      const evidence = denied as AnyRecord;
-      await this.auditLog.record({ action: "project-mutation-denied", result: "failure", actorId: actor.id, targetEntity: "approved-project", targetEntityId: projectId, username: actor.username, reason: evidence?.response?.code ?? evidence?.code ?? "ACTION_NOT_GRANTED" }).catch(() => undefined);
-      throw denied;
-    });
+  async mutate<T>(
+    actor: SafeUserContext,
+    projectId: string,
+    expected: unknown | typeof SKIP_CONTEXT,
+    work: (tx: any, currentActor: SafeUserContext, project: AnyRecord) => Promise<T>,
+    options?: { retrySerialization?: boolean }
+  ): Promise<T> {
+    const maxAttempts = options?.retrySerialization ? 6 : 1;
+    let lastError: AnyRecord | undefined;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(async (tx: any) => {
+          await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
+          const currentActor = await this.readCurrentActor(tx, actor.id);
+          await tx.$queryRaw`SELECT id FROM approved_projects WHERE id = ${projectId} FOR UPDATE`;
+          const project = await tx.approvedProject.findUnique({ where: { id: projectId }, include: PROJECT_INCLUDE });
+          if (!project) throw new NotFoundException({ message: "Không tìm thấy đề tài đã được duyệt." });
+          if (expected !== SKIP_CONTEXT) assertProjectContext(expected, project);
+          return work(tx, currentActor, project);
+        }, { isolationLevel: "Serializable", timeout: 15000 });
+      } catch (error: any) {
+        lastError = error;
+        if (options?.retrySerialization && isSerializationFailure(error) && attempt < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, 15 * attempt));
+          continue;
+        }
+        const denied = isSerializationFailure(error) || error?.code === "P2002" ? new ConflictException({ code: "CONTEXT_VERSION_MISMATCH" }) : error;
+        const evidence = denied as AnyRecord;
+        await this.auditLog.record({ action: "project-mutation-denied", result: "failure", actorId: actor.id, targetEntity: "approved-project", targetEntityId: projectId, username: actor.username, reason: evidence?.response?.code ?? evidence?.code ?? "ACTION_NOT_GRANTED" }).catch(() => undefined);
+        throw denied;
+      }
+    }
+    throw lastError;
   }
 
   private async readCurrentActor(tx: any, actorId: string): Promise<SafeUserContext> {
@@ -242,7 +264,8 @@ export class ApprovedProjectsService {
         establishedAt?: Date | null;
         members?: Array<{ userId: string; councilRole: string; invitationStatus: string }>;
         reviews?: Array<{ reviewerUserId: string; status: string }>;
-        conclusions?: Array<{ revision?: number | null; status: string; decision: string }>;
+        conclusions?: Array<{ id: string; revision?: number | null; status: string; decision: string }>;
+        certificates?: Array<{ id: string; conclusionId?: string }>;
       }>;
       pendingApprovals?: Array<{ kind: string; subjectRef?: string | null; stage?: string | null }>;
     },
@@ -257,6 +280,7 @@ export class ApprovedProjectsService {
     const conclusions = [...(council?.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
     const latestConclusion = conclusions[0] ?? null;
     const finalizedConclusion = conclusions.find((item) => item.status === "finalized") ?? null;
+    const hasCertificate = (council?.certificates ?? []).length > 0;
     const ownReviewSubmitted = !!seat && (council?.reviews ?? []).some((row) => row.reviewerUserId === actor.id && row.status === "submitted");
     return {
       canForm,
@@ -266,11 +290,15 @@ export class ApprovedProjectsService {
         (project.pendingApprovals ?? []).find(
           (row) => row.kind === "IRB_COUNCIL" && (!council || !row.subjectRef || row.subjectRef === council.id)
         )?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
-      pendingCertificateStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_CERTIFICATE")?.stage ?? null,
+      pendingCertificateStage:
+        (project.pendingApprovals ?? []).find(
+          (row) => row.kind === "IRB_CERTIFICATE" && (!latestConclusion || !row.subjectRef || row.subjectRef === latestConclusion.id)
+        )?.stage ?? null,
       projectMember,
       concluded: latestConclusion?.status === "finalized",
       reviewsLocked: !!finalizedConclusion,
-      conclusionDecision: finalizedConclusion?.decision ?? null,
+      conclusionDecision: latestConclusion?.status === "finalized" ? latestConclusion.decision : null,
+      hasCertificate,
       ownReviewSubmitted
     };
   }

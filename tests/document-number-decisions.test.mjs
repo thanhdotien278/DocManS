@@ -6,9 +6,11 @@ import vm from "node:vm";
 import ts from "typescript";
 import { ConflictException } from "@nestjs/common";
 import {
+  allocateIrbCertificateNumber,
   allocateLiquidationNumber,
   allocateProposalCode,
   formatAcademicTitleFromProfile,
+  formatIrbCertificateNumber,
   formatProposalCode,
   nextDocumentSequence,
   resolveDecisionNumber
@@ -31,57 +33,70 @@ function compileTsModule(source, filename, mocks) {
 
 describe("Automatic document numbering", () => {
   it("formats and allocates sequential proposal codes, decision numbers, and liquidation numbers with duplicate checks", async () => {
-    assert.equal(formatProposalCode(2026, "KHTH", 7), "2026-KHTH-007");
+    const previous = process.env.INSTITUTION_SHORT_NAME;
+    delete process.env.INSTITUTION_SHORT_NAME;
+    try {
+      assert.equal(formatProposalCode(2026, "KHTH", 7), "2026-KHTH-007");
 
-    const counters = new Map();
-    const takenDecisions = new Set(["001/QĐ-DOCMANS/2026", "105/QĐ-DOCMANS"]);
-    const takenProposals = new Set(["2026-KHTH-001"]);
-    const takenLiquidations = new Set();
+      const counters = new Map();
+      const takenDecisions = new Set(["001/QĐ-DOCMANS/2026", "105/QĐ-DOCMANS"]);
+      const takenProposals = new Set(["2026-KHTH-001"]);
+      const takenLiquidations = new Set();
+      const takenCertificates = new Set(["IRB-DOCMANS-2026-001"]);
 
-    const tx = {
-      $queryRaw: async (_strings, ...values) => {
-        const key = `${values[0]}:${values[1]}`;
-        const next = (counters.get(key) ?? 0) + 1;
-        counters.set(key, next);
-        return [{ value: next }];
-      },
-      researchProposal: {
-        findFirst: async ({ where }) => (takenProposals.has(where.code) ? { id: "existing" } : null)
-      },
-      proposalDecision: {
-        findFirst: async ({ where }) => (takenDecisions.has(where.decisionNumber) ? { id: "d1" } : null)
-      },
-      approvalSubmission: {
-        findFirst: async () => null
-      },
-      projectLiquidation: {
-        findFirst: async ({ where }) => (takenLiquidations.has(where.liquidationNumber) ? { id: "l1" } : null)
-      }
-    };
+      const tx = {
+        $queryRaw: async (_strings, ...values) => {
+          const key = `${values[0]}:${values[1]}`;
+          const next = (counters.get(key) ?? 0) + 1;
+          counters.set(key, next);
+          return [{ value: next }];
+        },
+        researchProposal: {
+          findFirst: async ({ where }) => (takenProposals.has(where.code) ? { id: "existing" } : null)
+        },
+        proposalDecision: {
+          findFirst: async ({ where }) => (takenDecisions.has(where.decisionNumber) ? { id: "d1" } : null)
+        },
+        approvalSubmission: {
+          findFirst: async () => null
+        },
+        projectLiquidation: {
+          findFirst: async ({ where }) => (takenLiquidations.has(where.liquidationNumber) ? { id: "l1" } : null)
+        },
+        irbCertificate: {
+          findFirst: async ({ where }) => (takenCertificates.has(where.certificateNumber) ? { id: "c1" } : null)
+        }
+      };
 
-    // Skips existing 2026-KHTH-001 and returns 002
-    assert.equal(await allocateProposalCode(tx, "KHTH", new Date("2026-05-01T00:00:00Z")), "2026-KHTH-002");
+      // Skips existing 2026-KHTH-001 and returns 002
+      assert.equal(await allocateProposalCode(tx, "KHTH", new Date("2026-05-01T00:00:00Z")), "2026-KHTH-002");
 
-    // Skips taken 001/QĐ-DOCMANS/2026 and returns 002/QĐ-DOCMANS/2026
-    assert.equal(await resolveDecisionNumber(tx, { year: 2026 }), "002/QĐ-DOCMANS/2026");
+      // Skips taken 001/QĐ-DOCMANS/2026 and returns 002/QĐ-DOCMANS/2026
+      assert.equal(await resolveDecisionNumber(tx, { year: 2026 }), "002/QĐ-DOCMANS/2026");
 
-    // Duplicate manual decision number rejects with 409 DECISION_NUMBER_TAKEN
-    await assert.rejects(
-      () => resolveDecisionNumber(tx, { requested: "105/QĐ-DOCMANS", year: 2026 }),
-      (err) => err instanceof ConflictException && err.getResponse().code === "DECISION_NUMBER_TAKEN"
-    );
+      // Duplicate manual decision number rejects with 409 DECISION_NUMBER_TAKEN
+      await assert.rejects(
+        () => resolveDecisionNumber(tx, { requested: "105/QĐ-DOCMANS", year: 2026 }),
+        (err) => err instanceof ConflictException && err.getResponse().code === "DECISION_NUMBER_TAKEN"
+      );
 
-    // Explicit unused number is preserved without advancing counter
-    assert.equal(await resolveDecisionNumber(tx, { requested: " 208/QĐ-DOCMANS ", year: 2026 }), "208/QĐ-DOCMANS");
+      // Explicit unused number is preserved without advancing counter
+      assert.equal(await resolveDecisionNumber(tx, { requested: " 208/QĐ-DOCMANS ", year: 2026 }), "208/QĐ-DOCMANS");
 
-    assert.equal(await allocateLiquidationNumber(tx, 2026), "1/BBTL-DOCMANS/2026");
-    assert.equal(
-      formatAcademicTitleFromProfile({
-        academicRankCatalogItem: { code: "associate-professor", name: "PGS" },
-        academicDegreeCatalogItem: { code: "doctor", name: "TS" }
-      }),
-      "PGS. TS."
-    );
+      assert.equal(await allocateLiquidationNumber(tx, 2026), "1/BBTL-DOCMANS/2026");
+      assert.equal(formatIrbCertificateNumber(2026, 3), "IRB-DOCMANS-2026-003");
+      assert.equal(await allocateIrbCertificateNumber(tx, 2026), "IRB-DOCMANS-2026-002");
+      assert.equal(
+        formatAcademicTitleFromProfile({
+          academicRankCatalogItem: { code: "associate-professor", name: "PGS" },
+          academicDegreeCatalogItem: { code: "doctor", name: "TS" }
+        }),
+        "PGS. TS."
+      );
+    } finally {
+      if (previous === undefined) delete process.env.INSTITUTION_SHORT_NAME;
+      else process.env.INSTITUTION_SHORT_NAME = previous;
+    }
   });
 
   it("uses INSTITUTION_SHORT_NAME as the document number suffix", async () => {
@@ -91,6 +106,7 @@ describe("Automatic document numbering", () => {
       const tx = { $queryRaw: async () => [{ value: 7 }] };
       assert.equal(await resolveDecisionNumber(tx, { year: 2027 }), "007/QĐ-DHX/2027");
       assert.equal(await allocateLiquidationNumber(tx, 2027), "7/BBTL-DHX/2027");
+      assert.equal(await allocateIrbCertificateNumber(tx, 2027), "IRB-DHX-2027-007");
     } finally {
       if (previous === undefined) delete process.env.INSTITUTION_SHORT_NAME;
       else process.env.INSTITUTION_SHORT_NAME = previous;
@@ -99,6 +115,8 @@ describe("Automatic document numbering", () => {
 
   it("atomically increments PostgreSQL document_number_counters under concurrent calls", async () => {
     const prevUrl = process.env.DATABASE_URL;
+    const prevShort = process.env.INSTITUTION_SHORT_NAME;
+    delete process.env.INSTITUTION_SHORT_NAME;
     const database = await createMigratedDatabase("doc_counters");
     process.env.DATABASE_URL = database.url;
     const prisma = new PrismaService();
@@ -107,9 +125,18 @@ describe("Automatic document numbering", () => {
         Array.from({ length: 6 }, () => prisma.$transaction((tx) => nextDocumentSequence(tx, "qd-hvqy", 2026)))
       );
       assert.deepEqual([...results].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]);
+      const certNumbers = await Promise.all(
+        Array.from({ length: 4 }, () => prisma.$transaction((tx) => allocateIrbCertificateNumber(tx, 2026)))
+      );
+      assert.deepEqual(
+        [...certNumbers].sort(),
+        ["IRB-DOCMANS-2026-001", "IRB-DOCMANS-2026-002", "IRB-DOCMANS-2026-003", "IRB-DOCMANS-2026-004"]
+      );
     } finally {
       await prisma.$disconnect();
       process.env.DATABASE_URL = prevUrl;
+      if (prevShort === undefined) delete process.env.INSTITUTION_SHORT_NAME;
+      else process.env.INSTITUTION_SHORT_NAME = prevShort;
       await database.drop();
     }
   });
@@ -206,6 +233,37 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
     );
     assert.match(panelHtml, /Tổ thẩm định, đánh giá sản phẩm KH&amp;CN/);
     assert.match(panelHtml, /Tổ trưởng/);
+
+    const irbCertHtml = tplMod.buildIrbCertificateHtml({
+      certificateNumber: "IRB-DOCMANS-2026-001",
+      project: {
+        code: "2026-KHTH-004",
+        title: "Nghiên cứu <img src=x onerror=alert(1)> lâm sàng",
+        piName: "Thượng tá, TS. Phạm Văn Dũng",
+        unitName: "Khoa Nội"
+      },
+      establishmentDecisionNumber: "001/QĐ-DOCMANS/2026",
+      dossierVersion: 1,
+      researchSubjects: "Bệnh nhân điều trị nội trú",
+      riskLevelLabel: "Tối thiểu",
+      meetingDate: "2026-12-20",
+      decisionLabel: "Đồng ý thông qua",
+      summaryComment: "Đảm bảo an toàn và quyền riêng tư đối tượng.",
+      issuedAt: "2026-12-22T03:00:00.000Z",
+      validFrom: "2026-12-22T03:00:00.000Z",
+      validUntil: "2028-12-31T00:00:00.000Z",
+      issuedByName: "Thiếu tướng, PGS. TS. Lê Quang Khải",
+      issuedByRole: "SCIENCE_DEPUTY_DIRECTOR"
+    });
+    assert.match(irbCertHtml, /GIẤY CHỨNG NHẬN/);
+    assert.match(irbCertHtml, /IRB-DOCMANS-2026-001/);
+    assert.match(irbCertHtml, /KT\. GIÁM ĐỐC/);
+    assert.match(irbCertHtml, /PHÓ GIÁM ĐỐC/);
+    assert.match(irbCertHtml, /Thiếu tướng Lê Quang Khải/);
+    assert.match(irbCertHtml, /Tối thiểu/);
+    assert.match(irbCertHtml, /Từ ngày .* đến ngày/);
+    assert.doesNotMatch(irbCertHtml, /<img/);
+    assert.match(irbCertHtml, /&lt;img/);
   });
 
   it("generated decisions contain no legacy academy names with default settings", async () => {
@@ -269,6 +327,24 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
         members: [{ displayName: "PGS. TS. Hoàng D", councilRole: "council_chair", unit: "Bộ môn Ngoại" }]
       })
     ].map((doc) => docMod.buildDecisionHtml(doc));
+    documents.push(
+      tplMod.buildIrbCertificateHtml({
+        certificateNumber: "IRB-DOCMANS-2026-009",
+        project: { code: "2026-KHTH-004", title: "Đề tài IRB", piName: "TS. Nguyễn Văn A", unitName: "Khoa Nội" },
+        establishmentDecisionNumber: "001/QĐ-2026",
+        dossierVersion: 1,
+        researchSubjects: "Bệnh nhân",
+        riskLevelLabel: "Tối thiểu",
+        meetingDate: "2026-12-20",
+        decisionLabel: "Đồng ý thông qua",
+        summaryComment: "Đạt yêu cầu đạo đức.",
+        issuedAt: "2026-12-22T00:00:00Z",
+        validFrom: "2026-12-22T00:00:00Z",
+        validUntil: "2027-12-31T00:00:00Z",
+        issuedByName: "Trung tướng Nguyễn Văn Bảo",
+        issuedByRole: "LEADERSHIP_APPROVAL_AUTHORITY"
+      })
+    );
 
     for (const html of documents) {
       assert.doesNotMatch(html, /Học viện Quân y/i);
