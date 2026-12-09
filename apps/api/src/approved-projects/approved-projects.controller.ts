@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
-import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe } from "./approved-projects.dto.js";
+import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
 import { ApprovedProjectsService } from "./approved-projects.service.js";
 import { AcceptanceCouncilService } from "./acceptance-council.service.js";
 import { AcceptanceDossiersService } from "./acceptance-dossiers.service.js";
@@ -121,19 +121,19 @@ export class ApprovedProjectsController {
   async irbCouncilDetail(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { irbCouncil: await this.irbCouncil.getCouncil(req.currentUser!, id) }; }
 
   @Patch(":id/irb-council")
-  async saveIrbCouncilDraft(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbCouncilDraftPipe) body: any) { return { irbCouncil: await this.irbCouncil.saveDraft(req.currentUser!, id, body) }; }
+  async saveIrbCouncilDraft(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbCouncilDraftPipe) body: IrbCouncilDraftDto) { return { irbCouncil: await this.irbCouncil.saveDraft(req.currentUser!, id, body) }; }
 
   @Get(":id/irb-council/candidates")
   async irbCouncilCandidates(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Query("q") q?: string) { return { users: await this.irbCouncil.candidates(req.currentUser!, id, typeof q === "string" ? q : "") }; }
 
   @Post(":id/irb-council/members")
-  async inviteIrbMember(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbCouncilInvitePipe) body: any) { return { irbCouncil: await this.irbCouncil.invite(req.currentUser!, id, body) }; }
+  async inviteIrbMember(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbCouncilInvitePipe) body: IrbCouncilInviteDto) { return { irbCouncil: await this.irbCouncil.invite(req.currentUser!, id, body) }; }
 
   @Post(":id/irb-council/members/:memberId/revoke")
-  async revokeIrbMember(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(projectWithdrawPipe) body: any) { return { irbCouncil: await this.irbCouncil.revoke(req.currentUser!, id, memberId, body) }; }
+  async revokeIrbMember(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(projectWithdrawPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.revoke(req.currentUser!, id, memberId, body) }; }
 
   @Post(":id/irb-council/members/:memberId/respond")
-  async respondIrbInvitation(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(irbCouncilRespondPipe) body: any) { return { irbCouncil: await this.irbCouncil.respond(req.currentUser!, id, memberId, body) }; }
+  async respondIrbInvitation(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(irbCouncilRespondPipe) body: IrbCouncilRespondDto) { return { irbCouncil: await this.irbCouncil.respond(req.currentUser!, id, memberId, body) }; }
 
   @Get(":id/acceptance-dossier")
   async acceptanceDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { acceptanceDossier: await this.acceptance.getDossier(req.currentUser!, id) }; }

@@ -217,18 +217,33 @@ export class ApprovedProjectsService {
   }
 
   /** Story 22.2: dữ kiện hội đồng IRB vòng hiện hành (chưa superseded). */
-  private async irbCouncilFacts(tx: any, actor: SafeUserContext, project: AnyRecord, officer: ProjectOfficerFact | null, projectMember: boolean) {
-    const council = [...(project.irbCouncils ?? [])].filter((item: AnyRecord) => item.status !== "superseded").sort((a: AnyRecord, b: AnyRecord) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0))[0] ?? null;
-    const rows = (council?.members ?? []).filter((row: AnyRecord) => row.invitationStatus !== "revoked");
-    const seat = rows.find((row: AnyRecord) => row.userId === actor.id && ["invited", "accepted"].includes(row.invitationStatus));
+  private async irbCouncilFacts(
+    tx: Pick<PrismaService, "systemParameter">,
+    actor: SafeUserContext,
+    project: {
+      hostOrganizationUnitId: string;
+      irbCouncils?: Array<{
+        status: string;
+        roundNumber?: number | null;
+        establishedAt?: Date | null;
+        members?: Array<{ userId: string; councilRole: string; invitationStatus: string }>;
+      }>;
+      pendingApprovals?: Array<{ kind: string; stage?: string | null }>;
+    },
+    officer: ProjectOfficerFact | null,
+    projectMember: boolean
+  ) {
+    const council = [...(project.irbCouncils ?? [])].filter((item) => item.status !== "superseded").sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0))[0] ?? null;
+    const rows = (council?.members ?? []).filter((row) => row.invitationStatus !== "revoked");
+    const seat = rows.find((row) => row.userId === actor.id && ["invited", "accepted"].includes(row.invitationStatus));
     const config = await readCouncilFormationConfig(tx, "IRB").catch(() => null);
-    const canForm = !!config && canFormCouncil(actor, config, project as { hostOrganizationUnitId: string }, officer?.officerUserId === actor.id).allowed;
+    const canForm = !!config && canFormCouncil(actor, config, project, officer?.officerUserId === actor.id).allowed;
     return {
       canForm,
       seat: seat ? { councilRole: seat.councilRole, invitationStatus: seat.invitationStatus } : null,
       established: council?.status === "established" || !!council?.establishedAt,
-      pendingStage: (project.pendingApprovals ?? []).find((row: AnyRecord) => row.kind === "IRB_COUNCIL")?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
-      pendingCertificateStage: (project.pendingApprovals ?? []).find((row: AnyRecord) => row.kind === "IRB_CERTIFICATE")?.stage ?? null,
+      pendingStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_COUNCIL")?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
+      pendingCertificateStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_CERTIFICATE")?.stage ?? null,
       projectMember,
       concluded: false,
       conclusionDecision: null
