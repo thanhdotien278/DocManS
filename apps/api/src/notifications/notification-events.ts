@@ -7,6 +7,7 @@ export type NotificationSourceType =
   | "ethics_dossier"
   | "acceptance_dossier"
   | "acceptance_council"
+  | "irb_council"
   | "registration_request"
   | "project_funding"
   | "project_liquidation"

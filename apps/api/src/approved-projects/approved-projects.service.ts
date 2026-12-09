@@ -57,6 +57,25 @@ const LIQUIDATABLE = [PROJECT_STATUSES.accepted, PROJECT_STATUSES.failed];
 
 type AnyRecord = Record<string, any>;
 
+const COUNCIL_USER_SELECT = {
+  id: true,
+  displayName: true,
+  username: true,
+  unit: true,
+  status: true,
+  researcherProfile: {
+    select: {
+      fullName: true,
+      militaryRank: true,
+      position: true,
+      profileType: true,
+      externalAffiliation: true,
+      academicRankCatalogItem: { select: { code: true, name: true } },
+      academicDegreeCatalogItem: { select: { code: true, name: true } }
+    }
+  }
+};
+
 const PROJECT_INCLUDE = {
   proposal: { select: { id: true, code: true, ownerId: true, title: true, status: true, startDate: true, endDate: true, budgetMetadata: true, researchFieldCode: true, proposalTypeCode: true, proposalNatureCode: true, owner: { select: { displayName: true, username: true } } } },
   hostOrganizationUnit: { select: { id: true, code: true, name: true } },
@@ -71,7 +90,20 @@ const PROJECT_INCLUDE = {
   liquidations: { orderBy: { createdAt: "desc" } },
   ethicsDossier: { select: { id: true, status: true, version: true, submittedAt: true } },
   acceptanceDossier: { select: { id: true, status: true, version: true, submittedAt: true, sections: true } },
-  acceptanceCouncilMembers: { include: { user: { select: { id: true, displayName: true, username: true, unit: true, status: true, researcherProfile: { select: { fullName: true, militaryRank: true, position: true, profileType: true, externalAffiliation: true, academicRankCatalogItem: { select: { code: true, name: true } }, academicDegreeCatalogItem: { select: { code: true, name: true } } } } } } }, orderBy: { invitedAt: "asc" } }
+  acceptanceCouncilMembers: { include: { user: { select: COUNCIL_USER_SELECT } }, orderBy: { invitedAt: "asc" } },
+  irbCouncils: {
+    where: { status: { not: "superseded" } },
+    orderBy: { roundNumber: "desc" },
+    include: {
+      members: {
+        include: {
+          user: { select: COUNCIL_USER_SELECT },
+          invitedBy: { select: { id: true, displayName: true } }
+        },
+        orderBy: { invitedAt: "asc" }
+      }
+    }
+  }
 };
 
 @Injectable()
@@ -149,7 +181,7 @@ export class ApprovedProjectsService {
    * Story 6.9, chỉ cho đường hội đồng nghiệm thu (người không có `project.read`): `dossierReader` mở khi có `acceptance-dossier.read`
    * (thành viên đã nhận lời của hội đồng đã thành lập); `councilSeat` mở khi người xem có ghế hội đồng chưa thu hồi.
    */
-  async loadAuthorized(tx: any, actor: SafeUserContext, projectId: string, options: { dossierReader?: boolean; councilSeat?: boolean } = {}) {
+  async loadAuthorized(tx: any, actor: SafeUserContext, projectId: string, options: { dossierReader?: boolean; councilSeat?: boolean; irbCouncilSeat?: boolean } = {}) {
     const project = await tx.approvedProject.findUnique({ where: { id: projectId }, include: PROJECT_INCLUDE });
     if (!project) throw new NotFoundException({ message: "Không tìm thấy đề tài đã được duyệt." });
     const officer = await this.currentOfficer(tx, projectId);
@@ -160,9 +192,10 @@ export class ApprovedProjectsService {
     const responsibleMember = !!actorMember && project.milestones.some((milestone: AnyRecord) => milestone.responsibleMemberId === actorMember.id && milestone.status !== "completed");
     project.pendingApprovals = await tx.approvalSubmission.findMany({ where: { subjectType: "project", subjectId: projectId, status: "PENDING" } });
     const acceptanceCouncil = await this.acceptanceCouncilFacts(tx, actor, project, officer, !!actorMember);
-    const authorize = (item: AnyRecord = {}) => projectViewerAuthorizationV1({ actor, project: { ...project, ownerId: projectPi?.userId ?? "" }, projectOfficer: officer, participant: { isParticipant: participant, role: actorMember?.participationRole, effectiveFrom: actorMember?.effectiveFrom?.toISOString?.(), effectiveUntil: actorMember?.effectiveUntil?.toISOString?.() }, responsibleMember, participantManage, acceptanceCouncil, ...item });
+    const irbCouncil = await this.irbCouncilFacts(tx, actor, project, officer, !!actorMember);
+    const authorize = (item: AnyRecord = {}) => projectViewerAuthorizationV1({ actor, project: { ...project, ownerId: projectPi?.userId ?? "" }, projectOfficer: officer, participant: { isParticipant: participant, role: actorMember?.participationRole, effectiveFrom: actorMember?.effectiveFrom?.toISOString?.(), effectiveUntil: actorMember?.effectiveUntil?.toISOString?.() }, responsibleMember, participantManage, acceptanceCouncil, irbCouncil, ...item });
     const capability = authorize();
-    const readable = capability.allowedActions.includes("project.read") || (options.dossierReader === true && capability.allowedActions.includes("acceptance-dossier.read")) || (options.councilSeat === true && acceptanceCouncil.seat !== null);
+    const readable = capability.allowedActions.includes("project.read") || (options.dossierReader === true && capability.allowedActions.includes("acceptance-dossier.read")) || (options.councilSeat === true && acceptanceCouncil.seat !== null) || (options.irbCouncilSeat === true && irbCouncil.seat !== null);
     if (!readable) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem đề tài này." });
     return { project, officer, capability, authorize };
   }
@@ -180,6 +213,40 @@ export class ApprovedProjectsService {
       established: rows.some((row: AnyRecord) => row.councilEstablishedAt),
       pendingStage: (project.pendingApprovals ?? []).find((row: AnyRecord) => row.kind === "ACCEPTANCE_COUNCIL")?.stage ?? null,
       projectMember
+    };
+  }
+
+  /** Story 22.2: dữ kiện hội đồng IRB vòng hiện hành (chưa superseded). */
+  private async irbCouncilFacts(
+    tx: Pick<PrismaService, "systemParameter">,
+    actor: SafeUserContext,
+    project: {
+      hostOrganizationUnitId: string;
+      irbCouncils?: Array<{
+        status: string;
+        roundNumber?: number | null;
+        establishedAt?: Date | null;
+        members?: Array<{ userId: string; councilRole: string; invitationStatus: string }>;
+      }>;
+      pendingApprovals?: Array<{ kind: string; stage?: string | null }>;
+    },
+    officer: ProjectOfficerFact | null,
+    projectMember: boolean
+  ) {
+    const council = [...(project.irbCouncils ?? [])].filter((item) => item.status !== "superseded").sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0))[0] ?? null;
+    const rows = (council?.members ?? []).filter((row) => row.invitationStatus !== "revoked");
+    const seat = rows.find((row) => row.userId === actor.id && ["invited", "accepted"].includes(row.invitationStatus));
+    const config = await readCouncilFormationConfig(tx, "IRB").catch(() => null);
+    const canForm = !!config && canFormCouncil(actor, config, project, officer?.officerUserId === actor.id).allowed;
+    return {
+      canForm,
+      seat: seat ? { councilRole: seat.councilRole, invitationStatus: seat.invitationStatus } : null,
+      established: council?.status === "established" || !!council?.establishedAt,
+      pendingStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_COUNCIL")?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
+      pendingCertificateStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_CERTIFICATE")?.stage ?? null,
+      projectMember,
+      concluded: false,
+      conclusionDecision: null
     };
   }
 

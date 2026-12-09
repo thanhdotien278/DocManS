@@ -238,7 +238,7 @@ export class ResearchProposalsService {
     ]);
     const councilFormationConfig = await this.readCouncilFormationConfigForView();
     const participantPolicy = await readParticipantPolicy(this.prisma);
-    // ponytail: per-visible-record evidence reads; batch these if proposal queues grow large.
+    // shortcut: per-visible-record evidence reads; batch these if proposal queues grow large.
     return Promise.all(records
       .filter((proposal) => canReadProposal(actor, proposal, participationByProposal.get(proposal.id), reviewAccessByProposal.get(proposal.id), managementOfficerByProposal.get(proposal.id)))
       .map(async (proposal) => {

@@ -34,6 +34,14 @@ import { ResearchProposalsService } from "../dist/apps/api/research-proposals/re
 import { ScientificDocumentsService } from "../dist/apps/api/scientific-documents/scientific-documents.service.js";
 import { createMigratedDatabase } from "./helpers/disposable-database.mjs";
 
+const waitFor = async (predicate, timeoutMs = 2000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+};
+
 const pdfFile = (name = "doc.pdf", tag = "doc") => {
   const buffer = Buffer.from(`%PDF-1.4 ${tag}`);
   return {
@@ -304,7 +312,7 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         pdfFile("kh-21-01.pdf", "plan1")
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await waitFor(() => managerEvents.length >= 1 && regularEvents.length >= 1);
       assert.equal(managerEvents.length, 1);
       assert.equal(regularEvents.length, 1);
       assert.equal(regularEvents[0].action, "created");
@@ -318,7 +326,7 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         status: "INACTIVE",
         title: "Tiêu đề mật sau khi hết hiệu lực"
       });
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await waitFor(() => managerEvents.length >= 2 && regularEvents.length >= 2);
 
       assert.equal(managerEvents.length, 2);
       assert.equal(managerEvents[1].action, "status_changed");
@@ -335,6 +343,7 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
 
       // 3. Updating while already INACTIVE is completely filtered out for non-managers
       await scientificDocuments.updateDocument(headA, doc.id, { title: "Tiêu đề sửa kín" });
+      await waitFor(() => managerEvents.length >= 3);
       await new Promise((resolve) => setTimeout(resolve, 40));
       assert.equal(managerEvents.length, 3);
       assert.equal(regularEvents.length, 2, "regular user must not receive updates on already-INACTIVE doc");
@@ -390,7 +399,7 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         pdfFile("kh-hn.pdf", "khhn")
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await waitFor(() => piEvents.length >= 1 && acceptedGuestEvents.length >= 1);
 
       assert.equal(piEvents.length, 1);
       assert.equal(piEvents[0].documentId, projRel.id);
@@ -532,7 +541,14 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
       await program.publish(officerA, conference.id, { acknowledgeUnscheduled: true });
       await program.uploadProceedings(officerA, conference.id, { isbn: "978-1-23", note: "Kỷ yếu" }, pdfFile("ky-yeu.pdf", "proc"));
 
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await waitFor(
+        () =>
+          piFileEvents.length >= 2 &&
+          memberFileEvents.length >= 1 &&
+          officerFileEvents.length >= 5 &&
+          acceptedGuestFileEvents.length >= 3 &&
+          sentGuestFileEvents.length >= 1
+      );
 
       assert.equal(piFileEvents.length, 2, "PI receives funding voucher and own project evidence");
       assert.equal(memberFileEvents.length, 1, "member receives funding voucher only, not PI's private evidence upload");
@@ -624,7 +640,8 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         meta: { filePurpose: "COUNCIL_MINUTES", uploadedById: officerA.id }
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await waitFor(() => reviewerEvents.some((e) => e.type === "related_document.changed"));
+      await new Promise((resolve) => setTimeout(resolve, 30));
 
       const revRel = reviewerEvents.find((e) => e.type === "related_document.changed");
       assert.ok(revRel, "assigned reviewer receives proposal related_document event");
@@ -886,7 +903,7 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         status: "ARCHIVED"
       });
       await relatedDocuments.deleteRelatedDocument(officerA, rel.id);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitFor(() => piEvents.length >= 3);
 
       assert.ok(piEvents.some((e) => e.documentId === rel.id && e.action === "created"));
       assert.ok(piEvents.some((e) => e.documentId === rel.id && e.action === "updated" && e.title === "Quyết định sửa đổi" && e.status === "ARCHIVED"));
@@ -906,7 +923,7 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         { entityType: "approved_project", entityId: project.id, documentKind: "OTHER", title: "Tài liệu khác" },
         pdfFile("khac.pdf", "kh")
       );
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await waitFor(() => piEvents.some((e) => e.documentId === contractRel.id) && piEvents.some((e) => e.documentId === otherRel.id));
       assert.ok(piEvents.some((e) => e.documentId === contractRel.id));
       assert.ok(piEvents.some((e) => e.documentId === otherRel.id));
       assert.equal(

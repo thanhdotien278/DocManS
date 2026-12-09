@@ -285,6 +285,7 @@ export type CouncilFormationConfig = {
   maxMemberCount: number;
   enforced: boolean;
   isDefault: boolean;
+  corrupt?: boolean;
   updatedAt: string | null;
 };
 
