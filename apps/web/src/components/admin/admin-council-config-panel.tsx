@@ -35,6 +35,7 @@ function CouncilCard({
   const count = Number(draft.memberCount);
   const countValid = draft.memberCount.trim() !== "" && Number.isInteger(count) && count >= config.minMemberCount && count <= config.maxMemberCount;
   const unchanged =
+    !config.corrupt &&
     count === config.memberCount &&
     draft.allowedRoles.length === config.allowedRoles.length &&
     draft.allowedRoles.every((role) => config.allowedRoles.includes(role));
@@ -63,7 +64,7 @@ function CouncilCard({
       const { config: saved } = await updateCouncilFormationConfig(config.councilType, { allowedRoles: draft.allowedRoles, memberCount: count });
       onSaved(saved);
       setDraft(toDraft(saved));
-      setSuccess(t("Đã lưu cấu hình"));
+      setSuccess("Đã lưu cấu hình");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("Không thể lưu cấu hình hội đồng."));
     } finally {
@@ -93,7 +94,7 @@ function CouncilCard({
           {roles.map((role) => (
             <label key={role.code} className="multi-select-option">
               <input type="checkbox" checked={draft.allowedRoles.includes(role.code)} onChange={() => toggleRole(role.code)} />
-              {role.label}
+              {t(role.label)}
             </label>
           ))}
           <p className="field-hint">{t("Quản trị hệ thống chỉ cấu hình, không thành lập hay mời thành viên.")}</p>
@@ -120,9 +121,12 @@ function CouncilCard({
         </label>
         <div aria-live="polite">
           {error ? <p className="form-error">{error}</p> : null}
+          {config.corrupt && !success ? (
+            <p className="form-error">{t("Cấu hình lưu trong cơ sở dữ liệu không còn hợp lệ. Hãy kiểm tra và bấm Lưu để cập nhật lại.")}</p>
+          ) : null}
           {success ? (
             <p className="state-message success">
-              {success}
+              {t(success)}
               {savedAt ? ` ${tf("(cập nhật {time})", { time: savedAt })}` : ""}
             </p>
           ) : null}
