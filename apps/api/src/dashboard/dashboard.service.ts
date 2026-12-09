@@ -650,7 +650,7 @@ export class DashboardService {
       yearSet.add(item.year);
     }
 
-    const irbSeats = await ((this.prisma as any).irbCouncilMember?.findMany?.({
+    const irbSeats = await (this.prisma.irbCouncilMember?.findMany?.({
       where: {
         userId: actor.id,
         invitationStatus: { in: ["invited", "accepted"] },
@@ -671,11 +671,7 @@ export class DashboardService {
     let myPendingInvitations = 0;
     let myPendingReviews = 0;
     let myPendingConclusions = 0;
-    for (const seat of irbSeats as Array<{
-      councilRole: string;
-      invitationStatus: string;
-      council: { status: string; reviews?: Array<{ status: string }>; conclusions?: Array<{ status: string }> };
-    }>) {
+    for (const seat of irbSeats) {
       if (seat.invitationStatus === "invited") {
         myPendingInvitations += 1;
         continue;
