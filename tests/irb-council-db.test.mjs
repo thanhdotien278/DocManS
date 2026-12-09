@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createMigratedDatabase } from "./helpers/disposable-database.mjs";
@@ -137,7 +138,38 @@ test("Story 22.1: triggers reject UPDATE/DELETE on submitted IrbReview and final
     }
   });
 
-  // Draft review có thể sửa bình thường; khi đã submitted thì trigger chặn UPDATE và DELETE.
+  // EthicsDossier.supplementDeadline (AC 1)
+  const updatedDossier = await db.ethicsDossier.update({
+    where: { id: dossier.id },
+    data: { supplementDeadline: new Date("2027-02-15T00:00:00.000Z") }
+  });
+  assert.equal(updatedDossier.supplementDeadline?.toISOString(), "2027-02-15T00:00:00.000Z");
+
+  // Draft review có thể sửa hoặc xoá bình thường; khi đã submitted thì trigger chặn UPDATE, hạ status và DELETE.
+  const deletableReviewSeat = await db.irbCouncilMember.create({
+    data: {
+      councilId: council.id,
+      projectId: project.id,
+      userId: pi.id,
+      councilRole: "committee_member",
+      invitationStatus: "accepted",
+      invitedById: head.id
+    }
+  });
+  const draftReview = await db.irbReview.create({
+    data: {
+      councilId: council.id,
+      memberId: deletableReviewSeat.id,
+      projectId: project.id,
+      reviewerUserId: pi.id,
+      dossierVersion: 1,
+      status: "draft",
+      comment: "Nháp có thể xoá"
+    }
+  });
+  await db.irbReview.delete({ where: { id: draftReview.id } });
+  await db.irbCouncilMember.delete({ where: { id: deletableReviewSeat.id } });
+
   const review = await db.irbReview.create({
     data: {
       councilId: council.id,
@@ -159,6 +191,10 @@ test("Story 22.1: triggers reject UPDATE/DELETE on submitted IrbReview and final
     /submitted irb reviews are immutable/
   );
   await assert.rejects(
+    () => db.irbReview.update({ where: { id: review.id }, data: { status: "draft" } }),
+    /submitted irb reviews are immutable/
+  );
+  await assert.rejects(
     () => db.irbReview.delete({ where: { id: review.id } }),
     /submitted irb reviews are immutable/
   );
@@ -177,7 +213,24 @@ test("Story 22.1: triggers reject UPDATE/DELETE on submitted IrbReview and final
     (err) => err?.code === "P2002"
   );
 
-  // Draft conclusion có thể sửa; khi finalized thì trigger chặn UPDATE và DELETE.
+  // Draft conclusion có thể sửa hoặc xoá; khi finalized thì trigger chặn UPDATE, hạ status và DELETE.
+  const draftConclusion = await db.irbConclusion.create({
+    data: {
+      councilId: council.id,
+      projectId: project.id,
+      revision: 99,
+      dossierVersion: 1,
+      decision: "approved",
+      riskLevel: "minimal",
+      researchSubjects: "Nháp xoá",
+      meetingDate: new Date("2026-12-20"),
+      summaryComment: "Nháp có thể xoá",
+      status: "draft",
+      createdById: secretary.id
+    }
+  });
+  await db.irbConclusion.delete({ where: { id: draftConclusion.id } });
+
   const conclusion = await db.irbConclusion.create({
     data: {
       councilId: council.id,
@@ -203,8 +256,32 @@ test("Story 22.1: triggers reject UPDATE/DELETE on submitted IrbReview and final
     /finalized irb conclusions are immutable/
   );
   await assert.rejects(
+    () => db.irbConclusion.update({ where: { id: conclusion.id }, data: { status: "draft" } }),
+    /finalized irb conclusions are immutable/
+  );
+  await assert.rejects(
     () => db.irbConclusion.delete({ where: { id: conclusion.id } }),
     /finalized irb conclusions are immutable/
+  );
+
+  // Unique (council_id, revision) trên irb_conclusions
+  await assert.rejects(
+    () => db.irbConclusion.create({
+      data: {
+        councilId: council.id,
+        projectId: project.id,
+        revision: 1,
+        dossierVersion: 1,
+        decision: "approved",
+        riskLevel: "minimal",
+        researchSubjects: "Trùng revision",
+        meetingDate: new Date("2026-12-20"),
+        summaryComment: "Trùng",
+        status: "draft",
+        createdById: secretary.id
+      }
+    }),
+    (err) => err?.code === "P2002"
   );
 
   // Unique certificate_number trên irb_certificates
@@ -264,6 +341,25 @@ test("Story 22.1: triggers reject UPDATE/DELETE on submitted IrbReview and final
     }),
     (err) => err?.code === "P2002"
   );
+
+  // Story 22.1 (I-01): SQL migration chuẩn hóa council_formation.IRB cũ (memberCount = 3 -> 5)
+  await db.systemParameter.upsert({
+    where: { key: "council_formation.IRB" },
+    create: {
+      key: "council_formation.IRB",
+      value: JSON.stringify({ allowedRoles: ["RESEARCH_MANAGEMENT_HEAD"], memberCount: 3 }),
+      label: "Hội đồng đạo đức (IRB)"
+    },
+    update: { value: JSON.stringify({ allowedRoles: ["RESEARCH_MANAGEMENT_HEAD"], memberCount: 3 }) }
+  });
+  const normalizeSql = readFileSync(
+    new URL("../apps/api/prisma/migrations/20261209020000_normalize_legacy_irb_council_config/migration.sql", import.meta.url),
+    "utf8"
+  );
+  await db.$executeRawUnsafe(normalizeSql);
+  const normalizedRow = await db.systemParameter.findUnique({ where: { key: "council_formation.IRB" } });
+  assert.deepEqual(JSON.parse(normalizedRow.value), { allowedRoles: ["RESEARCH_MANAGEMENT_HEAD"], memberCount: 5 });
+  await db.systemParameter.delete({ where: { key: "council_formation.IRB" } });
 });
 
 const coded = (httpStatus, code) => (error) => error.getStatus?.() === httpStatus && (code === undefined || error.response?.code === code);

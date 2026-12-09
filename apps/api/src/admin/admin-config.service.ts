@@ -299,6 +299,7 @@ function safeParse(type: CouncilType, raw: string): Record<string, unknown> {
 function toCouncilConfigView(type: CouncilType, row?: { value: string; updatedAt: Date }) {
   const range = COUNCIL_MEMBER_COUNT_RANGE[type];
   const parsed = row ? safeParse(type, row.value) : DEFAULT_COUNCIL_FORMATION[type];
+  const corrupt = Boolean(row) && typeof parsed.memberCount !== "number";
   return {
     councilType: type,
     councilTypeLabel: COUNCIL_TYPE_LABELS[type],
@@ -308,6 +309,7 @@ function toCouncilConfigView(type: CouncilType, row?: { value: string; updatedAt
     maxMemberCount: range.max,
     enforced: true,
     isDefault: !row,
+    corrupt,
     updatedAt: row ? row.updatedAt.toISOString() : null
   };
 }
