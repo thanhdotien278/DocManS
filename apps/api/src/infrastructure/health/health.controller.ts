@@ -1,4 +1,5 @@
 import { Controller, Get, Res } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { MinioObjectStorageService } from "../minio/minio-object-storage.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -25,6 +26,7 @@ async function probe(check: () => Promise<unknown>): Promise<DependencyStatus> {
 }
 
 @Controller("api/v1/health")
+@ApiTags("Health")
 export class HealthController {
   private readyCache: { at: number; database: DependencyStatus; storage: DependencyStatus } | null = null;
 

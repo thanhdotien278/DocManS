@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
@@ -23,6 +24,7 @@ const uploadInterceptor = () => FileInterceptor("file", uploadInterceptorOptions
 
 @Controller("api/v1/scientific-documents")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Scientific Documents")
 export class ScientificDocumentsController {
   constructor(private readonly service: ScientificDocumentsService) {}
 

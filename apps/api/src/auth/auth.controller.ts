@@ -1,4 +1,5 @@
 import { Body, Controller, ForbiddenException, Get, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { AuthService } from "./auth.service.js";
 import type { LoginRequest } from "./auth.types.js";
 import { csrfTokenForSession } from "./csrf.js";
@@ -27,6 +28,7 @@ function issueSession(result: { session: { token?: string; expiresAt?: string };
 }
 
 @Controller("api/v1/auth")
+@ApiTags("Auth")
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import { PROPOSAL_DECISIONS, ProposalDecisionsService } from "./proposal-decisions.service.js";
@@ -34,6 +35,7 @@ import { ProposalReviewsService } from "./proposal-reviews.service.js";
  */
 @Controller("api/v1/research-proposals")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Proposal Evaluations")
 export class ProposalEvaluationsController {
   constructor(
     private readonly assignments: ProposalReviewAssignmentsService,
