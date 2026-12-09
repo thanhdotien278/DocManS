@@ -7,7 +7,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import {
   ETHICS_FILE_LABELS, ETHICS_SECTION_LABELS, ETHICS_SUBJECT_LABELS, createEthicsDossier, deleteEthicsFile, ethicsCan, ethicsDenial, ethicsDossierStatusLabel,
-  getEthicsDossier, projectFileUrl, requestEthicsSupplement, saveEthicsSection, submitEthicsDossier, uploadEthicsFile,
+  getEthicsDossier, projectFileUrl, requestEthicsSupplement, saveEthicsSection, submitEthicsDossier, tomorrowVietnamIsoDate, uploadEthicsFile,
   type EthicsDossierView, type EthicsSectionKey, type EthicsSections
 } from "@/lib/projects-api";
 
@@ -49,7 +49,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     catch (error) { setNoticeText(message(error)); setView(null); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void refresh(); }, [projectId]);
+  useEffect(() => { setExpandedVersion(null); void refresh(); }, [projectId]);
   // Reseed every clean card from each new view so other editors' saves show up; dirty cards keep local edits.
   // Commitment always mirrors the server because any non-PI edit resets it there.
   useEffect(() => {
@@ -153,7 +153,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     {canRequestSupplement ? (
       <SectionCard title="Yêu cầu bổ sung hồ sơ" subtitle="Trả hồ sơ y đức đã nộp cho Chủ nhiệm chỉnh sửa và nộp lại phiên bản mới trước khi thành lập hội đồng IRB.">
         <label className="field"><span>{t("Lý do / nội dung cần bổ sung *")}</span><textarea maxLength={2000} value={supplement.reason} onChange={(event) => setSupplement({ ...supplement, reason: event.target.value })} /></label>
-        <label className="field"><span>{t("Hạn bổ sung *")}</span><input type="date" value={supplement.deadline} onChange={(event) => setSupplement({ ...supplement, deadline: event.target.value })} /></label>
+        <label className="field"><span>{t("Hạn bổ sung *")}</span><input type="date" min={tomorrowVietnamIsoDate()} value={supplement.deadline} onChange={(event) => setSupplement({ ...supplement, deadline: event.target.value })} /></label>
         <div className="button-row">
           <button
             className="button"
@@ -209,7 +209,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
       {FILE_PURPOSES.map((purpose) => {
         const files = dossier.files.filter((file) => file.filePurpose === purpose);
         return <div key={purpose}><h3>{t(ETHICS_FILE_LABELS[purpose])}</h3>
-          {files.length ? <ul>{files.map((file) => <li key={file.id}><a href={projectFileUrl(file.id)}>{file.fileName}</a> · {date(file.createdAt)}{file.pinned ? ` (${t("Đã gắn phiên bản cũ")})` : ""}{file.canDelete ? <> <button className="button" type="button" disabled={busy} onClick={() => void act(() => deleteEthicsFile(file.id, view.contextVersion), tf("Xóa tệp {name}?", { name: file.fileName }))}>{t("Xóa")}</button></> : null}</li>)}</ul> : <p>{t("Chưa có tệp.")}</p>}
+          {files.length ? <ul>{files.map((file) => <li key={file.id}><a href={projectFileUrl(file.id)}>{file.fileName}</a> · {date(file.createdAt)}{file.pinned ? ` (${t(dossier.status === "supplement_requested" ? "Đã gắn phiên bản cũ" : "Đã khóa theo bản nộp")})` : ""}{file.canDelete ? <> <button className="button" type="button" disabled={busy} onClick={() => void act(() => deleteEthicsFile(file.id, view.contextVersion), tf("Xóa tệp {name}?", { name: file.fileName }))}>{t("Xóa")}</button></> : null}</li>)}</ul> : <p>{t("Chưa có tệp.")}</p>}
           {editable ? <label className="field"><span>{tf("Tải tệp {type}", { type: t(ETHICS_FILE_LABELS[purpose]).toLowerCase() })}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void act(async () => { await uploadEthicsFile(dossier.id, file, purpose, view.contextVersion); }); }} /></label> : null}
         </div>;
       })}
@@ -260,7 +260,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
           <div className="form-section-inline">
             <h3>{tf("Chi tiết bản nộp phiên bản {version}", { version: selected.version })}</h3>
             {snap ? <>
-              <p><strong>{t(ETHICS_SECTION_LABELS.subjects)}:</strong> {snap.subjects.types.map((code) => t(ETHICS_SUBJECT_LABELS[code] ?? code)).join(", ") || "—"} · {snap.subjects.description}</p>
+              <p><strong>{t(ETHICS_SECTION_LABELS.subjects)}:</strong> {snap.subjects.types.map((code) => t(ETHICS_SUBJECT_LABELS[code] ?? code)).join(", ") || "—"} · {tf("Cỡ mẫu: {size}", { size: snap.subjects.sampleSize ?? t("Chưa xác định") })} · {snap.subjects.description}</p>
               <p><strong>{t(ETHICS_SECTION_LABELS.methods)}:</strong> {snap.methods}</p>
               <p><strong>{t(ETHICS_SECTION_LABELS.riskBenefit)}:</strong> {snap.riskBenefit}</p>
               <p><strong>{t(ETHICS_SECTION_LABELS.consent)}:</strong> {snap.consent.mode === "waived" ? t("Miễn chấp thuận") : t("Có xin chấp thuận")} — {snap.consent.text}</p>

@@ -411,7 +411,7 @@ export class ApprovedProjectsService {
       history: (project.history ?? []).map((item: AnyRecord) => ({ id: item.id, action: item.action, fromStatus: item.fromStatus, toStatus: item.toStatus, reason: requestDetail ? item.reason : undefined, createdAt: item.createdAt?.toISOString?.() ?? null, beforeFacts: isOfficer || isHead || isRouter || isSigner ? item.beforeFacts : undefined, afterFacts: isOfficer || isHead || isRouter || isSigner ? item.afterFacts : undefined })),
       liquidation: actor ? this.liquidationView(project, actor, officer) : null,
       ethicsDossier: project.ethicsDossier && capability.allowedActions?.includes("ethics-dossier.read") ? { id: project.ethicsDossier.id, status: project.ethicsDossier.status, version: project.ethicsDossier.version, submittedAt: project.ethicsDossier.submittedAt?.toISOString?.() ?? null, supplementDeadline: project.ethicsDossier.supplementDeadline?.toISOString?.() ?? null } : null,
-      irbRejection: project.irbRejection ?? null,
+      irbRejection: capability.allowedActions?.includes("ethics-dossier.read") ? (project.irbRejection ?? null) : null,
       acceptanceDossier: project.acceptanceDossier && capability.allowedActions?.includes("acceptance-dossier.read") ? { id: project.acceptanceDossier.id, status: project.acceptanceDossier.status, submittedAt: project.acceptanceDossier.submittedAt?.toISOString?.() ?? null } : null,
       overdue,
       approaching,
@@ -1328,18 +1328,20 @@ export type ActiveIrbRejection = {
 /**
  * Story 22.6 (D-IRB-5): xác định đề tài có kết luận IRB "Không thông qua" chưa được cấp Giấy chứng nhận mới hơn hay không.
  */
-export async function findActiveIrbRejection(tx: any, projectId: string): Promise<ActiveIrbRejection | null> {
+export async function findActiveIrbRejection(tx: any, projectId: string, at?: Date): Promise<ActiveIrbRejection | null> {
   const rejected = await tx.irbConclusion?.findFirst({
     where: { projectId, status: "finalized", decision: "rejected" },
     orderBy: [{ finalizedAt: "desc" }, { createdAt: "desc" }],
     include: { council: { select: { roundNumber: true } } }
   });
   if (!rejected) return null;
+  const now = at ?? (typeof tx?.$queryRaw === "function" ? await readTransactionClockV1(tx) : new Date());
   const rejectedRound = rejected.council?.roundNumber ?? 1;
   const cutoff = rejected.finalizedAt ?? rejected.createdAt;
   const newerCertificate = await tx.irbCertificate?.findFirst({
     where: {
       projectId,
+      validUntil: { gte: now },
       OR: [{ issuedAt: { gt: cutoff } }, { council: { roundNumber: { gt: rejectedRound } } }]
     },
     select: { id: true }

@@ -45,6 +45,20 @@ export async function resetEthicsCommitment(tx: any, dossierId: string) {
   if ((dossier.sections as AnyRecord)?.commitment) await tx.ethicsDossier.update({ where: { id: dossierId }, data: { sections: { ...(dossier.sections as AnyRecord), commitment: false } } });
 }
 
+export function vietnamIsoDate(at: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
+}
+
+/** Với mốc ngày YYYY-MM-DD (00:00Z), so theo ngày hiện tại ở Asia/Ho_Chi_Minh để tránh lệch múi giờ 00:00–06:59. */
+export function isSupplementDeadlineInFuture(deadline: Date, now: Date): boolean {
+  const isUtcMidnight =
+    deadline.getUTCHours() === 0 &&
+    deadline.getUTCMinutes() === 0 &&
+    deadline.getUTCSeconds() === 0 &&
+    deadline.getUTCMilliseconds() === 0;
+  return isUtcMidnight ? deadline.toISOString().slice(0, 10) > vietnamIsoDate(now) : deadline.getTime() > now.getTime();
+}
+
 export function isOfficerViewer(capability: AnyRecord) { return (capability.viewerRelationships ?? []).some((item: AnyRecord) => item.type === "PROJECT_MANAGEMENT_OFFICER"); }
 
 function text(value: unknown, field: string) {
@@ -205,7 +219,7 @@ export class EthicsDossiersService {
           where: { dossierId: dossier.id, resolvedAt: null },
           data: { resolvedAt: now, resolvedVersion: nextVersion }
         });
-        await this.syncIrbAfterResubmit(tx, project, officer?.officerUserId ?? null, currentActor.id, nextVersion);
+        await this.syncIrbAfterResubmit(tx, currentActor, project, officer?.officerUserId ?? null, nextVersion, now);
       }
       return this.view(tx, currentActor, project.id);
     });
@@ -215,21 +229,24 @@ export class EthicsDossiersService {
   async requestSupplement(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       const capability = await this.authorizeMutation(tx, currentActor, project, "ethics-dossier.request-supplement", "request-ethics-dossier-supplement");
-      if (!isOfficerViewer(capability) && (project.members ?? []).some((member: AnyRecord) => member.userId === currentActor.id && isRelationshipActiveAt(member, new Date()))) {
+      const now = await readTransactionClockV1(tx);
+      await this.projects.assertNoEvaluationConflict(tx, currentActor.id, project.proposalId);
+      if (isPiViewer(capability) && isOfficerViewer(capability)) {
+        await this.projects.assertOfficer(tx, currentActor, project, "request-ethics-dossier-supplement");
+      } else if (!isOfficerViewer(capability) && (project.members ?? []).some((member: AnyRecord) => member.userId === currentActor.id && isRelationshipActiveAt(member, now))) {
         await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: project.id }, "request-ethics-dossier-supplement");
       }
       const reason = typeof input.reason === "string" ? input.reason.trim() : "";
       if (!reason) throw new BadRequestException({ code: "SUPPLEMENT_REASON_REQUIRED", message: "Nhập lý do yêu cầu bổ sung hồ sơ đạo đức." });
       const rawDeadline = input.deadline ?? input.responseDeadline;
       if (!rawDeadline) throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Chọn hạn bổ sung ở tương lai." });
-      const now = await readTransactionClockV1(tx);
       const deadline = new Date(rawDeadline);
-      if (Number.isNaN(deadline.getTime()) || deadline.getTime() <= now.getTime()) {
+      if (Number.isNaN(deadline.getTime()) || !isSupplementDeadlineInFuture(deadline, now)) {
         throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Hạn bổ sung phải ở tương lai." });
       }
       const dossier = await tx.ethicsDossier.findUnique({ where: { projectId: project.id } });
       const nextSections = { ...(dossier.sections as AnyRecord), commitment: false };
-      await tx.ethicsDossierSupplementRequest.create({
+      const supReq = await tx.ethicsDossierSupplementRequest.create({
         data: {
           dossierId: dossier.id,
           projectId: project.id,
@@ -271,13 +288,13 @@ export class EthicsDossiersService {
         link: `/projects/${project.id}/ethics-dossier`,
         sourceType: "ethics_dossier",
         sourceId: dossier.id,
-        idempotencyKey: `ethics-dossier:${dossier.id}:supplement:v${dossier.version}:${now.getTime()}`
+        idempotencyKey: `ethics-dossier-supplement:${supReq.id}`
       });
       return this.view(tx, currentActor, project.id);
     });
   }
 
-  private async syncIrbAfterResubmit(tx: any, project: AnyRecord, officerUserId: string | null, actorId: string, nextVersion: number) {
+  private async syncIrbAfterResubmit(tx: any, actor: SafeUserContext, project: AnyRecord, officerUserId: string | null, nextVersion: number, now: Date) {
     const activeCouncil = await tx.irbCouncil?.findFirst({
       where: { projectId: project.id, status: { not: "superseded" } },
       orderBy: { roundNumber: "desc" },
@@ -309,7 +326,7 @@ export class EthicsDossiersService {
           researchSubjects: latest.researchSubjects,
           meetingDate: latest.meetingDate,
           summaryComment: latest.summaryComment,
-          conditionsOrRequirements: latest.conditionsOrRequirements,
+          conditionsOrRequirements: null,
           supplementDeadline: null,
           returnReason: null,
           status: "draft",
@@ -319,7 +336,7 @@ export class EthicsDossiersService {
       if (secretary?.userId) {
         await notifyUsers(tx, {
           userIds: [secretary.userId],
-          exclude: [actorId],
+          exclude: [actor.id],
           type: "irb-council.dossier-resubmitted",
           title: "Chủ nhiệm đã nộp lại hồ sơ đạo đức để xem xét kết luận IRB",
           body: `${project.title} — Phiên bản ${nextVersion}`,
@@ -334,13 +351,39 @@ export class EthicsDossiersService {
 
     if (latest.decision === "rejected") {
       await tx.irbCouncil.update({ where: { id: activeCouncil.id }, data: { status: "superseded" } });
+      await tx.approvedProject.update({
+        where: { id: project.id },
+        data: { relationshipVersion: { increment: 1 }, authorizationContextUpdatedAt: now }
+      });
+      const supersedeFacts = { councilId: activeCouncil.id, roundNumber: activeCouncil.roundNumber, nextDossierVersion: nextVersion };
+      await tx.projectHistory.create({
+        data: {
+          projectId: project.id,
+          actorId: actor.id,
+          action: "irb-council.supersede",
+          fromStatus: "established",
+          toStatus: "superseded",
+          reason: "Chuyển vòng hội đồng IRB cũ sang superseded sau khi nộp lại hồ sơ đạo đức",
+          afterFacts: supersedeFacts
+        }
+      });
+      await new AuditLogService(tx).record({
+        action: "supersede-irb-council",
+        result: "success",
+        actorId: actor.id,
+        targetEntity: "irb-council",
+        targetEntityId: activeCouncil.id,
+        username: actor.username,
+        beforeFacts: { status: "established", roundNumber: activeCouncil.roundNumber },
+        afterFacts: { status: "superseded", ...supersedeFacts }
+      });
       const managers = await tx.user.findMany({
         where: { systemRole: { in: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"] }, status: "active" },
         select: { id: true }
       });
       await notifyUsers(tx, {
         userIds: [officerUserId, ...managers.map((m: AnyRecord) => m.id)],
-        exclude: [actorId],
+        exclude: [actor.id],
         type: "irb-council.new-round-ready",
         title: "Hồ sơ đạo đức đã nộp lại sau kết luận Không thông qua",
         body: `${project.title} — Phiên bản ${nextVersion} sẵn sàng lập vòng hội đồng IRB mới`,

@@ -5,7 +5,7 @@ import { createMigratedDatabase } from "./helpers/disposable-database.mjs";
 import { PrismaService } from "../dist/apps/api/infrastructure/prisma/prisma.service.js";
 import { AuditLogService } from "../dist/apps/api/auth/audit-log.service.js";
 import { ApprovedProjectsService } from "../dist/apps/api/approved-projects/approved-projects.service.js";
-import { EthicsDossiersService } from "../dist/apps/api/approved-projects/ethics-dossiers.service.js";
+import { EthicsDossiersService, vietnamIsoDate } from "../dist/apps/api/approved-projects/ethics-dossiers.service.js";
 import { ethicsSupplementPipe } from "../dist/apps/api/approved-projects/approved-projects.dto.js";
 import { projectContextVersion } from "../dist/apps/api/approved-projects/project-capability-v1.js";
 import { FilesService } from "../dist/apps/api/modules/files/files.service.js";
@@ -222,7 +222,23 @@ test("10.3: a closed project refuses create, edit and submit", async () => {
 });
 
 test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, tăng version khi nộp lại và bảo vệ tệp phiên bản cũ", async () => {
-  assert.equal(ethicsSupplementPipe.transform({ reason: "  Thiếu cỡ mẫu  ", deadline: "2027-05-01" }).reason, "Thiếu cỡ mẫu");
+  const pipeParsed = ethicsSupplementPipe.transform({
+    reason: "  Thiếu cỡ mẫu  ",
+    deadline: "2027-05-01",
+    contextVersion: JSON.stringify({ aggregateVersion: 3 })
+  });
+  assert.equal(pipeParsed.reason, "Thiếu cỡ mẫu");
+  assert.equal(pipeParsed.deadline?.toISOString(), "2027-05-01T00:00:00.000Z");
+  assert.equal(pipeParsed.responseDeadline?.toISOString(), "2027-05-01T00:00:00.000Z");
+  assert.deepEqual(pipeParsed.contextVersion, { aggregateVersion: 3 });
+
+  const aliasParsed = ethicsSupplementPipe.transform({ reason: "Bổ sung", responseDeadline: "2027-06-01" });
+  assert.equal(aliasParsed.deadline?.toISOString(), "2027-06-01T00:00:00.000Z");
+  assert.equal(aliasParsed.responseDeadline?.toISOString(), "2027-06-01T00:00:00.000Z");
+
+  const emptyDeadline = ethicsSupplementPipe.transform({ reason: "Bổ sung", deadline: "" });
+  assert.equal(emptyDeadline.deadline, null);
+  assert.throws(() => ethicsSupplementPipe.transform({ reason: "Bổ sung", deadline: "not-a-date" }), status(400));
 
   const f = await fixture("E226");
   const { people } = f;
@@ -258,6 +274,11 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   );
   await assert.rejects(
     async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Cần bổ sung", deadline: new Date(Date.now() - 86400_000), contextVersion: await f.ctx() }),
+    coded(400, "DEADLINE_INVALID")
+  );
+  // Ngày hôm nay theo giờ Việt Nam (00:00Z) không được xem là tương lai
+  await assert.rejects(
+    async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Hôm nay", deadline: new Date(`${vietnamIsoDate(new Date())}T00:00:00.000Z`), contextVersion: await f.ctx() }),
     coded(400, "DEADLINE_INVALID")
   );
 
@@ -311,4 +332,62 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   const resolvedReq = await db.ethicsDossierSupplementRequest.findFirst({ where: { dossierId } });
   assert.ok(resolvedReq.resolvedAt);
   assert.equal(resolvedReq.resolvedVersion, 2);
+
+  // TP và TB có quyền yêu cầu bổ sung; quản lý là thành viên đề tài bị chặn 403 CONFLICT_DENIED
+  const supByHead = await f.ethics.requestSupplement(people.head, f.project.id, {
+    reason: "Trưởng phòng yêu cầu làm rõ bổ sung lần 2",
+    deadline: futureDeadline,
+    contextVersion: await f.ctx()
+  });
+  assert.equal(supByHead.dossier.status, "supplement_requested");
+  await f.edit(people.pi, "commitment", true);
+  await f.submit(people.pi);
+
+  const supByBoard = await f.ethics.requestSupplement(people.board, f.project.id, {
+    reason: "Trưởng ban yêu cầu bổ sung thêm dữ liệu",
+    deadline: futureDeadline,
+    contextVersion: await f.ctx()
+  });
+  assert.equal(supByBoard.dossier.status, "supplement_requested");
+  await f.edit(people.pi, "commitment", true);
+  await f.submit(people.pi);
+
+  const conflictMember = await db.approvedProjectMember.create({
+    data: { projectId: f.project.id, userId: people.head.id, name: people.head.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.staff.id }
+  });
+  await assert.rejects(
+    async () => f.ethics.requestSupplement(people.head, f.project.id, { reason: "Xung đột thành viên", deadline: futureDeadline, contextVersion: await f.ctx() }),
+    coded(403, "CONFLICT_DENIED")
+  );
+  await db.approvedProjectMember.delete({ where: { id: conflictMember.id } });
+
+  // Giao nhau PI + CV phụ trách khi bật participantManage phải ghi audit participant-waiver-used
+  const prevPolicy = await db.systemParameter.findUnique({ where: { key: "participant_policy" } });
+  const managePolicy = JSON.stringify({
+    RESEARCH_MANAGEMENT_HEAD: { pi: true, view: false, manage: false },
+    RESEARCH_BOARD_HEAD: { pi: true, view: false, manage: false },
+    RESEARCH_MANAGEMENT_STAFF: { pi: true, view: true, manage: true }
+  });
+  await db.systemParameter.upsert({
+    where: { key: "participant_policy" },
+    create: { key: "participant_policy", value: managePolicy, label: "Policy" },
+    update: { value: managePolicy }
+  });
+  const piMember = await db.approvedProjectMember.findFirst({ where: { projectId: f.project.id, participationRole: "TOPIC_PI" } });
+  await db.approvedProjectMember.update({ where: { id: piMember.id }, data: { userId: people.staff.id } });
+  try {
+    await f.ethics.requestSupplement(people.staff, f.project.id, {
+      reason: "Chuyên viên kiêm PI mở bổ sung với ngoại lệ",
+      deadline: futureDeadline,
+      contextVersion: await f.ctx()
+    });
+    assert.ok(await db.auditLog.findFirst({ where: { action: "participant-waiver-used", targetEntityId: f.project.id, actorId: people.staff.id } }));
+  } finally {
+    await db.approvedProjectMember.update({ where: { id: piMember.id }, data: { userId: people.pi.id } });
+    if (prevPolicy) {
+      await db.systemParameter.update({ where: { key: "participant_policy" }, data: { value: prevPolicy.value } });
+    } else {
+      await db.systemParameter.delete({ where: { key: "participant_policy" } });
+    }
+  }
 });

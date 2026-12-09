@@ -187,7 +187,7 @@ function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilit
   if (action === "ethics-dossier.request-supplement") {
     const canManage = isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD" || (input.scoped && isStaff(input.actor) && input.officer);
     if (!canManage) return blocked("ACTION_NOT_GRANTED");
-    if (!input.notInProject) return blocked("CONFLICT_DENIED");
+    if (!input.notInProject || !!input.irbCouncil?.seat) return blocked("CONFLICT_DENIED");
     if (!ETHICS_DOSSIER_PROJECT_STATUSES.includes(input.project.status)) return blocked("WORKFLOW_STATE_DENIED");
     const forming = input.project.ethicsDossier?.status === "submitted" && !input.irbCouncil?.established && !input.irbCouncil?.pendingStage;
     return forming ? null : blocked("WORKFLOW_STATE_DENIED");

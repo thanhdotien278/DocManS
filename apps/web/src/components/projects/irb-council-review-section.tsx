@@ -21,7 +21,7 @@ import {
   type IrbReviewItem,
   type IrbRiskLevel
 } from "@/lib/irb-council-api";
-import { ETHICS_SUBJECT_LABELS, ethicsDossierStatusLabel } from "@/lib/projects-api";
+import { ETHICS_SUBJECT_LABELS, ethicsDossierStatusLabel, tomorrowVietnamIsoDate } from "@/lib/projects-api";
 
 const REVIEW_STATUS_LABELS: Record<string, string> = {
   pending: "Chưa nhận xét",
@@ -525,8 +525,10 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefr
               </div>
             ) : null}
             {conclusion.status === "finalized" && conclusion.decision === "approved_with_conditions" ? (
-              <p className="state-message warning" role="status">
-                {t("Hồ sơ y đức đã được mở lại để Chủ nhiệm chỉnh sửa theo điều kiện. Sau khi Chủ nhiệm nộp lại phiên bản mới, Thư ký lập và chốt bản kết luận mới để trình Giấy chứng nhận mà không cần lập lại hội đồng.")}
+              <p className={`state-message ${view.ethicsDossierStatus === "submitted" && (view.ethicsDossierVersion ?? 1) > conclusion.dossierVersion ? "info" : "warning"}`} role="status">
+                {view.ethicsDossierStatus === "submitted" && (view.ethicsDossierVersion ?? 1) > conclusion.dossierVersion
+                  ? t("Chủ nhiệm đã nộp lại phiên bản hồ sơ y đức mới; đang chờ Thư ký hội đồng IRB lập và chốt bản kết luận mới.")
+                  : t("Hồ sơ y đức đã được mở lại để Chủ nhiệm chỉnh sửa theo điều kiện. Sau khi Chủ nhiệm nộp lại phiên bản mới, Thư ký lập và chốt bản kết luận mới để trình Giấy chứng nhận mà không cần lập lại hội đồng.")}
               </p>
             ) : null}
             {conclusion.status === "finalized" && conclusion.decision === "rejected" ? (
@@ -610,6 +612,7 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefr
                   <input
                     type="date"
                     required
+                    min={tomorrowVietnamIsoDate()}
                     value={supplementDeadline}
                     disabled={isBusy}
                     onChange={(event) => setSupplementDeadline(event.target.value)}

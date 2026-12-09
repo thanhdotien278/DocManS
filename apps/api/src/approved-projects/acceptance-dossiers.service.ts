@@ -200,7 +200,8 @@ export class AcceptanceDossiersService {
     const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { dossierReader: true });
     if (capabilityError(capability, "acceptance-dossier.read")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem hồ sơ nghiệm thu." });
     const own = (list: Array<AnyRecord | string>) => list.filter((item) => (typeof item === "string" ? item : item.action).startsWith("acceptance-dossier."));
-    const base = { contextVersion: projectContextVersion(project), projectStatus: project.status, irbRejection: project.irbRejection ?? null, allowedActions: own(capability.allowedActions), blockedActions: own(capability.blockedActions) };
+    const irbRejection = capability.allowedActions.includes("ethics-dossier.read") ? (project.irbRejection ?? null) : null;
+    const base = { contextVersion: projectContextVersion(project), projectStatus: project.status, irbRejection, allowedActions: own(capability.allowedActions), blockedActions: own(capability.blockedActions) };
     const dossier = await tx.acceptanceDossier.findUnique({ where: { projectId }, include: { submittedBy: { select: { id: true, displayName: true } }, submissions: { orderBy: { version: "desc" } } } });
     if (!dossier) return { ...base, dossier: null };
     const files = await this.activeFiles(tx, dossier.id);

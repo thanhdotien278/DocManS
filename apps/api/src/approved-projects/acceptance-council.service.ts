@@ -10,7 +10,7 @@ import { APPROVAL_STAGE_LABELS, APPROVAL_STATUS_LABELS, assertReadyForLeadership
 import { canFormCouncil, readCouncilFormationConfig } from "../proposals-shared/council-formation.js";
 import { formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
-import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.service.js";
+import { ApprovedProjectsService, findActiveIrbRejection, SKIP_CONTEXT } from "./approved-projects.service.js";
 import { ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
 import { PROJECT_STATUSES, projectContextVersion } from "./project-capability-v1.js";
 
@@ -150,10 +150,12 @@ export class AcceptanceCouncilService {
   async submit(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.authorize(tx, current, project.id, "acceptance-council.submit");
+      await this.assertNoIrbRejection(tx, project.id);
       const rows = liveRows(project);
       if (rows.some((row) => row.userId === current.id && ACCEPTANCE_SEAT_STATUSES.includes(row.invitationStatus))) throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Thành viên hội đồng không trình tờ trình của chính hội đồng mình." });
       if (projectMember(project, current.id)) await recordParticipantWaiver(tx, current, { entity: "approved-project", id: project.id }, "submit-acceptance-council");
       const config = await readCouncilFormationConfig(tx, "ACCEPTANCE");
+      await this.assertNoIrbRejection(tx, project.id);
       const blockers = acceptanceCouncilBlockers(rows, config.memberCount);
       if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Chưa thể lập tờ trình hội đồng: ${blockers.join(" ")}`, blockers, notAccepted: rows.filter((row) => row.invitationStatus !== "accepted").map((row) => row.id) });
       const submission = await openApprovalSubmission(tx, current, councilKey(project.id), { title: `Hội đồng nghiệm thu: ${project.title}`, hostOrganizationUnitId: project.hostOrganizationUnitId, note: input.note });
@@ -183,6 +185,7 @@ export class AcceptanceCouncilService {
         return this.view(tx, current, project.id);
       }
       const config = await readCouncilFormationConfig(tx, "ACCEPTANCE");
+      await this.assertNoIrbRejection(tx, project.id);
       const blockers = acceptanceCouncilBlockers(rows, config.memberCount);
       if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Không thể ký: ${blockers.join(" ")}`, blockers });
       // Thành viên đã nhận lời có thể vừa vào đề tài hoặc bị khóa tài khoản sau khi trình.
@@ -211,6 +214,7 @@ export class AcceptanceCouncilService {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
       // Capability tính lại trong transaction: ghế chủ tịch đã nhận lời, không là thành viên đề tài (không áp "Phụ trách").
       await this.authorize(tx, current, project.id, "acceptance-council.record-result");
+      await this.assertNoIrbRejection(tx, project.id);
       const comment = typeof input.comment === "string" ? input.comment.trim() : "";
       const minutes = project.acceptanceDossier ? await tx.fileRecord.findFirst({ where: { relatedEntityType: ACCEPTANCE_DOSSIER_ENTITY_TYPE, relatedEntityId: project.acceptanceDossier.id, filePurpose: ACCEPTANCE_MINUTES, status: "active", deletedAt: null }, orderBy: { createdAt: "desc" } }) : null;
       const missing = [!comment && "comment", !minutes && "minutes"].filter(Boolean);
@@ -239,6 +243,17 @@ export class AcceptanceCouncilService {
     if (!decision.allowed) throw new ForbiddenException({ code: decision.code, message: decision.reason });
     if (projectMember(project, actor.id)) await recordParticipantWaiver(tx, actor, { entity: "approved-project", id: project.id }, "form-acceptance-council");
     return config;
+  }
+
+  private async assertNoIrbRejection(tx: any, projectId: string) {
+    const irbRejection = await findActiveIrbRejection(tx, projectId);
+    if (irbRejection) {
+      throw new BadRequestException({
+        code: "ETHICS_IRB_REJECTED",
+        message: "Không thể nghiệm thu vì kết luận Hội đồng Đạo đức (IRB) là Không thông qua và chưa có Giấy chứng nhận đạo đức hợp lệ mới hơn.",
+        irbRejection
+      });
+    }
   }
 
   private async authorize(tx: any, actor: SafeUserContext, projectId: string, action: string) {
