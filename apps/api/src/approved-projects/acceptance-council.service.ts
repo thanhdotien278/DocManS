@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
@@ -245,7 +246,7 @@ export class AcceptanceCouncilService {
     return config;
   }
 
-  private async assertNoIrbRejection(tx: any, projectId: string) {
+  private async assertNoIrbRejection(tx: Prisma.TransactionClient | PrismaService, projectId: string) {
     const irbRejection = await findActiveIrbRejection(tx, projectId);
     if (irbRejection) {
       throw new BadRequestException({
