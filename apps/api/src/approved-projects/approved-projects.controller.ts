@@ -1,11 +1,12 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
-import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe } from "./approved-projects.dto.js";
+import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe } from "./approved-projects.dto.js";
 import { ApprovedProjectsService } from "./approved-projects.service.js";
 import { AcceptanceCouncilService } from "./acceptance-council.service.js";
 import { AcceptanceDossiersService } from "./acceptance-dossiers.service.js";
 import { EthicsDossiersService } from "./ethics-dossiers.service.js";
+import { IrbCouncilService } from "./irb-council.service.js";
 
 function filters(value: Record<string, string>) {
   const parse = (input?: string) => input === undefined ? undefined : input === "true" ? true : input === "false" ? false : (() => { throw new BadRequestException({ message: "Bộ lọc không hợp lệ." }); })();
@@ -15,7 +16,7 @@ function filters(value: Record<string, string>) {
 @Controller("api/v1/projects")
 @UseGuards(SessionAuthGuard)
 export class ApprovedProjectsController {
-  constructor(private readonly projects: ApprovedProjectsService, private readonly ethics: EthicsDossiersService, private readonly acceptance: AcceptanceDossiersService, private readonly council: AcceptanceCouncilService) {}
+  constructor(private readonly projects: ApprovedProjectsService, private readonly ethics: EthicsDossiersService, private readonly acceptance: AcceptanceDossiersService, private readonly council: AcceptanceCouncilService, private readonly irbCouncil: IrbCouncilService) {}
 
   @Get()
   async list(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, string>) { return { projects: await this.projects.listProjects(req.currentUser!, filters(query)) }; }
@@ -115,6 +116,24 @@ export class ApprovedProjectsController {
 
   @Post(":id/ethics-dossier/submit")
   async submitEthicsDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectMutationPipe) body: any) { return { ethicsDossier: await this.ethics.submit(req.currentUser!, id, body) }; }
+
+  @Get(":id/irb-council")
+  async irbCouncilDetail(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { irbCouncil: await this.irbCouncil.getCouncil(req.currentUser!, id) }; }
+
+  @Patch(":id/irb-council")
+  async saveIrbCouncilDraft(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbCouncilDraftPipe) body: any) { return { irbCouncil: await this.irbCouncil.saveDraft(req.currentUser!, id, body) }; }
+
+  @Get(":id/irb-council/candidates")
+  async irbCouncilCandidates(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Query("q") q?: string) { return { users: await this.irbCouncil.candidates(req.currentUser!, id, typeof q === "string" ? q : "") }; }
+
+  @Post(":id/irb-council/members")
+  async inviteIrbMember(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbCouncilInvitePipe) body: any) { return { irbCouncil: await this.irbCouncil.invite(req.currentUser!, id, body) }; }
+
+  @Post(":id/irb-council/members/:memberId/revoke")
+  async revokeIrbMember(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(projectWithdrawPipe) body: any) { return { irbCouncil: await this.irbCouncil.revoke(req.currentUser!, id, memberId, body) }; }
+
+  @Post(":id/irb-council/members/:memberId/respond")
+  async respondIrbInvitation(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(irbCouncilRespondPipe) body: any) { return { irbCouncil: await this.irbCouncil.respond(req.currentUser!, id, memberId, body) }; }
 
   @Get(":id/acceptance-dossier")
   async acceptanceDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { acceptanceDossier: await this.acceptance.getDossier(req.currentUser!, id) }; }

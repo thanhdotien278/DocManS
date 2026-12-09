@@ -168,7 +168,7 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
     if (action === "project.extension.approve" || action === "project.extension.reject") return signDenial("extension", input);
   }
   if (action.startsWith("ethics-dossier.")) return ethicsDossierDenial(action, input);
-  if (action.startsWith("irb-council.")) return blocked("ACTION_NOT_GRANTED");
+  if (action.startsWith("irb-council.")) return irbCouncilDenial(action, input);
   if (action.startsWith("acceptance-dossier.")) return acceptanceDossierDenial(action, input);
   if (action.startsWith("acceptance-council.")) return acceptanceCouncilDenial(action, input);
   return blocked("ACTION_NOT_GRANTED");
@@ -186,6 +186,34 @@ function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilit
   const dossier = input.project.ethicsDossier;
   if (action === "ethics-dossier.create") return dossier ? blocked("WORKFLOW_STATE_DENIED") : null;
   return dossier?.status === "draft" ? null : blocked("WORKFLOW_STATE_DENIED");
+}
+
+function irbOpen(input: ProjectCapabilityInput) {
+  return input.project.ethicsDossier?.status === "submitted";
+}
+
+function irbForming(input: ProjectCapabilityInput) {
+  const council = input.irbCouncil;
+  return irbOpen(input) && !council?.established && !council?.pendingStage;
+}
+
+// Story 22.2: đọc theo project.read hoặc ghế IRB hiệu lực; mời/thu hồi theo cấu hình IRB và xung đột thành viên đề tài;
+// người được mời trả lời khi lời mời đang invited và hội đồng chưa trình/thành lập. Các bước 22.3+ giữ fail-closed.
+function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { canRead: boolean; notInProject: boolean }) {
+  const council = input.irbCouncil;
+  const seat = council?.seat ?? null;
+  if (action === "irb-council.read") return input.canRead || !!seat ? null : blocked("ACTION_NOT_GRANTED");
+  if (action === "irb-council.invite" || action === "irb-council.revoke") {
+    if (!council?.canForm) return blocked("ACTION_NOT_GRANTED");
+    if (!input.participantManage && (council.projectMember || !input.notInProject)) return blocked("CONFLICT_DENIED");
+    return irbForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
+  if (action === "irb-council.respond") {
+    if (!seat) return blocked("ACTION_NOT_GRANTED");
+    if (council?.projectMember) return blocked("CONFLICT_DENIED");
+    return irbForming(input) && seat.invitationStatus === "invited" ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
+  return blocked("ACTION_NOT_GRANTED");
 }
 
 // Story 6.9: TP, TB hoặc CV phụ trách quản lý bước nghiệm thu (trình tờ trình, yêu cầu bổ sung hồ sơ).
