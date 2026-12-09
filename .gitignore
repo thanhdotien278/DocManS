@@ -27,6 +27,8 @@ requirements.md
 # Archify: sơ đồ sinh ra
 .archify/
 .playwright-mcp/
+.playwright-cli/
+.playwright/
 outputs/
 .stitch/
 .superpowers/
