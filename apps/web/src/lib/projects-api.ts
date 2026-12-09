@@ -159,6 +159,13 @@ export const ETHICS_SECTION_LABELS: Record<string, string> = { subjects: "1. Đ�
 export const ETHICS_FILE_LABELS: Record<string, string> = { ETHICS_APPLICATION: "Đơn đề nghị xét duyệt đạo đức", ETHICS_PROTOCOL: "Đề cương nghiên cứu", ETHICS_CONSENT: "Bản cung cấp thông tin và phiếu chấp thuận", ETHICS_DATA_TOOL: "Công cụ thu thập số liệu", ETHICS_OTHER: "Tài liệu khác" };
 export const ETHICS_SUBJECT_LABELS: Record<string, string> = { human: "Người", animal: "Động vật", biospecimen: "Mẫu sinh phẩm", secondary_data: "Dữ liệu thứ cấp" };
 export const ethicsDossierStatusLabel = (value: string) => value === "submitted" ? "Đã nộp" : value === "supplement_requested" ? "Cần bổ sung" : value === "draft" ? "Nháp" : value;
+/** Ngày mai theo múi giờ Việt Nam (YYYY-MM-DD), dùng cho thuộc tính `min` của hạn bổ sung. */
+export function tomorrowVietnamIsoDate(at = new Date()): string {
+  const vnToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
+  const next = new Date(`${vnToday}T00:00:00.000Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
 // Dùng chung cho mọi view hồ sơ (đạo đức, nghiệm thu) có allowedActions/blockedActions riêng.
 type DossierActions = Pick<EthicsDossierView, "allowedActions" | "blockedActions">;
 export const ethicsCan = (view: DossierActions, action: string) => view.allowedActions.includes(action);

@@ -132,6 +132,10 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
             reason: view.irbRejection.reason
           })}
         </p>
+        <div className="button-row">
+          <Link className="button" href={`/projects/${projectId}/ethics-dossier`}>{t("Mở hồ sơ đạo đức để bổ sung")}</Link>
+          <Link className="button" href={`/projects/${projectId}/irb-council`}>{t("Mở hội đồng IRB")}</Link>
+        </div>
       </div>
     ) : null}
 
@@ -186,9 +190,9 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
     </SectionCard>
 
     {draft ? <SectionCard title="Nộp hồ sơ">
-      {dossier.readiness.ready ? <p>{t("Hồ sơ đã đủ điều kiện nộp.")}</p> : <><p>{t("Hồ sơ chưa đủ điều kiện nộp.")}</p>{missingList(dossier.readiness)}</>}
+      {view.irbRejection ? <p role="alert" className="form-error">{t("Hồ sơ nghiệm thu đang bị chặn nộp do kết luận Hội đồng Đạo đức (IRB) là Không thông qua.")}</p> : dossier.readiness.ready ? <p>{t("Hồ sơ đã đủ điều kiện nộp.")}</p> : <><p>{t("Hồ sơ chưa đủ điều kiện nộp.")}</p>{missingList(dossier.readiness)}</>}
       {missing ? <div role="alert"><p>{t("Không nộp được vì hồ sơ còn thiếu:")}</p>{missingList(missing)}</div> : null}
-      {canSubmit ? <div className="button-row"><button className="button primary" type="button" disabled={busy} onClick={() => void act(() => submitAcceptanceDossier(projectId, view.contextVersion), t("Nộp hồ sơ nghiệm thu? Sau khi nộp, hồ sơ chỉ còn chế độ xem và đề tài chuyển sang chờ nghiệm thu."))}>{t("Nộp hồ sơ")}</button></div> : <p>{ethicsDenial(view, "acceptance-dossier.submit")}</p>}
+      {canSubmit ? <div className="button-row"><button className="button primary" type="button" disabled={busy || Boolean(view.irbRejection)} title={view.irbRejection ? t("Hồ sơ nghiệm thu đang bị chặn nộp do kết luận Hội đồng Đạo đức (IRB) là Không thông qua.") : undefined} onClick={() => void act(() => submitAcceptanceDossier(projectId, view.contextVersion), t("Nộp hồ sơ nghiệm thu? Sau khi nộp, hồ sơ chỉ còn chế độ xem và đề tài chuyển sang chờ nghiệm thu."))}>{t("Nộp hồ sơ")}</button></div> : <p>{ethicsDenial(view, "acceptance-dossier.submit")}</p>}
     </SectionCard> : null}
     {!draft || dossier.submissions.length ? <SectionCard title="Các phiên bản đã nộp">{!dossier.submissions.length ? <p>{t("Chưa có phiên bản đã nộp.")}</p> : <table><thead><tr><th>{t("Phiên bản")}</th><th>{t("Ngày nộp")}</th><th>{t("Số tệp")}</th></tr></thead><tbody>{dossier.submissions.map((row) => <tr key={row.id}><td>{tf("Phiên bản {version}", { version: row.version })}</td><td>{date(row.submittedAt)}</td><td>{row.snapshot.files?.length ?? 0}</td></tr>)}</tbody></table>}</SectionCard> : null}
   </div>;

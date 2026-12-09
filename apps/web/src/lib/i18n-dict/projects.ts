@@ -628,5 +628,8 @@ export const EN: Record<string, string> = {
   "Từ chối gia hạn": "Reject extension",
   "Từ chối điều chỉnh": "Reject adjustment",
   "Rút yêu cầu gia hạn": "Withdraw extension request",
-  "Rút yêu cầu điều chỉnh": "Withdraw adjustment request"
+  "Rút yêu cầu điều chỉnh": "Withdraw adjustment request",
+  "Đã khóa theo bản nộp": "Pinned to submission",
+  "Chủ nhiệm đã nộp lại phiên bản hồ sơ y đức mới; đang chờ Thư ký hội đồng IRB lập và chốt bản kết luận mới.": "The PI has resubmitted a new ethics dossier version; awaiting the IRB secretary to prepare and finalize the new conclusion.",
+  "Hồ sơ nghiệm thu đang bị chặn nộp do kết luận Hội đồng Đạo đức (IRB) là Không thông qua.": "Acceptance dossier submission is blocked because the IRB conclusion is Not approved."
 };

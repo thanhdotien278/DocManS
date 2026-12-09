@@ -20,7 +20,7 @@ import { canFormCouncil, IRB_COUNCIL_STRUCTURE, readCouncilFormationConfig } fro
 import { allocateIrbCertificateNumber, formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.service.js";
-import { ETHICS_DOSSIER_SUBMITTED, ETHICS_DOSSIER_SUPPLEMENT, ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
+import { ETHICS_DOSSIER_SUBMITTED, ETHICS_DOSSIER_SUPPLEMENT, ethicsCapabilityError as capabilityError, isSupplementDeadlineInFuture, vietnamIsoDate } from "./ethics-dossiers.service.js";
 import { projectContextVersion } from "./project-capability-v1.js";
 
 type IrbResearcherProfileSummary = {
@@ -221,10 +221,6 @@ const isIneligibleMember = (project: IrbProjectRecord, row: IrbMemberRow) =>
 
 function memberDisplayName(row: IrbMemberRow) {
   return row.user?.researcherProfile?.fullName || row.user?.displayName || row.userId;
-}
-
-function vietnamIsoDate(at: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
 }
 
 /** Danh sách điều kiện còn thiếu so với cơ cấu D-IRB-1 và tình trạng nhận lời. */
@@ -879,7 +875,7 @@ export class IrbCouncilService {
       }
       const rawConditions = input.conditionsOrRequirements !== undefined
         ? input.conditionsOrRequirements
-        : (latest?.conditionsOrRequirements ?? null);
+        : (decision === "approved" && latest?.decision !== "approved" ? null : (latest?.conditionsOrRequirements ?? null));
       const conditionsOrRequirements = rawConditions?.trim() || null;
       if (decision === "approved_with_conditions" && !conditionsOrRequirements) {
         throw new BadRequestException({
@@ -890,10 +886,16 @@ export class IrbCouncilService {
       const supplementDeadline = decision === "approved"
         ? null
         : (input.supplementDeadline !== undefined ? input.supplementDeadline : (latest?.supplementDeadline ?? null));
-      if (decision !== "approved" && (!supplementDeadline || new Date(supplementDeadline).getTime() <= now.getTime())) {
+      if (decision !== "approved" && (!supplementDeadline || !isSupplementDeadlineInFuture(new Date(supplementDeadline), now))) {
         throw new BadRequestException({
           code: "DEADLINE_INVALID",
           message: "Nhập hạn bổ sung ở tương lai cho kết luận cần chỉnh sửa hoặc không thông qua."
+        });
+      }
+      if ((decision === "approved_with_conditions" || decision === "rejected") && !["preparing", "executing", "paused"].includes(project.status)) {
+        throw new BadRequestException({
+          code: "WORKFLOW_STATE_DENIED",
+          message: "Trạng thái đề tài hiện không cho phép mở bổ sung hồ sơ đạo đức."
         });
       }
       const dossierVersion = project.ethicsDossier?.version ?? council.dossierVersion ?? 1;
@@ -1301,6 +1303,7 @@ export class IrbCouncilService {
       targetEntityId: dossier.id,
       username: actor.username,
       reason,
+      beforeFacts: { status: dossier.status, version: dossier.version },
       afterFacts: facts
     }, tx);
     const activePi = (project.members ?? []).find((member) => member.participationRole === "TOPIC_PI" && member.userId && isRelationshipActiveAt(member, now))?.userId ?? dossier.applicantUserId;
@@ -1481,9 +1484,9 @@ export class IrbCouncilService {
         dossierVersion: item.dossierVersion,
         establishmentDecisionNumber: item.establishmentDecisionNumber ?? null,
         establishedAt: item.establishedAt?.toISOString?.() ?? null,
-        decision: last?.decision ?? null,
-        decisionLabel: last?.decision ? (IRB_RECOMMENDATION_LABELS[last.decision as IrbRecommendation] ?? last.decision) : null,
-        summaryComment: last?.summaryComment ?? null,
+        decision: readsReviewEvidence ? (last?.decision ?? null) : null,
+        decisionLabel: readsReviewEvidence && last?.decision ? (IRB_RECOMMENDATION_LABELS[last.decision as IrbRecommendation] ?? last.decision) : null,
+        summaryComment: readsReviewEvidence ? (last?.summaryComment ?? null) : null,
         finalizedAt: last?.finalizedAt?.toISOString?.() ?? null
       };
     });
@@ -1558,7 +1561,7 @@ export class IrbCouncilService {
 
     const conclusions = [...(council?.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
     const concluded = conclusions.length > 0 && conclusions[0].status === "finalized";
-    const conclusionInRevision = conclusions.length > 1 && conclusions[0].status === "draft" && conclusions.some((item) => item.status === "finalized");
+    const conclusionInRevision = conclusions.length > 1 && conclusions[0].status === "draft" && Boolean(conclusions[0].returnReason) && conclusions.some((item) => item.status === "finalized");
     const isSecretary = ownAcceptedSeat?.councilRole === "council_secretary";
     const visibleConclusion = establishedEvidence
       ? (isSecretary ? conclusions[0] ?? null : conclusions.find((item) => item.status === "finalized") ?? null)

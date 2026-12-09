@@ -25,6 +25,8 @@ describe("Reports UI, official document modals & role boundaries", () => {
     }
     assert.match(budgetPanel, /BudgetSummaryPanel/);
     assert.match(progressPanel, /fundingRestricted/);
+    assert.match(progressPanel, /supplement_requested/);
+    assert.match(progressPanel, /Cần bổ sung hồ sơ ĐĐ/);
 
     assert.match(dialogComp, /from "@\/components\/ui\/dialog"/);
     assert.match(dialogComp, /<Dialog\b/);

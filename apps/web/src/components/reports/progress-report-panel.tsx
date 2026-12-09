@@ -33,6 +33,13 @@ type LoadState = "loading" | "ready" | "error";
 type ProgressAssessment = "on_track" | "ending_soon" | "overdue" | "not_started" | "finished" | "unknown";
 
 const DEADLINE_TRACKED_STATUSES = ["preparing", "executing", "paused"];
+
+export function ethicsProgressLabel(status: string | null) {
+  if (status === "submitted") return "Đã nộp hồ sơ ĐĐ";
+  if (status === "supplement_requested") return "Cần bổ sung hồ sơ ĐĐ";
+  if (status === "draft") return "Đang soạn hồ sơ ĐĐ";
+  return "Chưa lập";
+}
 const FUNDING_RESTRICTED_ROLES = ["RESEARCH_OVERSIGHT_AUTHORITY", "RESEARCH_MANAGEMENT_DEPUTY_HEAD"];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -210,6 +217,7 @@ export function ProgressReportPanel() {
         if (disbursementFilter === "full" && p.disbursedPercent < 100) return false;
       }
       if (irbFilter === "submitted" && p.ethicsStatus !== "submitted") return false;
+      if (irbFilter === "supplement_requested" && p.ethicsStatus !== "supplement_requested") return false;
       if (irbFilter === "draft" && p.ethicsStatus !== "draft") return false;
       if (irbFilter === "none" && p.ethicsStatus !== null) return false;
       if (acceptanceFilter === "completed" && !p.isAcceptanceCompleted) return false;
@@ -301,9 +309,7 @@ export function ProgressReportPanel() {
   }
 
   function ethicsLabel(status: string | null) {
-    if (status === "submitted") return "Đã nộp hồ sơ ĐĐ";
-    if (status === "draft") return "Đang soạn hồ sơ ĐĐ";
-    return "Chưa lập";
+    return ethicsProgressLabel(status);
   }
 
   function acceptanceLabel(p: (typeof filteredProposals)[number]) {
@@ -585,6 +591,7 @@ export function ProgressReportPanel() {
             <select id="progress-irb" value={irbFilter} onChange={(e) => setIrbFilter(e.target.value)}>
               <option value="">{t("Tất cả trạng thái Đạo đức")}</option>
               <option value="submitted">{t("Đã nộp hồ sơ đạo đức")}</option>
+              <option value="supplement_requested">{t("Cần bổ sung hồ sơ đạo đức")}</option>
               <option value="draft">{t("Đang soạn hồ sơ đạo đức")}</option>
               <option value="none">{t("Chưa lập hồ sơ")}</option>
             </select>
