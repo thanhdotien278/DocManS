@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useI18n } from "@/lib/i18n";
-import { loadApprovalQueue, type ApprovalSubmission } from "@/lib/approval-routing-api";
+import { approvalSubmissionHref, loadApprovalQueue, type ApprovalSubmission } from "@/lib/approval-routing-api";
 import { loadDecisionQueue, type ResearchProposal } from "@/lib/research-proposals-api";
 
 const DECIDED_STATUSES = ["approved", "rejected"];
@@ -74,23 +74,26 @@ export function ApprovalQueuePanel() {
           <EmptyState title={t("Không có tờ trình chờ bạn")} message={t("Tờ trình xuất hiện tại đây khi đến bước thuộc thẩm quyền của bạn.")} />
         ) : (
           <ul className="work-list">
-            {documents.map((item) => (
-              <li className="work-item" key={item.id}>
-                <div className="work-item-record">
-                  <Link className="record-title" href={`/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`}>{item.title}</Link>
-                  <span className="record-meta">{tf("{kind} · {name} trình ngày {date}", { kind: item.kindLabel, name: item.submittedByName, date: formatDate(item.createdAt, t("Chưa có")) })}</span>
-                </div>
-                <div className="work-item-step">
-                  <span className="work-item-label">{t("Bước hiện tại")}</span>
-                  <strong>{item.stageLabel}</strong>
-                </div>
-                <div className="work-item-step">
-                  <span className="work-item-label">{t("Người ký")}</span>
-                  <span>{item.signerLabel}</span>
-                </div>
-                <Link className="button primary" href={`/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`}>{t("Mở hồ sơ")}</Link>
-              </li>
-            ))}
+            {documents.map((item) => {
+              const href = approvalSubmissionHref(item);
+              return (
+                <li className="work-item" key={item.id}>
+                  <div className="work-item-record">
+                    <Link className="record-title" href={href}>{item.title}</Link>
+                    <span className="record-meta">{tf("{kind} · {name} trình ngày {date}", { kind: item.kindLabel, name: item.submittedByName, date: formatDate(item.createdAt, t("Chưa có")) })}</span>
+                  </div>
+                  <div className="work-item-step">
+                    <span className="work-item-label">{t("Bước hiện tại")}</span>
+                    <strong>{item.stageLabel}</strong>
+                  </div>
+                  <div className="work-item-step">
+                    <span className="work-item-label">{t("Người ký")}</span>
+                    <span>{item.signerLabel}</span>
+                  </div>
+                  <Link className="button primary" href={href}>{item.actions.sign ? t("Xem và ký") : t("Mở hồ sơ")}</Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </SectionCard>

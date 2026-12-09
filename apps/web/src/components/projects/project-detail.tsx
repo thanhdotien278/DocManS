@@ -10,6 +10,17 @@ import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import { vnd, acceptanceDossierStatusLabel, canItem, canProject, ethicsDossierStatusLabel, getProject, historyActionLabel, memberStatusLabel, participationRoleLabel, projectStatusLabel, reportStatusLabel, requestStatusLabel, listProjectFiles, projectAction, projectCapability, projectDenial, projectFileUrl, projectOfficerCandidates, uploadProjectFile, type ProjectRecord } from "@/lib/projects-api";
 
+const IRB_COUNCIL_STATUS_LABELS: Record<string, string> = {
+  draft: "Đang lập thành phần",
+  in_approval: "Đang trình thành lập",
+  established: "Đã thành lập"
+};
+const IRB_RECOMMENDATION_LABELS: Record<string, string> = {
+  approved: "Đồng ý thông qua",
+  approved_with_conditions: "Thông qua với điều kiện chỉnh sửa",
+  rejected: "Không thông qua"
+};
+
 function day(value?: string | null) { return value?.slice(0, 10) ?? ""; }
 function formatDate(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : ""; }
 
@@ -234,6 +245,62 @@ export function ProjectDetail({ id }: { id: string }) {
     <RoutingStatus subjectType="project" subjectId={project.id} refreshKey={`${project.status}:${project.history.length}:${project.requests.map((item) => item.status).join()}`} onChanged={() => void refresh()} />
     <SectionCard title="Yêu cầu điều chỉnh và gia hạn">{!project.requests.length ? <p>{t("Chưa có yêu cầu.")}</p> : <div className="project-list">{project.requests.map((item) => <article className="list-card" key={item.id}><h3>{item.requestType === "extension" ? t("Gia hạn") : t("Điều chỉnh")} · {t(requestStatusLabel(item.status))} · {tf("phiên bản {revision}", { revision: item.revision ?? "—" })}</h3>{item.reason ? <p>{item.reason}</p> : null}{item.approval ? <p>{t("Tờ trình:")} {t(item.approval.stageLabel)}. {item.approval.withdrawNote}</p> : null}{item.decisionNote ? <p>{t("Phản hồi:")} {item.decisionNote}{item.status === "supplement_requested" && item.responseDeadline ? tf(" · Hạn bổ sung: {date}", { date: date(item.responseDeadline) }) : ""}</p> : null}<ul>{item.evidence?.map((file) => <li key={file.id}><a href={projectFileUrl(file.fileRecordId)}>{file.file?.originalFileName ?? t("Minh chứng")}</a></li>)}</ul>{requestAction(item, "submit") ? <div>{evidencePicker(item.id)}<button className="button primary" disabled={busy} onClick={() => void run(`requests/${item.requestType}/${item.id}/submit`, { evidenceFileIds: evidence[item.id] ?? [] }, t("Nộp yêu cầu và khóa phiên bản này?"))}>{t("Nộp yêu cầu")}</button></div> : null}{item.status === "supplement_requested" && requestAction(item, "edit-draft") ? <button className="button" disabled={busy} onClick={() => void run(`requests/${item.requestType}/${item.id}`, { proposedValues: item.requestType === "extension" ? { requestedEndDate: extensionDate || day(String(item.proposedValues?.requestedEndDate ?? "")) } : adjustmentDirty ? adjustmentValues() : item.proposedValues, reason: requestReason || item.reason }, undefined, "PATCH")}>{t("Tạo bản sửa theo yêu cầu")}</button> : null}{requestAction(item, "review") && item.status === "submitted" ? <button className="button" disabled={busy} onClick={() => void run(`requests/adjustment/${item.id}/review`, { reason: reviewReason }, t("Bắt đầu xem xét yêu cầu điều chỉnh này?"))}>{t("Bắt đầu xem xét")}</button> : null}{requestAction(item, "validate") ? <button className="button" disabled={busy} onClick={() => void run(`requests/extension/${item.id}/validate`, { reason: reviewReason }, t("Kiểm tra hành chính yêu cầu gia hạn này?"))}>{t("Kiểm tra hành chính")}</button> : null}{requestAction(item, "prepare") || (item.requestType === "adjustment" && item.status === "under_staff_review" && requestAction(item, "review")) ? <button className="button" disabled={busy || !reviewReason} onClick={() => void run(`requests/${item.requestType}/${item.id}/prepare`, { note: reviewReason }, t("Ghi kết quả thẩm định và lập tờ trình (Trưởng ban → Trưởng phòng → Ban giám đốc)?"))}>{t("Lập tờ trình")}</button> : null}{requestAction(item, "request-supplement") ? <button className="button" disabled={busy || !reviewReason || !responseDeadline} onClick={() => void run(`requests/${item.requestType}/${item.id}/supplement`, { reason: reviewReason, responseDeadline }, t("Yêu cầu PI bổ sung hồ sơ?"))}>{t("Yêu cầu bổ sung")}</button> : null}{requestAction(item, "approve") || requestAction(item, "reject") ? <div className="button-row">{requestAction(item, "approve") ? <button className="button primary" disabled={busy} onClick={() => void run(`requests/${item.requestType}/${item.id}/approve`, { reason: reviewReason }, t("Phê duyệt và áp dụng thay đổi này?"))}>{t("Phê duyệt")}</button> : null}{requestAction(item, "reject") ? <button className="button danger" disabled={busy || !reviewReason} onClick={() => void run(`requests/${item.requestType}/${item.id}/reject`, { reason: reviewReason }, t("Từ chối yêu cầu này?"))}>{t("Từ chối")}</button> : null}</div> : null}{requestAction(item, "withdraw") ? <button className="button danger" disabled={busy} onClick={() => withdraw(item)}>{t("Rút yêu cầu")}</button> : null}</article>)}</div>}</SectionCard>
     {project.ethicsDossier || allowed("ethics-dossier.create") ? <SectionCard title="Hồ sơ đạo đức">{project.ethicsDossier ? <p>{t("Trạng thái:")} {t(ethicsDossierStatusLabel(project.ethicsDossier.status))}{project.ethicsDossier.version ? tf(" · Phiên bản {version}", { version: project.ethicsDossier.version }) : ""}{project.ethicsDossier.submittedAt ? tf(" · Ngày nộp: {date}", { date: date(project.ethicsDossier.submittedAt) }) : ""}{project.ethicsDossier.status === "supplement_requested" && project.ethicsDossier.supplementDeadline ? tf(" · Hạn bổ sung: {deadline}", { deadline: date(project.ethicsDossier.supplementDeadline) }) : ""}</p> : <p>{t("Đề tài chưa có hồ sơ đạo đức.")}</p>}<div className="button-row"><Link className="button" href={`/projects/${project.id}/ethics-dossier`}>{project.ethicsDossier ? t("Mở hồ sơ") : t("Tạo hồ sơ")}</Link>{project.ethicsDossier && (project.ethicsDossier.status === "submitted" || Boolean(project.ethicsDossier.submittedAt) || (project.ethicsDossier.version ?? 1) > 1) ? <Link className="button" href={`/projects/${project.id}/irb-council`}>{t("Hội đồng đạo đức (IRB)")}</Link> : null}</div></SectionCard> : null}
+    {(project.irbSummary || project.irbRejection || (project.ethicsDossier && (project.ethicsDossier.status === "submitted" || Boolean(project.ethicsDossier.submittedAt) || (project.ethicsDossier.version ?? 1) > 1))) ? (
+      <SectionCard title="Hội đồng Đạo đức (IRB)">
+        {project.irbSummary ? (
+          <>
+            <p>
+              {tf("Vòng {round} · Trạng thái: {status}", {
+                round: project.irbSummary.roundNumber,
+                status: t(IRB_COUNCIL_STATUS_LABELS[project.irbSummary.status] ?? project.irbSummary.status)
+              })}
+              {project.irbSummary.establishmentDecisionNumber ? tf(" · Số QĐ: {number}", { number: project.irbSummary.establishmentDecisionNumber }) : ""}
+              {project.irbSummary.plannedMeetingDate ? tf(" · Ngày họp dự kiến: {date}", { date: date(project.irbSummary.plannedMeetingDate) }) : ""}
+            </p>
+            {project.irbSummary.pendingApproval ? (
+              <p className="record-meta">{tf("Tờ trình đang chờ: {stage}", { stage: project.irbSummary.pendingApproval.stageLabel })}</p>
+            ) : null}
+            {project.irbSummary.certificate ? (
+              <div role="status" className="state-message success">
+                <p>
+                  <strong>{tf("Giấy chứng nhận đạo đức số {number}", { number: project.irbSummary.certificate.certificateNumber })}</strong>
+                  {project.irbSummary.certificate.validFrom && project.irbSummary.certificate.validUntil
+                    ? tf(" · Hiệu lực: {from} – {to}", {
+                        from: date(project.irbSummary.certificate.validFrom),
+                        to: date(project.irbSummary.certificate.validUntil)
+                      })
+                    : ""}
+                </p>
+              </div>
+            ) : project.irbRejection ? (
+              <div role="alert" className="state-message error">
+                <p>
+                  <strong>{t("Kết luận IRB: Không thông qua")}</strong> — {t("Đề tài hiện bị chặn nộp hồ sơ nghiệm thu cho đến khi bổ sung hồ sơ y đức và được cấp Giấy chứng nhận hợp lệ.")}
+                </p>
+                <p>{tf("Lý do: {reason}", { reason: project.irbRejection.reason })}{project.irbRejection.supplementDeadline ? tf(" · Hạn bổ sung: {deadline}", { deadline: date(project.irbRejection.supplementDeadline) }) : ""}</p>
+              </div>
+            ) : project.irbSummary.finalizedConclusion ? (
+              <p>
+                <strong>{t("Kết luận đã chốt:")}</strong>{" "}
+                {t(IRB_RECOMMENDATION_LABELS[project.irbSummary.finalizedConclusion.decision] ?? project.irbSummary.finalizedConclusion.decision)}
+              </p>
+            ) : null}
+          </>
+        ) : project.irbRejection ? (
+          <div role="alert" className="state-message error">
+            <p>
+              <strong>{t("Kết luận IRB: Không thông qua")}</strong> — {t("Đề tài hiện bị chặn nộp hồ sơ nghiệm thu cho đến khi bổ sung hồ sơ y đức và được cấp Giấy chứng nhận hợp lệ.")}
+            </p>
+            <p>{tf("Lý do: {reason}", { reason: project.irbRejection.reason })}</p>
+          </div>
+        ) : (
+          <p>{t("Hồ sơ y đức đã nộp; chưa lập hội đồng IRB cho vòng hiện tại.")}</p>
+        )}
+        <div className="button-row">
+          <Link className="button" href={`/projects/${project.id}/irb-council`}>{t("Mở hội đồng IRB")}</Link>
+        </div>
+      </SectionCard>
+    ) : null}
     {project.acceptanceDossier || allowed("acceptance-dossier.create") ? <SectionCard title="Hồ sơ nghiệm thu">{project.acceptanceDossier ? <p>{t("Trạng thái:")} {t(acceptanceDossierStatusLabel(project.acceptanceDossier.status))}{project.acceptanceDossier.submittedAt ? tf(" · Ngày nộp: {date}", { date: date(project.acceptanceDossier.submittedAt) }) : ""}</p> : <p>{t("Đề tài chưa có hồ sơ nghiệm thu.")}</p>}<div className="button-row"><Link className="button" href={`/projects/${project.id}/acceptance-dossier`}>{project.acceptanceDossier ? t("Mở hồ sơ") : t("Tạo hồ sơ")}</Link></div></SectionCard> : null}
     {["pending_acceptance", "accepted", "failed"].includes(project.status) && project.acceptanceDossier?.status === "submitted" ? <SectionCard title="Hội đồng nghiệm thu"><p>{project.status === "pending_acceptance" ? t("Lập hội đồng, trình ký thành lập và ghi kết quả nghiệm thu.") : tf("Kết quả nghiệm thu: {status}.", { status: t(projectStatusLabel(project.status)) })}</p><div className="button-row"><Link className="button" href={`/projects/${project.id}/acceptance-council`}>{t("Mở hội đồng nghiệm thu")}</Link></div></SectionCard> : null}
     <RelatedDocumentsSection

@@ -87,7 +87,7 @@ export class NotificationsService {
       const conflicts = new Map<string, boolean>();
       for (const submission of submissions) {
         if (!canViewApproval(actor, submission)) continue;
-        const subject = `${submission.subjectType}:${submission.subjectId}:${submission.kind}`;
+        const subject = `${submission.subjectType}:${submission.subjectId}:${submission.kind}:${submission.subjectRef}`;
         if (!conflicts.has(subject)) conflicts.set(subject, await actorConflicted(this.prisma as never, actor, submission));
         if (!conflicts.get(subject)) allowed.add(`approval:${submission.id}`);
       }
@@ -140,34 +140,34 @@ export class NotificationsService {
       }
     }
 
-    // Story 22.3: thông báo hội đồng IRB gắn sourceId là đề tài; hiện khi còn ghế hiệu lực (vòng chưa superseded) hoặc còn xem được đề tài.
-    const irbProjectIds = idsOf("irb_council");
-    if (irbProjectIds.length) {
+    // Story 22.2–22.7: sourceId là đề tài; hiện khi người xem còn ghế IRB (chưa thu hồi) ở vòng hiện hành hoặc còn xem được đề tài.
+    const irbSources = ["irb_council", "irb_certificate"] as const;
+    if (irbSources.some((type) => idsOf(type).length > 0)) {
       const projects = new ApprovedProjectsService(this.prisma, new AuditLogService(this.prisma));
-      const seats = await this.prisma.irbCouncilMember.findMany({
-        where: { projectId: { in: irbProjectIds }, council: { status: { not: "superseded" } }, userId: actor.id, invitationStatus: { in: ["invited", "accepted"] } },
-        select: { projectId: true }
-      });
-      const seated = new Set(seats.map((seat) => seat.projectId));
-      for (const id of irbProjectIds) {
-        if (seated.has(id) || await projects.getProject(actor, id).then(() => true, (error) => { if (error instanceof ForbiddenException || error instanceof NotFoundException) return false; throw error; })) allowed.add(`irb_council:${id}`);
-      }
-    }
-
-    // Story 22.2–22.5: sourceId là đề tài; hiện khi người xem còn ghế IRB (chưa thu hồi) ở vòng hiện hành hoặc còn xem được đề tài.
-    for (const sourceType of ["irb_council", "irb_certificate"] as const) {
-      const irbProjectIds = idsOf(sourceType);
-      if (!irbProjectIds.length) continue;
-      const projects = new ApprovedProjectsService(this.prisma, new AuditLogService(this.prisma));
-      const allowedSeatStatuses = sourceType === "irb_certificate" ? ["accepted"] : ["invited", "accepted"];
-      const seats = await this.prisma.irbCouncilMember.findMany({
-        where: { projectId: { in: irbProjectIds }, council: { status: { not: "superseded" } }, userId: actor.id, invitationStatus: { in: allowedSeatStatuses } },
-        select: { projectId: true }
-      });
-      const seated = new Set(seats.map((seat) => seat.projectId));
-      for (const id of irbProjectIds) {
-        if (seated.has(id) || await projects.getProject(actor, id).then(() => true, (error) => { if (error instanceof ForbiddenException || error instanceof NotFoundException) return false; throw error; })) {
-          allowed.add(`${sourceType}:${id}`);
+      const visibleProject = new Map<string, boolean>();
+      const canViewProject = async (projectId: string) => {
+        if (!visibleProject.has(projectId)) {
+          visibleProject.set(
+            projectId,
+            await projects.getProject(actor, projectId).then(() => true, (error) => {
+              if (error instanceof ForbiddenException || error instanceof NotFoundException || error instanceof ConflictException) return false;
+              throw error;
+            })
+          );
+        }
+        return visibleProject.get(projectId)!;
+      };
+      for (const sourceType of irbSources) {
+        const irbProjectIds = idsOf(sourceType);
+        if (!irbProjectIds.length) continue;
+        const allowedSeatStatuses = sourceType === "irb_certificate" ? ["accepted"] : ["invited", "accepted"];
+        const seats = await this.prisma.irbCouncilMember.findMany({
+          where: { projectId: { in: irbProjectIds }, council: { status: { not: "superseded" } }, userId: actor.id, invitationStatus: { in: allowedSeatStatuses } },
+          select: { projectId: true }
+        });
+        const seated = new Set(seats.map((seat) => seat.projectId));
+        for (const id of irbProjectIds) {
+          if (seated.has(id) || await canViewProject(id)) allowed.add(`${sourceType}:${id}`);
         }
       }
     }

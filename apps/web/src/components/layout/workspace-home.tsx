@@ -8,7 +8,8 @@ import { useSession } from "@/components/auth/session-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
-import { loadApprovalQueue } from "@/lib/approval-routing-api";
+import { approvalSubmissionHref, loadApprovalQueue } from "@/lib/approval-routing-api";
+import { listMyIrbSeats, type IrbCouncilSeat } from "@/lib/irb-council-api";
 import { loadNotifications, type UserNotification } from "@/lib/notifications-api";
 import { listProjects, type ProjectRecord } from "@/lib/projects-api";
 import { proposalNextStep } from "@/lib/proposal-next-step";
@@ -55,17 +56,76 @@ function reviewItems(assignments: ReviewerQueueItem[]): WorkItem[] {
   });
 }
 
+function irbSeatItems(seats: IrbCouncilSeat[]): WorkItem[] {
+  return seats.flatMap((seat) => {
+    if (seat.invitationStatus === "invited") {
+      return [{
+        key: `irb-invite-${seat.memberId}`,
+        record: seat.projectTitle,
+        meta: "Hội đồng Đạo đức (IRB) · {role}",
+        vars: { role: seat.councilRoleLabel },
+        waiting: "Trả lời lời mời tham gia hội đồng IRB",
+        due: seat.plannedMeetingDate,
+        href: `/projects/${seat.projectId}/irb-council`,
+        action: "Xem lời mời"
+      }];
+    }
+    if (seat.councilStatus !== "established" || seat.latestConclusionStatus === "finalized") return [];
+    if (seat.councilRole === "council_secretary") {
+      return [{
+        key: `irb-conclusion-${seat.memberId}`,
+        record: seat.projectTitle,
+        meta: "Hội đồng Đạo đức (IRB) · {role}",
+        vars: { role: seat.councilRoleLabel },
+        waiting: "Lập và chốt kết luận hội đồng IRB",
+        due: seat.plannedMeetingDate,
+        href: `/projects/${seat.projectId}/irb-council`,
+        action: "Lập kết luận"
+      }];
+    }
+    if (seat.myReviewStatus === "submitted") return [];
+    return [{
+      key: `irb-review-${seat.memberId}`,
+      record: seat.projectTitle,
+      meta: "Hội đồng Đạo đức (IRB) · {role}",
+      vars: { role: seat.councilRoleLabel },
+      waiting: "Gửi nhận xét chuyên môn hội đồng IRB",
+      due: seat.plannedMeetingDate,
+      href: `/projects/${seat.projectId}/irb-council`,
+      action: "Gửi nhận xét"
+    }];
+  });
+}
+
 function projectItems(projects: ProjectRecord[]): WorkItem[] {
   return projects.flatMap((project) => {
+    const items: WorkItem[] = [];
     const report = project.reports.find((item) => item.awaitingAction && item.allowedActions.length > 0);
     const mine = hasRelationship(project.viewerAuthorization, [...RESEARCH_RELATIONSHIPS, ...OFFICER_RELATIONSHIPS]);
     const waiting = report
       ? report.awaitingAction === "officer" ? "Xem xét báo cáo tiến độ" : "Bổ sung báo cáo tiến độ"
       : mine && project.overdue ? "Có mốc đã quá hạn" : mine && project.approaching ? "Có mốc sắp đến hạn" : "";
-    return waiting ? [{
-      key: `project-${project.id}`, record: project.title, meta: "Đề tài đang thực hiện", waiting,
-      due: report ? report.responseDeadline ?? project.reports.find((item) => item.responseDeadline)?.responseDeadline : project.nearestDeadline, overdue: report ? report.responseOverdue : project.overdue, href: `/projects/${project.id}`, action: report ? report.awaitingAction === "officer" ? "Xét báo cáo" : "Mở bản cần bổ sung" : "Mở đề tài"
-    }] : [];
+    if (waiting) {
+      items.push({
+        key: `project-${project.id}`, record: project.title, meta: "Đề tài đang thực hiện", waiting,
+        due: report ? report.responseDeadline ?? project.reports.find((item) => item.responseDeadline)?.responseDeadline : project.nearestDeadline, overdue: report ? report.responseOverdue : project.overdue, href: `/projects/${project.id}`, action: report ? report.awaitingAction === "officer" ? "Xét báo cáo" : "Mở bản cần bổ sung" : "Mở đề tài"
+      });
+    }
+    const ethicsAllowed = project.viewerAuthorization?.allowedActions ?? [];
+    if (project.ethicsDossier?.status === "supplement_requested" && (ethicsAllowed.includes("ethics-dossier.submit") || ethicsAllowed.includes("ethics-dossier.edit"))) {
+      const deadline = project.ethicsDossier.supplementDeadline ?? null;
+      items.push({
+        key: `ethics-supplement-${project.id}`,
+        record: project.title,
+        meta: "Hồ sơ đạo đức (IRB)",
+        waiting: "Bổ sung và nộp lại hồ sơ y đức",
+        due: deadline,
+        overdue: !!deadline && Date.parse(deadline) < Date.now(),
+        href: `/projects/${project.id}/ethics-dossier`,
+        action: "Bổ sung hồ sơ"
+      });
+    }
+    return items;
   });
 }
 
@@ -84,16 +144,23 @@ export function WorkspaceHome() {
     const optional = <T,>(request: Promise<T>) => request.catch(() => null);
     void Promise.all([
       optional(loadResearchProposals()), optional(loadDecisionQueue()), optional(loadMyReviewAssignments()),
-      optional(listProjects()), optional(listRegistrationRequests()), optional(loadNotifications(20)), optional(loadApprovalQueue())
-    ]).then(([proposals, queue, reviews, projects, registrations, notifications, approvals]) => {
+      optional(listProjects()), optional(listRegistrationRequests()), optional(loadNotifications(20)), optional(loadApprovalQueue()), optional(listMyIrbSeats())
+    ]).then(([proposals, queue, reviews, projects, registrations, notifications, approvals, irbSeats]) => {
       if (cancelled) return;
       const pendingAccounts = registrations?.requests.length ?? 0;
-      const recordItems = [...proposalItems(proposals ?? [], queue ?? []), ...reviewItems(reviews ?? []), ...projectItems(projects ?? [])];
-      // Tờ trình đang ở bước của người xem; bỏ qua khi hồ sơ đó đã có dòng việc ở trên.
-      const routingItems = (approvals?.submissions ?? []).filter((item) => !recordItems.some((row) => row.key === `${item.subjectType}-${item.subjectId}`)).map((item) => ({
-        key: `submission-${item.id}`, record: item.title, meta: "{kind} · {name} trình", vars: { kind: item.kindLabel, name: item.submittedByName }, waiting: item.stageLabel,
-        href: `/${item.subjectType === "project" ? "projects" : "proposals"}/${item.subjectId}`, action: "Mở tờ trình"
-      }));
+      const recordItems = [...proposalItems(proposals ?? [], queue ?? []), ...reviewItems(reviews ?? []), ...irbSeatItems(irbSeats ?? []), ...projectItems(projects ?? [])];
+      // Tờ trình đang ở bước của người xem; bỏ qua khi đề xuất đó đã nằm ở hàng chờ quyết định.
+      const routingItems = (approvals?.submissions ?? [])
+        .filter((item) => !(item.kind === "DECISION_PACKAGE" && recordItems.some((row) => row.key === `proposal-${item.subjectId}`)))
+        .map((item) => ({
+          key: `submission-${item.id}`,
+          record: item.title,
+          meta: "{kind} · {name} trình",
+          vars: { kind: item.kindLabel, name: item.submittedByName },
+          waiting: item.stageLabel,
+          href: approvalSubmissionHref(item),
+          action: item.actions.sign ? "Xem và ký" : "Mở tờ trình"
+        }));
       setData({
         proposals, projects,
         notifications: notifications?.notifications.filter((item) => !item.readAt).slice(0, 5) ?? [],

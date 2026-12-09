@@ -260,6 +260,52 @@ export class IrbCouncilService {
     return this.view(this.prisma, actor, projectId);
   }
 
+  /** Story 22.7: Ghế hội đồng IRB còn hiệu lực (đang mời hoặc đã nhận lời) thuộc vòng hiện hành của chính người xem. */
+  async mySeats(actor: SafeUserContext) {
+    const rows = await this.prisma.irbCouncilMember.findMany({
+      where: {
+        userId: actor.id,
+        invitationStatus: { in: IRB_SEAT_STATUSES },
+        council: { status: { not: "superseded" } }
+      },
+      include: {
+        council: {
+          select: {
+            id: true,
+            roundNumber: true,
+            status: true,
+            plannedMeetingDate: true,
+            establishedAt: true,
+            project: { select: { id: true, code: true, title: true, status: true } },
+            reviews: { where: { reviewerUserId: actor.id }, select: { status: true } },
+            conclusions: { orderBy: { revision: "desc" }, take: 1, select: { status: true, decision: true } },
+            certificates: { take: 1, select: { id: true, certificateNumber: true } }
+          }
+        }
+      },
+      orderBy: { invitedAt: "desc" }
+    });
+    return rows.map((row) => ({
+      memberId: row.id,
+      councilId: row.councilId,
+      roundNumber: row.council.roundNumber,
+      councilStatus: row.council.status,
+      projectId: row.projectId,
+      projectCode: row.council.project.code ?? null,
+      projectTitle: row.council.project.title,
+      projectStatus: row.council.project.status,
+      councilRole: row.councilRole,
+      councilRoleLabel: IRB_ROLE_LABELS[row.councilRole as IrbCouncilRole] ?? row.councilRole,
+      invitationStatus: row.invitationStatus,
+      invitedAt: row.invitedAt.toISOString(),
+      plannedMeetingDate: row.council.plannedMeetingDate?.toISOString() ?? null,
+      establishedAt: (row.council.establishedAt ?? row.councilEstablishedAt)?.toISOString() ?? null,
+      myReviewStatus: row.councilRole === "council_secretary" ? null : (row.council.reviews?.[0]?.status ?? "pending"),
+      latestConclusionStatus: row.council.status === "established" ? (row.council.conclusions?.[0]?.status ?? null) : null,
+      hasCertificate: (row.council.certificates?.length ?? 0) > 0
+    }));
+  }
+
   private mutateProject<T>(
     actor: SafeUserContext,
     projectId: string,

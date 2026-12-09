@@ -10,7 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { RankedBars, dateTime, fullDate, number } from "@/components/ui/ops-dash";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
-import { loadApprovalQueue, type ApprovalSubmission } from "@/lib/approval-routing-api";
+import { approvalSubmissionHref, loadApprovalQueue, type ApprovalSubmission } from "@/lib/approval-routing-api";
+import { listMyIrbSeats, type IrbCouncilSeat } from "@/lib/irb-council-api";
 import { summarizeManagement, type ManagementSummary } from "@/lib/management-dashboard";
 import { listProjects } from "@/lib/projects-api";
 import { loadProposalIntakePeriods } from "@/lib/proposal-intake-periods-api";
@@ -29,7 +30,7 @@ const APPROVAL_STAGES = [
 
 type Variant = "staff" | "lead";
 type ApprovalQueue = { submissions: ApprovalSubmission[]; pendingByStage: Partial<Record<string, number>> };
-type Loaded = { variant: Variant; role: string | null; approvals: ApprovalQueue | null; summary: ManagementSummary; tasks: Array<{ proposal: ResearchProposal; waiting: string; action: string }>; natureLabels: Map<string, string>; registrations: number; generatedAt: string; failed: string[] };
+type Loaded = { variant: Variant; role: string | null; approvals: ApprovalQueue | null; irbSeats: IrbCouncilSeat[]; summary: ManagementSummary; tasks: Array<{ proposal: ResearchProposal; waiting: string; action: string }>; natureLabels: Map<string, string>; registrations: number; generatedAt: string; failed: string[] };
 
 /**
  * Dashboard Phòng KHQS từ các API nghiệp vụ; backend lọc theo phạm vi người xem.
@@ -51,14 +52,15 @@ export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Vari
         failed.push(label);
         return fallback;
       });
-    const [proposals, projects, intakePeriods, catalogs, registrations, approvals] = await Promise.all([
+    const [proposals, projects, intakePeriods, catalogs, registrations, approvals, irbSeats] = await Promise.all([
       optional("hồ sơ đề xuất", loadResearchProposals(), []),
       optional("đề tài", listProjects(), []),
       optional("đợt tiếp nhận", loadProposalIntakePeriods(), []),
       optional("danh mục", loadProposalCatalogs(), []),
       // Không phải vai trò nào cũng được duyệt đăng ký: backend từ chối thì bỏ qua phần này, không coi là lỗi tải.
       listRegistrationRequests().catch(() => null),
-      variant === "lead" ? optional("tờ trình", loadApprovalQueue(), null) : Promise.resolve(null)
+      variant === "lead" ? optional("tờ trình", loadApprovalQueue(), null) : Promise.resolve(null),
+      listMyIrbSeats().catch(() => [])
     ]);
     if (failed.length >= 4) {
       setError(t("Không tải được số liệu. Vui lòng kiểm tra kết nối hoặc thử lại."));
@@ -68,6 +70,7 @@ export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Vari
         variant,
         role: account?.systemRole ?? null,
         approvals,
+        irbSeats,
         summary: summarizeManagement({ proposals, projects, intakePeriods, now }),
         tasks: proposals.flatMap((proposal) => {
           const step = proposalNextStep(proposal);
@@ -130,7 +133,19 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
   const lead = data.variant === "lead";
   const approvals = data.approvals?.submissions ?? [];
   const nearestOpen = summary.openIntakes[0];
-  const actionCount = approvals.length + data.tasks.length + summary.projectTasks.length + (data.registrations ? 1 : 0);
+  const irbSeatTasks = data.irbSeats.flatMap((seat) => {
+    if (seat.invitationStatus === "invited") {
+      return [{ key: `irb-seat-${seat.memberId}`, projectId: seat.projectId, title: seat.projectTitle, role: seat.councilRoleLabel, waiting: "Trả lời lời mời hội đồng IRB", action: "Xem lời mời" }];
+    }
+    if (seat.councilStatus !== "established" || seat.latestConclusionStatus === "finalized") return [];
+    if (seat.councilRole === "council_secretary") {
+      return [{ key: `irb-seat-${seat.memberId}`, projectId: seat.projectId, title: seat.projectTitle, role: seat.councilRoleLabel, waiting: "Lập kết luận hội đồng IRB", action: "Lập kết luận" }];
+    }
+    if (seat.myReviewStatus === "submitted") return [];
+    return [{ key: `irb-seat-${seat.memberId}`, projectId: seat.projectId, title: seat.projectTitle, role: seat.councilRoleLabel, waiting: "Gửi nhận xét hội đồng IRB", action: "Gửi nhận xét" }];
+  });
+  const actionCount = approvals.length + data.tasks.length + summary.projectTasks.length + irbSeatTasks.length + (data.registrations ? 1 : 0);
+  const irbActiveTotal = summary.irb.pendingFormation + summary.irb.inProgress + summary.irb.supplementRequested;
   const scopeLabel = lead ? t("trong phạm vi quản lý của bạn") : t("bạn được giao");
   const myStage = data.role === "RESEARCH_BOARD_HEAD" ? "BOARD_REVIEW" : data.role === "RESEARCH_MANAGEMENT_HEAD" ? "HEAD_REVIEW" : null;
   const blockedAtMyStage = myStage ? Math.max(0, (data.approvals?.pendingByStage[myStage] ?? 0) - approvals.filter((item) => item.stage === myStage).length) : 0;
@@ -186,6 +201,13 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
               {nearestOpen ? (nearestOpen.daysLeft > 0 ? tf("Gần nhất đóng sau {days} ngày", { days: nearestOpen.daysLeft }) : t("Đến hạn đóng hôm nay")) : t("Không có đợt đang mở")}
             </p>
           </div>
+          {(irbActiveTotal > 0 || summary.irb.certified > 0) ? (
+            <div>
+              <dt>{t("Hội đồng Đạo đức (IRB)")}</dt>
+              <dd>{irbActiveTotal}</dd>
+              <p>{tf("{certified} đã cấp giấy · {forming} chờ lập · {supplement} cần bổ sung", { certified: summary.irb.certified, forming: summary.irb.pendingFormation, supplement: summary.irb.supplementRequested })}</p>
+            </div>
+          ) : null}
         </dl>
       </section>
 
@@ -193,25 +215,28 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
         <SectionCard title={t("Việc cần xử lý")} subtitle={t("Việc đang chờ bạn thao tác, sau đó là các hồ sơ cần theo dõi")}>
           {actionCount ? (
             <ol className="ops-dash-queue">
-              {approvals.map((submission) => (
-                <li key={submission.id}>
-                  <div className="ops-dash-queue-who">
-                    <Link className="record-title" href={`/${submission.subjectType === "project" ? "projects" : "proposals"}/${submission.subjectId}`}>
-                      {submission.title}
-                    </Link>
-                    <span className="record-meta">
-                      {tf("{kind} · lập bởi {name}", { kind: submission.kindLabel, name: submission.submittedByName || t("không rõ") })}
-                    </span>
-                  </div>
-                  <div className="ops-dash-queue-state">
-                    <span className="ops-dash-pill tone-pending">{submission.stageLabel}</span>
-                    <span className="ops-dash-wait">{tf("Trình từ {date}", { date: fullDate.format(new Date(submission.updatedAt)) })}</span>
-                  </div>
-                  <div className="ops-dash-queue-next">
-                    <Link href={`/${submission.subjectType === "project" ? "projects" : "proposals"}/${submission.subjectId}`}>{t("Xem tờ trình")}</Link>
-                  </div>
-                </li>
-              ))}
+              {approvals.map((submission) => {
+                const href = approvalSubmissionHref(submission);
+                return (
+                  <li key={submission.id}>
+                    <div className="ops-dash-queue-who">
+                      <Link className="record-title" href={href}>
+                        {submission.title}
+                      </Link>
+                      <span className="record-meta">
+                        {tf("{kind} · lập bởi {name}", { kind: submission.kindLabel, name: submission.submittedByName || t("không rõ") })}
+                      </span>
+                    </div>
+                    <div className="ops-dash-queue-state">
+                      <span className="ops-dash-pill tone-pending">{submission.stageLabel}</span>
+                      <span className="ops-dash-wait">{tf("Trình từ {date}", { date: fullDate.format(new Date(submission.updatedAt)) })}</span>
+                    </div>
+                    <div className="ops-dash-queue-next">
+                      <Link href={href}>{submission.actions.sign ? t("Xem và ký") : t("Xem tờ trình")}</Link>
+                    </div>
+                  </li>
+                );
+              })}
               {data.tasks.map((task) => (
                 <li key={task.proposal.id}>
                   <div className="ops-dash-queue-who">
@@ -246,20 +271,39 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                   </div>
                 </li>
               ) : null}
-              {summary.projectTasks.map((task) => (
-                <li key={task.key}>
+              {summary.projectTasks.map((task) => {
+                const href = task.href ?? `/projects/${task.projectId}`;
+                return (
+                  <li key={task.key}>
+                    <div className="ops-dash-queue-who">
+                      <Link className="record-title" href={href}>
+                        {task.title}
+                      </Link>
+                      <span className="record-meta">{t("Đề tài đang thực hiện")}</span>
+                    </div>
+                    <div className="ops-dash-queue-state">
+                      <span className="ops-dash-pill tone-pending">{t(task.waiting)}</span>
+                      {task.due ? <span className={task.overdue ? "ops-dash-wait is-late" : "ops-dash-wait"}>{task.overdue ? tf("Quá hạn {date}", { date: fullDate.format(new Date(task.due)) }) : tf("Hạn {date}", { date: fullDate.format(new Date(task.due)) })}</span> : null}
+                    </div>
+                    <div className="ops-dash-queue-next">
+                      <Link href={href}>{t(task.action ?? "Mở đề tài")}</Link>
+                    </div>
+                  </li>
+                );
+              })}
+              {irbSeatTasks.map((seat) => (
+                <li key={seat.key}>
                   <div className="ops-dash-queue-who">
-                    <Link className="record-title" href={`/projects/${task.projectId}`}>
-                      {task.title}
+                    <Link className="record-title" href={`/projects/${seat.projectId}/irb-council`}>
+                      {seat.title}
                     </Link>
-                    <span className="record-meta">{t("Đề tài đang thực hiện")}</span>
+                    <span className="record-meta">{tf("Hội đồng Đạo đức (IRB) · {role}", { role: t(seat.role) })}</span>
                   </div>
                   <div className="ops-dash-queue-state">
-                    <span className="ops-dash-pill tone-pending">{t(task.waiting)}</span>
-                    {task.due ? <span className={task.overdue ? "ops-dash-wait is-late" : "ops-dash-wait"}>{task.overdue ? tf("Quá hạn {date}", { date: fullDate.format(new Date(task.due)) }) : tf("Hạn {date}", { date: fullDate.format(new Date(task.due)) })}</span> : null}
+                    <span className="ops-dash-pill tone-pending">{t(seat.waiting)}</span>
                   </div>
                   <div className="ops-dash-queue-next">
-                    <Link href={`/projects/${task.projectId}`}>{t("Mở đề tài")}</Link>
+                    <Link href={`/projects/${seat.projectId}/irb-council`}>{t(seat.action)}</Link>
                   </div>
                 </li>
               ))}

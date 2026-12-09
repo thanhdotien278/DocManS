@@ -402,6 +402,28 @@ export function DashboardAnalytics() {
                 {tf("{accepted} đã nghiệm thu · {pending} chờ nghiệm thu", { accepted: bundle.stats.products.accepted, pending: bundle.stats.products.pendingAcceptance })}
               </span>
             </button>
+
+            {bundle.stats.irb ? (
+              <div className={`dash-kpi-card ${bundle.stats.irb.rejected > 0 ? "is-danger" : ""}`}>
+                <span className="dash-kpi-label">{t("Hội đồng Đạo đức (IRB)")}</span>
+                <strong className="dash-kpi-value">{number.format(bundle.stats.irb.certified)}</strong>
+                <span className="dash-kpi-meta">
+                  {tf("{active} đang xét/lập · {supplement} cần bổ sung · {rejected} không thông qua", {
+                    active: bundle.stats.irb.pendingEthics + bundle.stats.irb.inApproval + bundle.stats.irb.established,
+                    supplement: bundle.stats.irb.supplementRequested,
+                    rejected: bundle.stats.irb.rejected
+                  })}
+                  {bundle.stats.irb.myPendingInvitations + bundle.stats.irb.myPendingReviews + bundle.stats.irb.myPendingConclusions > 0
+                    ? ` · ${tf("{count} việc IRB của tôi", {
+                        count:
+                          bundle.stats.irb.myPendingInvitations +
+                          bundle.stats.irb.myPendingReviews +
+                          bundle.stats.irb.myPendingConclusions
+                      })}`
+                    : ""}
+                </span>
+              </div>
+            ) : null}
           </section>
 
           <h2 className="dash-section-title">{t("Đề tài đang quản lý")}</h2>

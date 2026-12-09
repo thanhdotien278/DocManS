@@ -180,10 +180,30 @@ async function assertStageActor(tx: Prisma.TransactionClient, actor: SafeUserCon
 }
 
 /** Hành động backend cho phép trên tờ trình này (UI chỉ hiển thị, không suy diễn quyền). */
-export async function resolveApprovalActions(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow) {
+export async function resolveApprovalActions(
+  tx: Prisma.TransactionClient,
+  actor: SafeUserContext,
+  row: ApprovalSubmissionRow
+): Promise<{ advance: boolean; return: boolean; sign?: boolean }> {
   if (row.status !== "PENDING") return { advance: false, return: false };
+  if (row.stage === "LEADERSHIP") {
+    const canSign =
+      row.submittedById !== actor.id &&
+      canSignApproval(actor, row.signer) &&
+      !(await actorConflicted(tx, actor, row));
+    return canSign ? { advance: false, return: false, sign: true } : { advance: false, return: false };
+  }
   const allowed = await assertStageActor(tx, actor, row).then(() => true, () => false);
   return { advance: allowed, return: allowed };
+}
+
+export function approvalSubjectHref(row: Pick<ApprovalSubmissionRow, "kind" | "subjectType" | "subjectId">): string {
+  if (row.subjectType === "project") {
+    if (row.kind === "ACCEPTANCE_COUNCIL") return `/projects/${row.subjectId}/acceptance-council`;
+    if (row.kind === "IRB_COUNCIL" || row.kind === "IRB_CERTIFICATE") return `/projects/${row.subjectId}/irb-council`;
+    return `/projects/${row.subjectId}`;
+  }
+  return `/proposals/${row.subjectId}`;
 }
 
 async function loadPending(tx: Prisma.TransactionClient, id: string, expectedStage: ApprovalStage) {
@@ -241,14 +261,7 @@ async function notifyApprovalStep(tx: Prisma.TransactionClient, actor: SafeUserC
     sourceType: "approval" as const,
     sourceId: row.id,
     idempotencyKey: `approval:${row.id}:${step.action}:${step.stage}`,
-    link:
-      row.kind === "ACCEPTANCE_COUNCIL"
-        ? `/projects/${row.subjectId}/acceptance-council`
-        : (row.kind === "IRB_COUNCIL" || row.kind === "IRB_CERTIFICATE") && row.subjectType === "project"
-          ? `/projects/${row.subjectId}/irb-council`
-          : row.subjectType === "project"
-            ? `/projects/${row.subjectId}`
-            : `/proposals/${row.subjectId}`
+    link: approvalSubjectHref(row)
   };
   const kindLabel = APPROVAL_KIND_LABELS[row.kind] ?? row.kind;
   const closedTitle = CLOSED_TITLES[step.toStatus];

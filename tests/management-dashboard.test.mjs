@@ -25,7 +25,18 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
           { id: "rq-1", requestType: "extension", status: "under_staff_review", allowedActions: ["project.request.review"], responseDeadline: "2026-11-14T00:00:00.000Z" },
           { id: "rq-2", requestType: "adjustment", status: "under_staff_review", allowedActions: [] }
         ],
-        reports: [{ id: "rp-1", awaitingAction: "officer", allowedActions: ["project.report.review"], responseOverdue: false }]
+        reports: [{ id: "rp-1", awaitingAction: "officer", allowedActions: ["project.report.review"], responseOverdue: false }],
+        ethicsDossier: { id: "ed-1", status: "submitted", version: 1, submittedAt: "2026-11-10T00:00:00.000Z" },
+        irbSummary: null,
+        viewerAuthorization: { allowedActions: ["irb-council.invite"] }
+      },
+      {
+        id: "pr-2", title: "Đề tài B", overdue: false, approaching: false, nearestDeadline: null,
+        requests: [],
+        reports: [],
+        ethicsDossier: { id: "ed-2", status: "submitted", version: 1, submittedAt: "2026-11-10T00:00:00.000Z" },
+        irbSummary: { councilId: "c-2", roundNumber: 1, status: "established", plannedMeetingDate: null, establishedAt: "2026-11-12T00:00:00.000Z", establishmentDecisionNumber: null, finalizedConclusion: { revision: 1, decision: "approved", finalizedAt: "2026-11-13T00:00:00.000Z" }, certificate: null, pendingApproval: null },
+        viewerAuthorization: { allowedActions: ["irb-council.submit-certificate"] }
       }
     ],
     intakePeriods: [
@@ -46,11 +57,14 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   // Chỉ là việc của CV khi backend cho phép hành động.
   assert.deepEqual(summary.projectTasks.map((task) => [task.key, task.waiting, task.overdue]), [
     ["request-rq-1", "Xem xét đề nghị gia hạn", true],
-    ["report-rp-1", "Xem xét báo cáo tiến độ", false]
+    ["report-rp-1", "Xem xét báo cáo tiến độ", false],
+    ["irb-form-pr-1", "Lập thành phần hội đồng IRB", false],
+    ["irb-cert-pr-2", "Trình cấp Giấy chứng nhận IRB", false]
   ]);
+  assert.deepEqual(summary.irb, { pendingFormation: 1, inProgress: 1, certified: 0, supplementRequested: 0 });
   assert.equal(summary.intakes.length, 1);
   assert.equal(summary.intakes[0].daysLeft, 6);
   assert.equal(summary.intakes[0].proposals, 3);
   assert.ok(Math.abs(summary.intakes[0].elapsed - 0.7125) < 1e-9);
-  assert.deepEqual([summary.projects.total, summary.projects.overdue], [1, 1]);
+  assert.deepEqual([summary.projects.total, summary.projects.overdue], [2, 1]);
 });
