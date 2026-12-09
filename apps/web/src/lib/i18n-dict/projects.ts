@@ -656,5 +656,13 @@ export const EN: Record<string, string> = {
   "Xem và ký": "Review and sign",
   "Đã khóa theo bản nộp": "Pinned to submission",
   "Chủ nhiệm đã nộp lại phiên bản hồ sơ y đức mới; đang chờ Thư ký hội đồng IRB lập và chốt bản kết luận mới.": "The PI has resubmitted a new ethics dossier version; awaiting the IRB secretary to prepare and finalize the new conclusion.",
+  "Hồ sơ y đức đang yêu cầu bổ sung trước khi lập hội đồng IRB.": "Ethics dossier requires supplementation before forming an IRB committee.",
+  "Kết luận IRB vòng {round}: Không thông qua": "IRB Conclusion (Round {round}): Not approved",
+  " · Hạn bổ sung: {deadline}": " · Supplement deadline: {deadline}",
+  "Chờ Trưởng ban QLKH rà soát": "Awaiting Science Management Board Head review",
+  "Chờ Trưởng phòng KHQS duyệt": "Awaiting Military Science Department Head approval",
+  "Chờ Ban giám đốc ký": "Awaiting Board of Directors signature",
+  "Giám đốc": "Director",
+  "Giám đốc hoặc Phó GĐ phụ trách Khoa học": "Director or Science Deputy Director",
   "Hồ sơ nghiệm thu đang bị chặn nộp do kết luận Hội đồng Đạo đức (IRB) là Không thông qua.": "Acceptance dossier submission is blocked because the IRB conclusion is Not approved."
 };

@@ -123,6 +123,16 @@ test("queue lists only the tờ trình the viewer can act on now; stage counts f
   assert.deepEqual(await ids(people.board), []);
   const [queued] = (await routing.queue(people.head)).submissions.filter((item) => item.id === submission.id);
   assert.deepEqual([queued.stage, queued.actions], ["HEAD_REVIEW", { advance: true, return: true }]);
+
+  // Story 22.7 [P14]: Ở LEADERSHIP, tờ trình DIRECTOR-only (DECISION_PACKAGE) chỉ vào queue của GĐ (sign=true), loại trừ PGĐ-KH.
+  const pkg = await open(people.staff, "DECISION_PACKAGE");
+  await advance(people.board, pkg);
+  await advance(people.head, pkg);
+  const directorPkg = (await routing.queue(people.director)).submissions.find((item) => item.id === pkg.id);
+  const sciencePkg = (await routing.queue(people.science)).submissions.find((item) => item.id === pkg.id);
+  assert.ok(directorPkg, "GĐ thấy tờ trình DECISION_PACKAGE ở bước LEADERSHIP");
+  assert.equal(directorPkg.actions.sign, true);
+  assert.equal(sciencePkg, undefined, "PGĐ-KH không thấy tờ trình DIRECTOR-only ở bước LEADERSHIP");
 });
 
 test("TB-authored goes to TP; TP-authored still goes through TB; nobody reviews their own", async () => {

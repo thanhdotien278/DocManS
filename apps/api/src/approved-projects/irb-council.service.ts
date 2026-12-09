@@ -262,11 +262,24 @@ export class IrbCouncilService {
 
   /** Story 22.7: Ghế hội đồng IRB còn hiệu lực (đang mời hoặc đã nhận lời) thuộc vòng hiện hành của chính người xem. */
   async mySeats(actor: SafeUserContext) {
+    const now = new Date();
     const rows = await this.prisma.irbCouncilMember.findMany({
       where: {
         userId: actor.id,
         invitationStatus: { in: IRB_SEAT_STATUSES },
-        council: { status: { not: "superseded" } }
+        council: {
+          status: { not: "superseded" },
+          project: {
+            members: {
+              none: {
+                userId: actor.id,
+                status: "ACTIVE",
+                effectiveFrom: { lte: now },
+                OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }]
+              }
+            }
+          }
+        }
       },
       include: {
         council: {
@@ -276,34 +289,49 @@ export class IrbCouncilService {
             status: true,
             plannedMeetingDate: true,
             establishedAt: true,
-            project: { select: { id: true, code: true, title: true, status: true } },
+            project: {
+              select: {
+                id: true,
+                code: true,
+                title: true,
+                status: true,
+                ethicsDossier: { select: { status: true } }
+              }
+            },
             reviews: { where: { reviewerUserId: actor.id }, select: { status: true } },
-            conclusions: { orderBy: { revision: "desc" }, take: 1, select: { status: true, decision: true } },
+            conclusions: { orderBy: { revision: "desc" }, select: { status: true, decision: true } },
             certificates: { take: 1, select: { id: true, certificateNumber: true } }
           }
         }
       },
       orderBy: { invitedAt: "desc" }
     });
-    return rows.map((row) => ({
-      memberId: row.id,
-      councilId: row.councilId,
-      roundNumber: row.council.roundNumber,
-      councilStatus: row.council.status,
-      projectId: row.projectId,
-      projectCode: row.council.project.code ?? null,
-      projectTitle: row.council.project.title,
-      projectStatus: row.council.project.status,
-      councilRole: row.councilRole,
-      councilRoleLabel: IRB_ROLE_LABELS[row.councilRole as IrbCouncilRole] ?? row.councilRole,
-      invitationStatus: row.invitationStatus,
-      invitedAt: row.invitedAt.toISOString(),
-      plannedMeetingDate: row.council.plannedMeetingDate?.toISOString() ?? null,
-      establishedAt: (row.council.establishedAt ?? row.councilEstablishedAt)?.toISOString() ?? null,
-      myReviewStatus: row.councilRole === "council_secretary" ? null : (row.council.reviews?.[0]?.status ?? "pending"),
-      latestConclusionStatus: row.council.status === "established" ? (row.council.conclusions?.[0]?.status ?? null) : null,
-      hasCertificate: (row.council.certificates?.length ?? 0) > 0
-    }));
+    return rows.map((row) => {
+      const conclusions = row.council.conclusions ?? [];
+      const establishedAccepted = row.council.status === "established" && row.invitationStatus === "accepted";
+      const reviewsLocked = row.council.status === "established" && conclusions.some((item) => item.status === "finalized");
+      return {
+        memberId: row.id,
+        councilId: row.councilId,
+        roundNumber: row.council.roundNumber,
+        councilStatus: row.council.status,
+        projectId: row.projectId,
+        projectCode: row.council.project.code ?? null,
+        projectTitle: row.council.project.title,
+        projectStatus: establishedAccepted ? row.council.project.status : null,
+        councilRole: row.councilRole,
+        councilRoleLabel: IRB_ROLE_LABELS[row.councilRole as IrbCouncilRole] ?? row.councilRole,
+        invitationStatus: row.invitationStatus,
+        canRespond: row.invitationStatus === "invited" && row.council.status === "draft" && row.council.project.ethicsDossier?.status === "submitted",
+        invitedAt: row.invitedAt.toISOString(),
+        plannedMeetingDate: row.council.plannedMeetingDate?.toISOString() ?? null,
+        establishedAt: (row.council.establishedAt ?? row.councilEstablishedAt)?.toISOString() ?? null,
+        myReviewStatus: row.councilRole === "council_secretary" ? null : (row.council.reviews?.[0]?.status ?? "pending"),
+        latestConclusionStatus: row.council.status === "established" ? (conclusions[0]?.status ?? null) : null,
+        reviewsLocked,
+        hasCertificate: (row.council.certificates?.length ?? 0) > 0
+      };
+    });
   }
 
   private mutateProject<T>(

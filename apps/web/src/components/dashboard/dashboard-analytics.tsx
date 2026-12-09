@@ -405,7 +405,7 @@ export function DashboardAnalytics() {
 
             {bundle.stats.irb ? (
               <div className={`dash-kpi-card ${bundle.stats.irb.rejected > 0 ? "is-danger" : ""}`}>
-                <span className="dash-kpi-label">{t("Hội đồng Đạo đức (IRB)")}</span>
+                <span className="dash-kpi-label">{t("Giấy chứng nhận đạo đức (IRB)")}</span>
                 <strong className="dash-kpi-value">{number.format(bundle.stats.irb.certified)}</strong>
                 <span className="dash-kpi-meta">
                   {tf("{active} đang xét/lập · {supplement} cần bổ sung · {rejected} không thông qua", {

@@ -59,6 +59,7 @@ function reviewItems(assignments: ReviewerQueueItem[]): WorkItem[] {
 function irbSeatItems(seats: IrbCouncilSeat[]): WorkItem[] {
   return seats.flatMap((seat) => {
     if (seat.invitationStatus === "invited") {
+      if (seat.canRespond === false) return [];
       return [{
         key: `irb-invite-${seat.memberId}`,
         record: seat.projectTitle,
@@ -83,7 +84,7 @@ function irbSeatItems(seats: IrbCouncilSeat[]): WorkItem[] {
         action: "Lập kết luận"
       }];
     }
-    if (seat.myReviewStatus === "submitted") return [];
+    if (seat.reviewsLocked || seat.myReviewStatus === "submitted") return [];
     return [{
       key: `irb-review-${seat.memberId}`,
       record: seat.projectTitle,
@@ -120,7 +121,7 @@ function projectItems(projects: ProjectRecord[]): WorkItem[] {
         meta: "Hồ sơ đạo đức (IRB)",
         waiting: "Bổ sung và nộp lại hồ sơ y đức",
         due: deadline,
-        overdue: !!deadline && Date.parse(deadline) < Date.now(),
+        overdue: !!deadline && !Number.isNaN(Date.parse(deadline)) && Date.parse(deadline) + 86_400_000 <= Date.now(),
         href: `/projects/${project.id}/ethics-dossier`,
         action: "Bổ sung hồ sơ"
       });

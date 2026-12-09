@@ -80,15 +80,15 @@ export function ApprovalQueuePanel() {
                 <li className="work-item" key={item.id}>
                   <div className="work-item-record">
                     <Link className="record-title" href={href}>{item.title}</Link>
-                    <span className="record-meta">{tf("{kind} · {name} trình ngày {date}", { kind: item.kindLabel, name: item.submittedByName, date: formatDate(item.createdAt, t("Chưa có")) })}</span>
+                    <span className="record-meta">{tf("{kind} · {name} trình ngày {date}", { kind: t(item.kindLabel), name: item.submittedByName, date: formatDate(item.createdAt, t("Chưa có")) })}</span>
                   </div>
                   <div className="work-item-step">
                     <span className="work-item-label">{t("Bước hiện tại")}</span>
-                    <strong>{item.stageLabel}</strong>
+                    <strong>{t(item.stageLabel)}</strong>
                   </div>
                   <div className="work-item-step">
                     <span className="work-item-label">{t("Người ký")}</span>
-                    <span>{item.signerLabel}</span>
+                    <span>{t(item.signerLabel)}</span>
                   </div>
                   <Link className="button primary" href={href}>{item.actions.sign ? t("Xem và ký") : t("Mở hồ sơ")}</Link>
                 </li>

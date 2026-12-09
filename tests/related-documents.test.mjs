@@ -2004,6 +2004,9 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
               uploadProjectFile: async () => ({ id: "f1", fileName: "f1" })
             };
           }
+          if (specifier === "@/lib/irb-council-api") {
+            return { IRB_COUNCIL_STATUS_LABELS: {}, IRB_RECOMMENDATION_LABELS: {} };
+          }
           throw new Error(`Unexpected import in ProjectDetail: ${specifier}`);
         }
       };
