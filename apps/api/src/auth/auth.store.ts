@@ -23,7 +23,7 @@ export class AuthStore {
     const user = await this.prisma.user.findFirst({
       where: { OR: [{ usernameKey: identifier }, { credentialEmail: identifier }] },
       include: {
-        organizationScopes: { include: { organizationUnit: true } },
+        organizationScopes: { include: { organizationUnit: true }, orderBy: { isPrimary: "desc" } },
         researcherProfile: { select: { id: true, status: true } },
         unitPositions: { include: { organizationUnit: { select: { name: true, unitType: true, status: true } } }, orderBy: { createdAt: "asc" } }
       }
@@ -49,7 +49,7 @@ export class AuthStore {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
-        organizationScopes: { include: { organizationUnit: true } },
+        organizationScopes: { include: { organizationUnit: true }, orderBy: { isPrimary: "desc" } },
         researcherProfile: { select: { id: true, status: true } },
         unitPositions: { include: { organizationUnit: { select: { name: true, unitType: true, status: true } } }, orderBy: { createdAt: "asc" } }
       }
@@ -267,13 +267,14 @@ export class AuthStore {
     }
     const systemRole = user.systemRole as SystemRole;
     const organizationScopes =
-      user.organizationScopes
-        ?.filter((scope) => scope.organizationUnit.status === "active")
+      [...(user.organizationScopes ?? [])]
+        .filter((scope) => scope.organizationUnit.status === "active")
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
         .map((scope) => ({
           id: scope.organizationUnit.id,
           code: scope.organizationUnit.code,
           name: scope.organizationUnit.name
-        })) ?? [];
+        }));
 
     if (organizationScopes.length === 0) {
       return null;
