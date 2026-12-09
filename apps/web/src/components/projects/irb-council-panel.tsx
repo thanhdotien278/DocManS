@@ -2,21 +2,28 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Calendar, UserMinus, UserPlus } from "lucide-react";
+import { Calendar, FileText, Send, UserMinus, UserPlus } from "lucide-react";
+import { RoutingStatus } from "@/components/approvals/routing-status";
 import { useSession } from "@/components/auth/session-provider";
+import { OfficialDocumentDialog } from "@/components/research-proposals/official-document-dialog";
 import { ReasonDialog } from "@/components/research-proposals/proposal-council-panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import { buildDecisionHtml } from "@/lib/decision-document";
+import { irbCouncilDecisionDocument } from "@/lib/decision-templates";
 import { useI18n } from "@/lib/i18n";
+import { INSTITUTION_NAME } from "@/lib/institution";
 import {
   IRB_COUNCIL_ROLES,
   IRB_COUNCIL_ROLE_LABELS,
+  decideIrbCouncil,
   getIrbCouncil,
   inviteIrbMember,
   irbCouncilCandidates,
   respondIrbInvitation,
   revokeIrbMember,
   saveIrbCouncilDraft,
+  submitIrbCouncil,
   type IrbApiError,
   type IrbCandidate,
   type IrbCouncilMember,
@@ -24,6 +31,7 @@ import {
   type IrbCouncilView
 } from "@/lib/irb-council-api";
 import { INVITATION_STATUS_LABELS, projectStatusLabel } from "@/lib/projects-api";
+import { exportIrbCouncilDecisionWord } from "@/lib/word-export";
 
 const INVITATION_TONE: Record<string, string> = {
   invited: "warning",
@@ -35,6 +43,9 @@ const INVITATION_TONE: Record<string, string> = {
 type DialogKind =
   | { type: "revoke"; memberId: string; name: string }
   | { type: "decline"; memberId: string }
+  | { type: "sign" }
+  | { type: "return" }
+  | { type: "reject" }
   | null;
 
 function formatDate(value?: string | null) {
@@ -58,9 +69,12 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
+  const [details, setDetails] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<DialogKind>(null);
+  const [docModal, setDocModal] = useState(false);
+  const [submitNote, setSubmitNote] = useState("");
 
   const [meetingDate, setMeetingDate] = useState("");
   const [role, setRole] = useState<IrbCouncilRole | "">("");
@@ -102,7 +116,9 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   const openRoles = structure
     ? IRB_COUNCIL_ROLES.filter((item) => live.filter((row) => row.councilRole === item).length < structure[item])
     : [];
-  const forming = !!view && view.readsProject && view.ethicsDossierStatus === "submitted" && !view.establishedAt && view.status !== "in_approval";
+  const approval = view?.approval ?? null;
+  const pending = approval?.status === "PENDING" || view?.status === "in_approval";
+  const forming = !!view && view.readsProject && view.ethicsDossierStatus === "submitted" && !view.establishedAt && !pending;
   const canInvite = forming && can("invite");
   const activeRole = openRoles.includes(role as IrbCouncilRole) ? role : "";
   const inviteBlocked = !activeRole ? t("Chọn vị trí còn trống để mời.") : !userId ? t("Chọn người được mời.") : "";
@@ -186,10 +202,12 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
     const apiError = thrown as IrbApiError;
     setError(apiError?.message ?? t("Không thể thực hiện thao tác."));
     setStale(apiError?.code === "CONTEXT_VERSION_MISMATCH");
+    setDetails(apiError?.code === "COUNCIL_NOT_READY" ? apiError.blockers ?? [] : []);
   }
 
   async function run(work: () => Promise<unknown>, success: string) {
     setError("");
+    setDetails([]);
     setMessage("");
     setStale(false);
     setBusy(true);
@@ -225,18 +243,34 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
     }, t("Đã gửi lời mời tham gia hội đồng IRB."));
   }
 
-  async function dialogAction(reason: string) {
+  async function dialogAction(reason: string, decisionNumber?: string) {
     if (!dialog) return;
     const version = view!.contextVersion;
+    const done = {
+      revoke: t("Đã thu hồi lời mời."),
+      decline: "",
+      sign: t("Đã ký quyết định thành lập hội đồng IRB."),
+      return: t("Đã trả lại tờ trình thành lập hội đồng IRB."),
+      reject: t("Đã từ chối tờ trình thành lập hội đồng IRB.")
+    }[dialog.type];
     try {
       if (dialog.type === "revoke") {
         await revokeIrbMember(projectId, dialog.memberId, reason, version);
-      } else {
+      } else if (dialog.type === "decline") {
         await respondIrbInvitation(projectId, dialog.memberId, "decline", reason);
+      } else {
+        const decision = dialog.type === "sign" ? "approve" : dialog.type;
+        await decideIrbCouncil(
+          projectId,
+          decision,
+          reason,
+          version,
+          dialog.type === "sign" ? decisionNumber : undefined
+        );
       }
     } catch (thrown) {
       const code = (thrown as IrbApiError)?.code;
-      if (code === "CONTEXT_VERSION_MISMATCH") {
+      if (code === "CONTEXT_VERSION_MISMATCH" || code === "COUNCIL_NOT_READY") {
         setDialog(null);
         fail(thrown);
         return;
@@ -250,8 +284,9 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
       return;
     }
     setError("");
+    setDetails([]);
     setStale(false);
-    setMessage(t("Đã thu hồi lời mời."));
+    setMessage(done);
     await refresh();
   }
 
@@ -360,22 +395,59 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   }
 
   const showRevoke = forming && can("revoke");
+  const submitVisible = forming && (can("submit") || !!lockedReason("submit"));
+  const submitBlocked = !can("submit")
+    ? lockedReason("submit")
+    : view.blockers.length
+      ? t("Chưa đủ điều kiện trình: xem danh sách điều kiện.")
+      : "";
+  const signVisible = pending && (can("sign") || !!lockedReason("sign"));
   const subtitleBase = view.establishedAt
     ? tf("Đã thành lập ngày {date}", { date: formatDate(view.establishedAt) })
-    : view.status === "in_approval"
-      ? t("Đang trình ký thành lập")
+    : pending
+      ? approval
+        ? tf("Đang trình · {stage}", { stage: t(approval.stageLabel) })
+        : t("Đang trình ký thành lập")
       : t("Đang lập hội đồng");
+  const subtitleWithDecision = view.establishmentDecisionNumber
+    ? tf("{base} · Số QĐ: {number}", { base: subtitleBase, number: view.establishmentDecisionNumber })
+    : subtitleBase;
   const subtitle = [
-    subtitleBase,
+    subtitleWithDecision,
     view.projectCode ? tf("Mã: {code}", { code: view.projectCode }) : null,
     view.projectStatus ? tf("Đề tài: {status}", { status: t(projectStatusLabel(view.projectStatus)) }) : null
   ]
     .filter(Boolean)
     .join(" · ");
 
+  const decisionMembers = live.filter((member) => member.invitationStatus !== "declined");
+  const irbDecisionInput = {
+    project: {
+      code: view.projectCode,
+      title: view.projectTitle || "Đề tài nghiên cứu",
+      piName: view.piName,
+      unitName: view.hostOrganizationUnitName,
+      startDate: view.startDate,
+      endDate: view.endDate
+    },
+    decisionNumber: view.establishmentDecisionNumber,
+    decidedAt: view.decidedAt ?? view.establishedAt,
+    decidedByName: view.decidedByName,
+    decidedByRole: view.decidedByRole,
+    plannedMeetingDate: view.plannedMeetingDate,
+    members: decisionMembers.map((member) => ({
+      displayName: member.displayName,
+      militaryRank: member.militaryRank,
+      academicTitle: member.academicTitle,
+      unit: member.unit,
+      councilRole: member.councilRole,
+      councilRoleLabel: member.councilRoleLabel
+    }))
+  };
+
   const badge = view.establishedAt ? (
     <span className="status-badge success">{t("Đã thành lập")}</span>
-  ) : view.status === "in_approval" ? (
+  ) : pending ? (
     <span className="status-badge info">{t("Đang trình ký")}</span>
   ) : (
     <span className="status-badge warning">{t("Đang lập")}</span>
@@ -410,12 +482,22 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   return (
     <div className="form-section-inline">
       <div className="button-row">
-        <Link className="button" href={`/projects/${projectId}`}>
-          {t("Quay lại đề tài")}
-        </Link>
-        <Link className="button" href={`/projects/${projectId}/ethics-dossier`}>
-          {t("Mở hồ sơ đạo đức")}
-        </Link>
+        {view.readsProject ? (
+          <Link className="button" href={`/projects/${projectId}`}>
+            {t("Quay lại đề tài")}
+          </Link>
+        ) : null}
+        {view.readsProject ? (
+          <Link className="button" href={`/projects/${projectId}/ethics-dossier`}>
+            {t("Mở hồ sơ đạo đức")}
+          </Link>
+        ) : null}
+        {view.readsProject && decisionMembers.length > 0 ? (
+          <button className="button secondary" type="button" onClick={() => setDocModal(true)}>
+            <FileText size={16} aria-hidden="true" />
+            {t("Xem & Xuất QĐ thành lập HĐ IRB")}
+          </button>
+        ) : null}
       </div>
 
       <SectionCard title={view.projectTitle || t("Hội đồng Đạo đức (IRB)")} subtitle={subtitle} action={badge}>
@@ -464,6 +546,13 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
             </>
           ) : null}
         </p>
+        {details.length ? (
+          <ul className="plain-list form-error">
+            {details.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
         {message ? (
           <p className="state-message success" role="status" ref={statusRef} tabIndex={-1}>
             {message}
@@ -503,6 +592,15 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
               </button>
             </div>
           </div>
+        ) : null}
+
+        {pending && view.readsProject && approval ? (
+          <p className="state-message warning" role="status">
+            {tf(
+              "Danh sách bị khóa khi trình ký ({stage}). Trưởng ban, Trưởng phòng chuyển bước ở mục \"Tờ trình qua Phòng KHQS\" bên dưới.",
+              { stage: t(approval.stageLabel) }
+            )}
+          </p>
         ) : null}
 
         {canInvite ? (
@@ -602,6 +700,15 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           />
         )}
 
+        {pending && view.readsProject && approval ? (
+          <p className="state-message warning" role="status">
+            {tf(
+              "Danh sách bị khóa khi trình ký ({stage}). Trưởng ban, Trưởng phòng chuyển bước ở mục \"Tờ trình qua Phòng KHQS\" bên dưới.",
+              { stage: t(approval.stageLabel) }
+            )}
+          </p>
+        ) : null}
+
         {canInvite ? (
           <form className="admin-form compact-form" onSubmit={invite} aria-label={t("Mời thành viên hội đồng IRB")}>
             <div className="section-mini-heading">{t("Mời thành viên")}</div>
@@ -684,7 +791,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           <p className="record-meta">{lockedReason("invite")}</p>
         ) : null}
 
-        {forming ? (
+        {forming && view.readsProject ? (
           <div className="form-section-inline">
             <div className="section-mini-heading">{t("Điều kiện hoàn thiện thành phần")}</div>
             {view.blockers.length ? (
@@ -700,7 +807,92 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
             )}
           </div>
         ) : null}
+
+        {submitVisible ? (
+          <div className="admin-form compact-form">
+            {can("submit") ? (
+              <label className="field">
+                <span>{t("Ghi chú trình (tùy chọn)")}</span>
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={submitNote}
+                  disabled={busy}
+                  onChange={(event) => setSubmitNote(event.target.value)}
+                />
+              </label>
+            ) : null}
+            <button
+              className="button primary"
+              type="button"
+              disabled={busy || !!submitBlocked}
+              title={submitBlocked || undefined}
+              onClick={() =>
+                void run(async () => {
+                  await submitIrbCouncil(projectId, submitNote.trim(), view.contextVersion);
+                  setSubmitNote("");
+                }, t("Đã lập tờ trình thành lập hội đồng IRB."))
+              }
+            >
+              <Send size={16} aria-hidden="true" />
+              {t("Lập tờ trình thành lập hội đồng IRB")}
+            </button>
+            {submitBlocked ? <p className="record-meta">{submitBlocked}</p> : null}
+          </div>
+        ) : null}
+
+        {approval?.lastNote && !view.establishedAt ? (
+          <p className="record-meta">
+            {tf("Ghi chú gần nhất ({stage} · {status}): {note}", {
+              stage: t(approval.stageLabel),
+              status: t(approval.statusLabel),
+              note: approval.lastNote
+            })}
+          </p>
+        ) : null}
+
+        {signVisible ? (
+          <>
+            <div className="button-row">
+              <button
+                className="button primary"
+                type="button"
+                disabled={busy || !can("sign")}
+                title={can("sign") ? undefined : lockedReason("sign")}
+                onClick={() => setDialog({ type: "sign" })}
+              >
+                {t("Ký thành lập")}
+              </button>
+              <button
+                className="button secondary"
+                type="button"
+                disabled={busy || !can("sign")}
+                onClick={() => setDialog({ type: "return" })}
+              >
+                {t("Trả lại")}
+              </button>
+              <button
+                className="button danger"
+                type="button"
+                disabled={busy || !can("sign")}
+                onClick={() => setDialog({ type: "reject" })}
+              >
+                {t("Từ chối")}
+              </button>
+            </div>
+            {!can("sign") ? <p className="record-meta">{lockedReason("sign")}</p> : null}
+          </>
+        ) : null}
       </SectionCard>
+
+      {approval && view.readsApproval ? (
+        <RoutingStatus
+          subjectType="project"
+          subjectId={projectId}
+          refreshKey={`${approval.id}:${approval.stage}:${approval.status}`}
+          onChanged={() => void refresh()}
+        />
+      ) : null}
 
       {dialog?.type === "revoke" ? (
         <ReasonDialog
@@ -722,6 +914,44 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           onClose={() => setDialog(null)}
         />
       ) : null}
+      {dialog?.type === "sign" ? (
+        <ReasonDialog
+          title={t("Ký thành lập hội đồng đạo đức (IRB)")}
+          description={t("Sau khi ký, hội đồng chính thức có hiệu lực và thành viên được phép đọc hồ sơ đạo đức.")}
+          decisionNumberLabel={t("Số quyết định (tùy chọn)")}
+          confirmLabel={t("Ký thành lập")}
+          onConfirm={dialogAction}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.type === "return" ? (
+        <ReasonDialog
+          title={t("Trả lại tờ trình thành lập hội đồng IRB")}
+          description={t("Hội đồng quay về bản nháp, giữ nguyên danh sách thành viên để chỉnh sửa và trình lại.")}
+          reasonLabel={t("Lý do trả lại")}
+          confirmLabel={t("Trả lại")}
+          onConfirm={dialogAction}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.type === "reject" ? (
+        <ReasonDialog
+          title={t("Từ chối tờ trình thành lập hội đồng IRB")}
+          description={t("Hội đồng quay về bản nháp, giữ nguyên danh sách thành viên để chỉnh sửa và trình lại.")}
+          reasonLabel={t("Lý do từ chối")}
+          confirmLabel={t("Từ chối")}
+          onConfirm={dialogAction}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      <OfficialDocumentDialog
+        isOpen={docModal}
+        onClose={() => setDocModal(false)}
+        title={t("Quyết định thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB)")}
+        subtitle={tf("Quyết định thành lập Hội đồng IRB - {name}", { name: INSTITUTION_NAME })}
+        html={docModal ? buildDecisionHtml(irbCouncilDecisionDocument(irbDecisionInput)) : ""}
+        onDownloadWord={() => exportIrbCouncilDecisionWord(irbDecisionInput)}
+      />
     </div>
   );
 }

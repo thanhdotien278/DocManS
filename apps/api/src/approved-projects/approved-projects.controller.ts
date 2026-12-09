@@ -135,6 +135,18 @@ export class ApprovedProjectsController {
   @Post(":id/irb-council/members/:memberId/respond")
   async respondIrbInvitation(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("memberId") memberId: string, @Body(irbCouncilRespondPipe) body: IrbCouncilRespondDto) { return { irbCouncil: await this.irbCouncil.respond(req.currentUser!, id, memberId, body) }; }
 
+  @Post(":id/irb-council/submit")
+  async submitIrbCouncil(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.submit(req.currentUser!, id, body) }; }
+
+  @Post(":id/irb-council/approve")
+  async approveIrbCouncil(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.decide(req.currentUser!, id, "approve", body) }; }
+
+  @Post(":id/irb-council/return")
+  async returnIrbCouncil(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.decide(req.currentUser!, id, "return", body) }; }
+
+  @Post(":id/irb-council/reject")
+  async rejectIrbCouncil(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.decide(req.currentUser!, id, "reject", body) }; }
+
   @Get(":id/acceptance-dossier")
   async acceptanceDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { acceptanceDossier: await this.acceptance.getDossier(req.currentUser!, id) }; }
 

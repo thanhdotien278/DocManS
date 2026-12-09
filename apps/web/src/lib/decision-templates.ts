@@ -359,3 +359,88 @@ export function acceptanceCouncilDecisionDocument(input: AcceptanceCouncilDecisi
     appendices
   };
 }
+
+export type IrbCouncilDecisionInput = {
+  project: {
+    code?: string | null;
+    title: string;
+    piName?: string | null;
+    unitName?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+  };
+  decisionNumber?: string | null;
+  decidedAt?: string | null;
+  decidedByName?: string | null;
+  decidedByRole?: string | null;
+  plannedMeetingDate?: string | null;
+  members: Array<{
+    displayName: string;
+    militaryRank?: string | null;
+    academicTitle?: string | null;
+    unit?: string | null;
+    councilRole: string;
+    councilRoleLabel?: string | null;
+  }>;
+};
+
+const IRB_ROLE_ORDER = ["council_chair", "reviewer", "committee_member", "council_secretary"];
+const IRB_DECISION_ROLE_LABELS: Record<string, string> = {
+  council_chair: "Chủ tịch Hội đồng",
+  reviewer: "Ủy viên phản biện",
+  committee_member: "Ủy viên",
+  council_secretary: "Ủy viên, Thư ký"
+};
+
+/** Quyết định thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB). */
+export function irbCouncilDecisionDocument(input: IrbCouncilDecisionInput): DecisionDocument {
+  const { project } = input;
+  const sortedMembers = [...input.members].sort((left, right) => {
+    const rank = (role: string) => {
+      const idx = IRB_ROLE_ORDER.indexOf(role);
+      return idx < 0 ? IRB_ROLE_ORDER.length : idx;
+    };
+    return rank(left.councilRole) - rank(right.councilRole);
+  });
+
+  const appendices = [
+    memberAppendix(
+      "Phụ lục",
+      "DANH SÁCH HỘI ĐỒNG ĐẠO ĐỨC TRONG NGHIÊN CỨU Y SINH HỌC (IRB)",
+      sortedMembers.map((member) => ({
+        name: officialName({ militaryRank: member.militaryRank, name: member.displayName }),
+        academicTitle: member.academicTitle,
+        unit: member.unit,
+        role: IRB_DECISION_ROLE_LABELS[member.councilRole] ?? member.councilRoleLabel ?? member.councilRole
+      })),
+      "Chức danh trong HĐ"
+    )
+  ];
+
+  const meetingClause = input.plannedMeetingDate
+    ? `; Ngày họp dự kiến: ${esc(shortDate(input.plannedMeetingDate))}`
+    : "";
+
+  return {
+    number: input.decisionNumber,
+    date: input.decidedAt,
+    subjectHtml: `Về việc thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học thẩm định đề tài: “${esc(project.title)}”; Mã số: ${esc(project.code || BLANK)}`,
+    bases: [
+      DECISION_BASES.law,
+      DECISION_BASES.charter,
+      DECISION_BASES.regulation,
+      DECISION_BASES.proposal(project.title),
+      DECISION_BASES.contract,
+      DECISION_BASES.request
+    ],
+    articles: [
+      `Thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB) thẩm định hồ sơ đạo đức của đề tài: ${topicClause({ title: project.title, code: project.code, piName: project.piName, unitName: project.unitName })}; Thời gian thực hiện đề tài: từ ${esc(shortDate(project.startDate))} đến ${esc(shortDate(project.endDate))}${meetingClause} <i>(Danh sách thành viên Hội đồng tại Phụ lục kèm theo)</i>.`,
+      `Hội đồng có nhiệm vụ thẩm định khía cạnh đạo đức trong nghiên cứu Y sinh học đối với hồ sơ của đề tài theo quy định hiện hành của Bộ Y tế, Bộ Quốc phòng và Học viện; Hội đồng tự giải thể sau khi hoàn thành nhiệm vụ.\n\nĐồng chí Chủ tịch Hội đồng và Thư ký Hội đồng chịu trách nhiệm trước Giám đốc Học viện và pháp luật về nội dung kết luận thẩm định đạo đức.`,
+      `${esc(RESEARCH_OFFICE_NAME)}, Chủ nhiệm đề tài và các cơ quan, đơn vị liên quan có trách nhiệm chuẩn bị đầy đủ hồ sơ y đức và điều kiện cần thiết để Hội đồng làm việc đạt kết quả.`,
+      `Quyết định này có hiệu lực kể từ ngày ký.\n\nThủ trưởng ${esc(RESEARCH_OFFICE_NAME)}, Chủ nhiệm đề tài và các đồng chí có tên tại Điều 1 chịu trách nhiệm thi hành quyết định này./.`
+    ],
+    recipients: decisionRecipients(),
+    signer: { titleLines: directorSignatureTitle(input.decidedByRole), displayName: input.decidedByName },
+    appendices
+  };
+}

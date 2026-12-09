@@ -166,5 +166,21 @@ export const EN_TEXT: Record<string, string> = {
   "Lưu bản nháp hội đồng đạo đức (IRB)": "Save IRB council draft",
   "Mời thành viên hội đồng đạo đức (IRB)": "Invite IRB council member",
   "Thu hồi lời mời hội đồng đạo đức (IRB)": "Revoke IRB council invitation",
-  "Nhận lời tham gia hội đồng đạo đức (IRB)": "Accept IRB council invitation"
+  "Nhận lời tham gia hội đồng đạo đức (IRB)": "Accept IRB council invitation",
+
+  // Hội đồng Đạo đức (IRB) — Story 22.3
+  "Đã lập tờ trình thành lập hội đồng IRB.": "IRB council establishment submission created.",
+  "Lập tờ trình thành lập hội đồng IRB": "Submit IRB council establishment",
+  "Đã ký quyết định thành lập hội đồng IRB.": "IRB council establishment decision signed.",
+  "Đã trả lại tờ trình thành lập hội đồng IRB.": "IRB council establishment submission returned.",
+  "Đã từ chối tờ trình thành lập hội đồng IRB.": "IRB council establishment submission rejected.",
+  "Ký thành lập hội đồng đạo đức (IRB)": "Sign IRB council establishment",
+  "Sau khi ký, hội đồng chính thức có hiệu lực và thành viên được phép đọc hồ sơ đạo đức.": "Once signed, the council becomes official and members can read the ethics dossier.",
+  "Trả lại tờ trình thành lập hội đồng IRB": "Return IRB council establishment submission",
+  "Từ chối tờ trình thành lập hội đồng IRB": "Reject IRB council establishment submission",
+  "Hội đồng quay về bản nháp, giữ nguyên danh sách thành viên để chỉnh sửa và trình lại.": "The council returns to draft while keeping the member list for editing and resubmission.",
+  "Trả lại": "Return",
+  "Xem & Xuất QĐ thành lập HĐ IRB": "View & Export IRB Council Decision",
+  "Quyết định thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB)": "Decision on Establishing the Institutional Review Board (IRB)",
+  "Quyết định thành lập Hội đồng IRB - {name}": "IRB Council Establishment Decision - {name}"
 };

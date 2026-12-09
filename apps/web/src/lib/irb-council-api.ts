@@ -26,23 +26,39 @@ export type IrbCouncilMember = {
   externalAffiliation?: string | null;
 };
 
+export type IrbCouncilApproval = {
+  id: string;
+  stage: string;
+  stageLabel: string;
+  status: string;
+  statusLabel: string;
+  lastNote: string | null;
+};
+
 export type IrbCouncilView = {
   contextVersion: unknown;
   projectId: string;
   projectTitle: string;
   projectCode: string | null;
   projectStatus: string | null;
+  startDate: string | null;
+  endDate: string | null;
   piName: string | null;
   hostOrganizationUnitName: string | null;
   ethicsDossierStatus: string | null;
   ethicsDossierVersion: number | null;
   readsProject: boolean;
+  readsApproval: boolean;
   councilId: string | null;
   roundNumber: number;
   status: string | null;
   plannedMeetingDate: string | null;
   establishedAt: string | null;
   establishmentDecisionNumber: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  decidedByRole: string | null;
+  approval: IrbCouncilApproval | null;
   config: null | { memberCount: number; structure: Record<IrbCouncilRole, number> };
   blockers: string[];
   members: IrbCouncilMember[];
@@ -58,7 +74,7 @@ export type IrbCandidate = {
   systemRole: string;
 };
 
-export type IrbApiError = ApiError & { code?: string; blockers?: string[] };
+export type IrbApiError = ApiError & { code?: string; blockers?: string[]; pendingMemberNames?: string[] };
 
 export const IRB_COUNCIL_ROLES: IrbCouncilRole[] = ["council_chair", "council_secretary", "reviewer", "committee_member"];
 export const IRB_COUNCIL_ROLE_LABELS: Record<IrbCouncilRole, string> = {
@@ -119,6 +135,32 @@ export async function respondIrbInvitation(
     await apiRequest<{ irbCouncil: IrbCouncilView | { memberId: string; invitationStatus: string } }>(
       `${basePath(projectId)}/members/${memberId}/respond`,
       { method: "POST", body: JSON.stringify({ decision, reason }) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function submitIrbCouncil(projectId: string, note: string, contextVersion: unknown): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/submit`,
+      { method: "POST", body: JSON.stringify({ note, contextVersion }) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function decideIrbCouncil(
+  projectId: string,
+  decision: "approve" | "return" | "reject",
+  reason: string,
+  contextVersion: unknown,
+  decisionNumber?: string
+): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/${decision}`,
+      { method: "POST", body: JSON.stringify({ reason, decisionNumber, contextVersion }) },
       fallback
     )
   ).irbCouncil;

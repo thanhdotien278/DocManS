@@ -197,9 +197,10 @@ function irbForming(input: ProjectCapabilityInput) {
   return irbOpen(input) && !council?.established && !council?.pendingStage;
 }
 
-// Story 22.2: đọc theo project.read hoặc ghế IRB hiệu lực; mời/thu hồi theo cấu hình IRB và xung đột thành viên đề tài;
-// người được mời trả lời khi lời mời đang invited và hội đồng chưa trình/thành lập. Các bước 22.3+ giữ fail-closed.
-function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { canRead: boolean; notInProject: boolean }) {
+// Story 22.2–22.3: đọc theo project.read hoặc ghế IRB hiệu lực; mời/thu hồi theo cấu hình IRB và xung đột thành viên đề tài;
+// trình IRB_COUNCIL cho TP/TB/CV phụ trách (không thuộc hội đồng); ký thành lập cho GĐ/PGĐ-KH ở LEADERSHIP;
+// người được mời trả lời khi lời mời đang invited và hội đồng chưa trình/thành lập. Các bước 22.4+ giữ fail-closed.
+function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; officer: boolean; canRead: boolean; canSign: boolean; notInProject: boolean }) {
   const council = input.irbCouncil;
   const seat = council?.seat ?? null;
   if (action === "irb-council.read") return input.canRead || !!seat ? null : blocked("ACTION_NOT_GRANTED");
@@ -207,6 +208,16 @@ function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityIn
     if (!council?.canForm) return blocked("ACTION_NOT_GRANTED");
     if (!input.participantManage && (council.projectMember || !input.notInProject)) return blocked("CONFLICT_DENIED");
     return irbForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
+  if (action === "irb-council.submit") {
+    const canManage = isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD" || (input.scoped && isStaff(input.actor) && input.officer);
+    if (!canManage) return blocked("ACTION_NOT_GRANTED");
+    if (!input.notInProject || !!seat) return blocked("CONFLICT_DENIED");
+    return irbForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
+  if (action === "irb-council.sign") {
+    if (!input.canSign || !!seat || council?.projectMember) return blocked("ACTION_NOT_GRANTED");
+    return irbOpen(input) && !council?.established && council?.pendingStage === "LEADERSHIP" ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (action === "irb-council.respond") {
     if (!seat) return blocked("ACTION_NOT_GRANTED");

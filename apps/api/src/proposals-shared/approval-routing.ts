@@ -139,7 +139,7 @@ export function canViewApproval(actor: SafeUserContext | undefined, row: Pick<Ap
  * D-041 phần 2: "Phụ trách" bật cho vai trò của `actor` bỏ qua xung đột do tham gia (xung đột phản biện vẫn chặn);
  * `operation` (chỉ mutation) ghi audit `participant-waiver-used` khi dùng ngoại lệ.
  */
-export async function actorConflicted(tx: Prisma.TransactionClient, actor: ParticipantWaiverActor, row: Pick<ApprovalSubmissionRow, "subjectType" | "subjectId"> & { kind?: string }, operation?: string) {
+export async function actorConflicted(tx: Prisma.TransactionClient, actor: ParticipantWaiverActor, row: Pick<ApprovalSubmissionRow, "subjectType" | "subjectId"> & { kind?: string; subjectRef?: string }, operation?: string) {
   const prisma = tx as unknown as PrismaService;
   if (row.subjectType === "proposal") {
     const decision = await resolveManagerConflict(prisma, { participation: new ProposalParticipationService(prisma), reviewAccess: new ProposalReviewAccessService(prisma) }, actor, row.subjectId, operation);
@@ -147,6 +147,19 @@ export async function actorConflicted(tx: Prisma.TransactionClient, actor: Parti
   }
   // Story 6.9: người có ghế hội đồng nghiệm thu không xử lý tờ trình thành lập chính hội đồng đó (không áp "Phụ trách").
   if (row.kind === "ACCEPTANCE_COUNCIL" && await tx.acceptanceCouncilMember.findFirst({ where: { projectId: row.subjectId, userId: actor.id, invitationStatus: { in: ["invited", "accepted"] } }, select: { id: true } })) return true;
+  // Story 22.3: người có ghế hội đồng IRB còn hiệu lực (vòng chưa superseded) không xử lý tờ trình IRB_COUNCIL / IRB_CERTIFICATE.
+  if (
+    (row.kind === "IRB_COUNCIL" || row.kind === "IRB_CERTIFICATE") &&
+    await tx.irbCouncilMember.findFirst({
+      where: {
+        projectId: row.subjectId,
+        council: { status: { not: "superseded" } },
+        userId: actor.id,
+        invitationStatus: { in: ["invited", "accepted"] }
+      },
+      select: { id: true }
+    })
+  ) return true;
   const now = new Date();
   const member = await tx.approvedProjectMember.findFirst({
     where: { projectId: row.subjectId, userId: actor.id, status: "ACTIVE", effectiveFrom: { lte: now }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }] },
@@ -228,7 +241,14 @@ async function notifyApprovalStep(tx: Prisma.TransactionClient, actor: SafeUserC
     sourceType: "approval" as const,
     sourceId: row.id,
     idempotencyKey: `approval:${row.id}:${step.action}:${step.stage}`,
-    link: row.kind === "ACCEPTANCE_COUNCIL" ? `/projects/${row.subjectId}/acceptance-council` : row.subjectType === "project" ? `/projects/${row.subjectId}` : `/proposals/${row.subjectId}`
+    link:
+      row.kind === "ACCEPTANCE_COUNCIL"
+        ? `/projects/${row.subjectId}/acceptance-council`
+        : (row.kind === "IRB_COUNCIL" || row.kind === "IRB_CERTIFICATE") && row.subjectType === "project"
+          ? `/projects/${row.subjectId}/irb-council`
+          : row.subjectType === "project"
+            ? `/projects/${row.subjectId}`
+            : `/proposals/${row.subjectId}`
   };
   const kindLabel = APPROVAL_KIND_LABELS[row.kind] ?? row.kind;
   const closedTitle = CLOSED_TITLES[step.toStatus];
@@ -322,6 +342,31 @@ async function revertSourceOnReturn(tx: Prisma.TransactionClient, actor: SafeUse
     // Đề nghị bị trả lại là kết thúc; người lập sửa thì lập đề nghị mới.
     const moved = await tx.projectFundingIncrease.updateMany({ where: { id: row.subjectRef, status: "SUBMITTED" }, data: { status: "RETURNED", decisionNote: note } });
     if (moved.count) await tx.projectHistory.create({ data: { projectId: row.subjectId, actorId: actor.id, action: "project.funding-increase.return", fromStatus: "SUBMITTED", toStatus: "RETURNED", reason: note, afterFacts: { increaseId: row.subjectRef } } });
+    return;
+  }
+  if (row.kind === "IRB_COUNCIL") {
+    if (row.subjectType !== "project") return;
+    const where = row.subjectRef
+      ? { id: row.subjectRef, projectId: row.subjectId, status: "in_approval" }
+      : { projectId: row.subjectId, status: "in_approval" };
+    const moved = await tx.irbCouncil.updateMany({ where, data: { status: "draft" } });
+    if (moved.count) {
+      await tx.approvedProject.update({
+        where: { id: row.subjectId },
+        data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: new Date() }
+      });
+      await tx.projectHistory.create({
+        data: {
+          projectId: row.subjectId,
+          actorId: actor.id,
+          action: "irb-council.return",
+          fromStatus: "in_approval",
+          toStatus: "draft",
+          reason: note,
+          afterFacts: { approvalSubmissionId: row.id, councilId: row.subjectRef || null }
+        }
+      });
+    }
     return;
   }
   if (row.kind !== "DECISION_PACKAGE") return;

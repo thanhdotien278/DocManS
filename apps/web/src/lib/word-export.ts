@@ -5,10 +5,12 @@ import {
   approvalDecisionDocument,
   councilDecisionDocument,
   directorSignatureTitle,
+  irbCouncilDecisionDocument,
   productPanelDecisionDocument,
   type AcceptanceCouncilDecisionInput,
   type ApprovalDecisionInput,
   type CouncilDecisionInput,
+  type IrbCouncilDecisionInput,
   type ProductPanelDecisionInput
 } from "@/lib/decision-templates";
 
@@ -138,6 +140,15 @@ export function exportAcceptanceCouncilDecisionWord(input: AcceptanceCouncilDeci
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_nghiem_thu_${fileCode(input.project.code)}`,
     title: `Quyết định thành lập Hội đồng nghiệm thu - ${input.project.code || input.project.title}`,
     contentHtml: buildDecisionHtml(acceptanceCouncilDecisionDocument(input))
+  });
+}
+
+/** Quyết định thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB). */
+export function exportIrbCouncilDecisionWord(input: IrbCouncilDecisionInput) {
+  return exportHtmlToWord({
+    filename: `Quyet_dinh_thanh_lap_Hoi_dong_IRB_${fileCode(input.project.code)}`,
+    title: `Quyết định thành lập Hội đồng IRB - ${input.project.code || input.project.title}`,
+    contentHtml: buildDecisionHtml(irbCouncilDecisionDocument(input))
   });
 }
 
