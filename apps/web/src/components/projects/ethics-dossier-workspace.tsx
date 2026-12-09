@@ -7,12 +7,17 @@ import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import {
   ETHICS_FILE_LABELS, ETHICS_SECTION_LABELS, ETHICS_SUBJECT_LABELS, createEthicsDossier, deleteEthicsFile, ethicsCan, ethicsDenial, ethicsDossierStatusLabel,
-  getEthicsDossier, projectFileUrl, saveEthicsSection, submitEthicsDossier, uploadEthicsFile,
+  getEthicsDossier, projectFileUrl, requestEthicsSupplement, saveEthicsSection, submitEthicsDossier, uploadEthicsFile,
   type EthicsDossierView, type EthicsSectionKey, type EthicsSections
 } from "@/lib/projects-api";
 
 const FILE_PURPOSES = ["ETHICS_APPLICATION", "ETHICS_PROTOCOL", "ETHICS_CONSENT", "ETHICS_DATA_TOOL", "ETHICS_OTHER"];
 const TEXT_SECTIONS = ["methods", "riskBenefit"] as const;
+const SUPPLEMENT_SOURCE_LABELS: Record<string, string> = {
+  staff_check: "Cán bộ quản lý khoa học",
+  irb_conditional: "Kết luận IRB (Thông qua có điều kiện)",
+  irb_rejected: "Kết luận IRB (Không thông qua)"
+};
 
 function formatDate(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : ""; }
 
@@ -29,6 +34,8 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
   const [drafts, setDraftState] = useState<EthicsSections | null>(null);
   // Cards with unsaved edits; every other card mirrors the latest server view.
   const [dirty, setDirty] = useState<Set<EthicsSectionKey>>(new Set());
+  const [supplement, setSupplement] = useState({ reason: "", deadline: "" });
+  const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
   const dossier = view?.dossier ?? null;
   const setNoticeText = (text: string, error = true) => setNotice(text ? { text, error } : null);
   function setDrafts(next: EthicsSections) {
@@ -104,6 +111,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
   }
 
   const editable = !dossier.readOnly && !!drafts;
+  const isDraftLike = dossier.status === "draft" || dossier.status === "supplement_requested";
   const isPi = !!account?.id && account.id === dossier.applicant?.id;
   const sections = dossier.sections;
   const saveButton = (section: EthicsSectionKey) => <div className="button-row"><button className="button primary" type="button" disabled={busy} onClick={() => void saveSection(section)}>{t("Lưu mục")}</button></div>;
@@ -111,6 +119,9 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
   const sectionList = (keys: string[]) => <ul>{keys.map((key) => <li key={key}>{t(ETHICS_SECTION_LABELS[key] ?? key)}</li>)}</ul>;
   const fileList = (codes: string[]) => <ul>{codes.map((code) => <li key={code}>{t(ETHICS_FILE_LABELS[code] ?? code)}</li>)}</ul>;
   const canSubmit = ethicsCan(view, "ethics-dossier.submit");
+  const canRequestSupplement = ethicsCan(view, "ethics-dossier.request-supplement");
+  const activeRequest = dossier.activeSupplementRequest ?? null;
+  const supplementRequests = dossier.supplementRequests ?? [];
 
   return <div className="form-section-inline">
     {status}
@@ -118,9 +129,48 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     <SectionCard title="Hồ sơ đạo đức" subtitle={tf("Trạng thái: {status} · phiên bản {version}", { status: t(ethicsDossierStatusLabel(dossier.status)), version: dossier.version })}>
       <p>{tf("Chủ nhiệm: {name} · Đơn vị: {unit}", { name: dossier.applicant?.displayName ?? t("Chưa có"), unit: dossier.hostOrganizationUnit?.name ?? t("Chưa có") })}</p>
       {dossier.submittedAt ? <p>{tf("Ngày nộp: {date}", { date: date(dossier.submittedAt) })}{dossier.submittedBy ? tf(" · Người nộp: {name}", { name: dossier.submittedBy.displayName }) : ""}</p> : null}
-      {dossier.status === "submitted" ? <div className="button-row"><Link className="button" href={`/projects/${projectId}/irb-council`}>{t("Hội đồng đạo đức (IRB)")}</Link></div> : null}
-      {dossier.readOnly && dossier.status === "draft" ? <p>{t("Bạn chỉ được xem hồ sơ này.")} {ethicsDenial(view, "ethics-dossier.edit")}</p> : null}
+      {dossier.supplementDeadline && dossier.status === "supplement_requested" ? <p>{tf("Hạn bổ sung: {deadline}", { deadline: date(dossier.supplementDeadline) })}</p> : null}
+      {(view.canViewIrbCouncil !== false && (dossier.status === "submitted" || dossier.submissions.length > 0)) ? <div className="button-row"><Link className="button" href={`/projects/${projectId}/irb-council`}>{t("Hội đồng đạo đức (IRB)")}</Link></div> : null}
+      {dossier.readOnly && isDraftLike ? <p>{t("Bạn chỉ được xem hồ sơ này.")} {ethicsDenial(view, "ethics-dossier.edit")}</p> : null}
     </SectionCard>
+
+    {dossier.status === "supplement_requested" && activeRequest ? (
+      <SectionCard
+        title="Yêu cầu bổ sung hồ sơ đạo đức"
+        subtitle={tf("{source} · {name} · hạn bổ sung {deadline}", {
+          source: t(SUPPLEMENT_SOURCE_LABELS[activeRequest.source] ?? activeRequest.source),
+          name: activeRequest.requestedBy?.displayName ?? t("Phòng KHQS"),
+          deadline: date(activeRequest.deadline)
+        })}
+      >
+        <div role={activeRequest.source === "irb_rejected" ? "alert" : "status"} className={`state-message ${activeRequest.source === "irb_rejected" ? "error" : "warning"}`}>
+          <p>{activeRequest.reason}</p>
+        </div>
+        <p>{t("Chủ nhiệm (hoặc người được sửa mục 1–5) cập nhật hồ sơ, tải tệp mới nếu cần (tệp đã gắn ở phiên bản trước được giữ nguyên), Chủ nhiệm xác nhận lại mục 6 (Cam kết) rồi nộp lại để tăng phiên bản.")}</p>
+      </SectionCard>
+    ) : null}
+
+    {canRequestSupplement ? (
+      <SectionCard title="Yêu cầu bổ sung hồ sơ" subtitle="Trả hồ sơ y đức đã nộp cho Chủ nhiệm chỉnh sửa và nộp lại phiên bản mới trước khi thành lập hội đồng IRB.">
+        <label className="field"><span>{t("Lý do / nội dung cần bổ sung *")}</span><textarea maxLength={2000} value={supplement.reason} onChange={(event) => setSupplement({ ...supplement, reason: event.target.value })} /></label>
+        <label className="field"><span>{t("Hạn bổ sung *")}</span><input type="date" value={supplement.deadline} onChange={(event) => setSupplement({ ...supplement, deadline: event.target.value })} /></label>
+        <div className="button-row">
+          <button
+            className="button"
+            type="button"
+            disabled={busy || !supplement.reason.trim() || !supplement.deadline}
+            onClick={() => void act(async () => {
+              const next = await requestEthicsSupplement(projectId, supplement.reason.trim(), supplement.deadline, view.contextVersion);
+              setSupplement({ reason: "", deadline: "" });
+              setNoticeText(t("Đã gửi yêu cầu bổ sung hồ sơ đạo đức tới Chủ nhiệm."), false);
+              return next;
+            }, t("Yêu cầu Chủ nhiệm bổ sung hồ sơ đạo đức? Cam kết của Chủ nhiệm sẽ được đặt lại để xác nhận lại khi nộp."))}
+          >
+            {t("Yêu cầu bổ sung")}
+          </button>
+        </div>
+      </SectionCard>
+    ) : null}
 
     <SectionCard title={ETHICS_SECTION_LABELS.subjects}>
       {editable ? <>
@@ -151,7 +201,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
         <div className="field"><label className="multi-select-option"><input type="checkbox" checked={drafts.commitment} onChange={(event) => setDrafts({ ...drafts, commitment: event.target.checked })} /> {t("Tôi cam kết thực hiện nghiên cứu theo đúng các nội dung đạo đức đã khai trong hồ sơ.")}</label></div>
         {saveButton("commitment")}
       </> : <p>{tf("Cam kết của chủ nhiệm: {state}.", { state: sections.commitment ? t("Đã tích") : t("Chưa tích") })}</p>}
-      {dossier.status === "draft" ? <p>{t("Lưu ý: khi người khác chủ nhiệm sửa nội dung các mục 1–5 hoặc tệp đính kèm, cam kết tự bỏ tích và chủ nhiệm phải xác nhận lại.")}</p> : null}
+      {isDraftLike ? <p>{t("Lưu ý: khi người khác chủ nhiệm sửa nội dung các mục 1–5 hoặc tệp đính kèm, hoặc khi có yêu cầu bổ sung mới, cam kết tự bỏ tích và chủ nhiệm phải xác nhận lại.")}</p> : null}
     </SectionCard>
 
     <SectionCard title="Tệp đính kèm">
@@ -159,23 +209,67 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
       {FILE_PURPOSES.map((purpose) => {
         const files = dossier.files.filter((file) => file.filePurpose === purpose);
         return <div key={purpose}><h3>{t(ETHICS_FILE_LABELS[purpose])}</h3>
-          {files.length ? <ul>{files.map((file) => <li key={file.id}><a href={projectFileUrl(file.id)}>{file.fileName}</a> · {date(file.createdAt)}{file.canDelete ? <> <button className="button" type="button" disabled={busy} onClick={() => void act(() => deleteEthicsFile(file.id, view.contextVersion), tf("Xóa tệp {name}?", { name: file.fileName }))}>{t("Xóa")}</button></> : null}</li>)}</ul> : <p>{t("Chưa có tệp.")}</p>}
+          {files.length ? <ul>{files.map((file) => <li key={file.id}><a href={projectFileUrl(file.id)}>{file.fileName}</a> · {date(file.createdAt)}{file.pinned ? ` (${t("Đã gắn phiên bản cũ")})` : ""}{file.canDelete ? <> <button className="button" type="button" disabled={busy} onClick={() => void act(() => deleteEthicsFile(file.id, view.contextVersion), tf("Xóa tệp {name}?", { name: file.fileName }))}>{t("Xóa")}</button></> : null}</li>)}</ul> : <p>{t("Chưa có tệp.")}</p>}
           {editable ? <label className="field"><span>{tf("Tải tệp {type}", { type: t(ETHICS_FILE_LABELS[purpose]).toLowerCase() })}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void act(async () => { await uploadEthicsFile(dossier.id, file, purpose, view.contextVersion); }); }} /></label> : null}
         </div>;
       })}
     </SectionCard>
 
-    {dossier.status === "draft" ? <SectionCard title="Nộp hồ sơ">
+    {isDraftLike ? <SectionCard title={dossier.status === "supplement_requested" ? "Nộp lại hồ sơ" : "Nộp hồ sơ"}>
       {dossier.readiness.ready ? <p>{t("Hồ sơ đã đủ điều kiện nộp.")}</p> : <>
         <p>{t("Hồ sơ chưa đủ điều kiện nộp.")}</p>
         {dossier.readiness.missingSections.length ? <><p>{t("Mục còn thiếu:")}</p>{sectionList(dossier.readiness.missingSections)}</> : null}
         {dossier.readiness.missingFiles.length ? <><p>{t("Tệp còn thiếu:")}</p>{fileList(dossier.readiness.missingFiles)}</> : null}
       </>}
       {missing ? <div role="alert"><p>{t("Không nộp được vì hồ sơ còn thiếu:")}</p>{sectionList(missing.sections)}{fileList(missing.files)}</div> : null}
-      <div className="button-row"><button className="button primary" type="button" disabled={busy || !canSubmit} onClick={() => void act(() => submitEthicsDossier(projectId, view.contextVersion), t("Nộp hồ sơ đạo đức? Sau khi nộp, hồ sơ chỉ còn chế độ xem."))}>{t("Nộp hồ sơ")}</button></div>
+      <div className="button-row"><button className="button primary" type="button" disabled={busy || !canSubmit} onClick={() => void act(() => submitEthicsDossier(projectId, view.contextVersion), dossier.status === "supplement_requested" ? tf("Nộp lại hồ sơ đạo đức thành phiên bản {version}?", { version: dossier.version + 1 }) : t("Nộp hồ sơ đạo đức? Sau khi nộp, hồ sơ chỉ còn chế độ xem."))}>{dossier.status === "supplement_requested" ? tf("Nộp lại (Phiên bản {version})", { version: dossier.version + 1 }) : t("Nộp hồ sơ")}</button></div>
       {!canSubmit ? <p>{ethicsDenial(view, "ethics-dossier.submit")}</p> : null}
     </SectionCard> : null}
 
-    {dossier.readOnly ? <SectionCard title="Các phiên bản đã nộp">{!dossier.submissions.length ? <p>{t("Chưa có phiên bản đã nộp.")}</p> : <table><thead><tr><th>{t("Phiên bản")}</th><th>{t("Ngày nộp")}</th><th>{t("Số tệp")}</th></tr></thead><tbody>{dossier.submissions.map((row) => <tr key={row.id}><td>{tf("Phiên bản {version}", { version: row.version })}</td><td>{date(row.submittedAt)}</td><td>{row.snapshot.files?.length ?? 0}</td></tr>)}</tbody></table>}</SectionCard> : null}
+    {supplementRequests.length ? <SectionCard title="Lịch sử yêu cầu bổ sung">
+      <table><thead><tr><th>{t("Phiên bản")}</th><th>{t("Nguồn")}</th><th>{t("Lý do")}</th><th>{t("Hạn bổ sung")}</th><th>{t("Trạng thái")}</th></tr></thead><tbody>
+        {supplementRequests.map((req) => (
+          <tr key={req.id}>
+            <td>{tf("Phiên bản {version}", { version: req.version })}</td>
+            <td>{t(SUPPLEMENT_SOURCE_LABELS[req.source] ?? req.source)}</td>
+            <td>{req.reason}</td>
+            <td>{date(req.deadline)}</td>
+            <td>{req.resolvedAt ? tf("Đã bổ sung (v{version})", { version: req.resolvedVersion ?? "—" }) : t("Đang chờ bổ sung")}</td>
+          </tr>
+        ))}
+      </tbody></table>
+    </SectionCard> : null}
+
+    {dossier.submissions.length ? <SectionCard title="Các phiên bản đã nộp">
+      <table><thead><tr><th>{t("Phiên bản")}</th><th>{t("Ngày nộp")}</th><th>{t("Người nộp")}</th><th>{t("Số tệp")}</th><th>{t("Chi tiết")}</th></tr></thead><tbody>
+        {dossier.submissions.map((row) => (
+          <tr key={row.id}>
+            <td>{tf("Phiên bản {version}", { version: row.version })}</td>
+            <td>{date(row.submittedAt)}</td>
+            <td>{row.actorName || "—"}</td>
+            <td>{row.snapshot.files?.length ?? 0}</td>
+            <td><button className="button" type="button" onClick={() => setExpandedVersion(expandedVersion === row.version ? null : row.version)}>{expandedVersion === row.version ? t("Ẩn chi tiết") : t("Xem chi tiết")}</button></td>
+          </tr>
+        ))}
+      </tbody></table>
+      {expandedVersion !== null ? (() => {
+        const selected = dossier.submissions.find((row) => row.version === expandedVersion);
+        if (!selected) return null;
+        const snap = selected.snapshot.sections;
+        return (
+          <div className="form-section-inline">
+            <h3>{tf("Chi tiết bản nộp phiên bản {version}", { version: selected.version })}</h3>
+            {snap ? <>
+              <p><strong>{t(ETHICS_SECTION_LABELS.subjects)}:</strong> {snap.subjects.types.map((code) => t(ETHICS_SUBJECT_LABELS[code] ?? code)).join(", ") || "—"} · {snap.subjects.description}</p>
+              <p><strong>{t(ETHICS_SECTION_LABELS.methods)}:</strong> {snap.methods}</p>
+              <p><strong>{t(ETHICS_SECTION_LABELS.riskBenefit)}:</strong> {snap.riskBenefit}</p>
+              <p><strong>{t(ETHICS_SECTION_LABELS.consent)}:</strong> {snap.consent.mode === "waived" ? t("Miễn chấp thuận") : t("Có xin chấp thuận")} — {snap.consent.text}</p>
+              <p><strong>{t(ETHICS_SECTION_LABELS.dataProtection)}:</strong> {snap.dataProtection}</p>
+            </> : null}
+            {(selected.snapshot.files?.length ?? 0) > 0 ? <ul>{selected.snapshot.files!.map((f) => <li key={f.id}><a href={projectFileUrl(f.id)}>{f.fileName || t(ETHICS_FILE_LABELS[f.filePurpose] ?? f.filePurpose)}</a> ({t(ETHICS_FILE_LABELS[f.filePurpose] ?? f.filePurpose)})</li>)}</ul> : null}
+          </div>
+        );
+      })() : null}
+    </SectionCard> : null}
   </div>;
 }

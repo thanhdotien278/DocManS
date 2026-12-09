@@ -149,6 +149,18 @@ export type IrbCertificateView = {
   snapshot: IrbCertificateSnapshot;
 };
 
+export type IrbPreviousRound = {
+  councilId: string;
+  roundNumber: number;
+  dossierVersion: number;
+  establishmentDecisionNumber: string | null;
+  establishedAt: string | null;
+  decision: IrbRecommendation | null;
+  decisionLabel: string | null;
+  summaryComment: string | null;
+  finalizedAt: string | null;
+};
+
 export type IrbCouncilView = {
   contextVersion: unknown;
   projectId: string;
@@ -167,6 +179,7 @@ export type IrbCouncilView = {
   readsApproval: boolean;
   councilId: string | null;
   roundNumber: number;
+  previousRounds?: IrbPreviousRound[];
   status: string | null;
   plannedMeetingDate: string | null;
   establishedAt: string | null;

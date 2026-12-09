@@ -88,7 +88,7 @@ const PROJECT_INCLUDE = {
   history: { orderBy: { createdAt: "desc" } },
   fundingRecords: { orderBy: { createdAt: "asc" } },
   liquidations: { orderBy: { createdAt: "desc" } },
-  ethicsDossier: { select: { id: true, status: true, version: true, submittedAt: true } },
+  ethicsDossier: { select: { id: true, status: true, version: true, submittedAt: true, supplementDeadline: true } },
   acceptanceDossier: { select: { id: true, status: true, version: true, submittedAt: true, sections: true } },
   acceptanceCouncilMembers: { include: { user: { select: COUNCIL_USER_SELECT } }, orderBy: { invitedAt: "asc" } },
   irbCouncils: {
@@ -226,6 +226,7 @@ export class ApprovedProjectsService {
     const participantManage = await this.participantManage(tx, actor);
     const responsibleMember = !!actorMember && project.milestones.some((milestone: AnyRecord) => milestone.responsibleMemberId === actorMember.id && milestone.status !== "completed");
     project.pendingApprovals = await tx.approvalSubmission.findMany({ where: { subjectType: "project", subjectId: projectId, status: "PENDING" } });
+    project.irbRejection = await findActiveIrbRejection(tx, projectId);
     const acceptanceCouncil = await this.acceptanceCouncilFacts(tx, actor, project, officer, !!actorMember);
     const irbCouncil = await this.irbCouncilFacts(tx, actor, project, officer, !!actorMember);
     const authorize = (item: AnyRecord = {}) => projectViewerAuthorizationV1({ actor, project: { ...project, ownerId: projectPi?.userId ?? "" }, projectOfficer: officer, participant: { isParticipant: participant, role: actorMember?.participationRole, effectiveFrom: actorMember?.effectiveFrom?.toISOString?.(), effectiveUntil: actorMember?.effectiveUntil?.toISOString?.() }, responsibleMember, participantManage, acceptanceCouncil, irbCouncil, ...item });
@@ -406,7 +407,8 @@ export class ApprovedProjectsService {
       }) : ({ id: request.id, requestType: request.requestType, status: request.status, createdAt: request.createdAt?.toISOString?.() ?? null, decidedAt: request.decidedAt?.toISOString?.() ?? null, allowedActions: [] })),
       history: (project.history ?? []).map((item: AnyRecord) => ({ id: item.id, action: item.action, fromStatus: item.fromStatus, toStatus: item.toStatus, reason: requestDetail ? item.reason : undefined, createdAt: item.createdAt?.toISOString?.() ?? null, beforeFacts: isOfficer || isHead || isRouter || isSigner ? item.beforeFacts : undefined, afterFacts: isOfficer || isHead || isRouter || isSigner ? item.afterFacts : undefined })),
       liquidation: actor ? this.liquidationView(project, actor, officer) : null,
-      ethicsDossier: project.ethicsDossier && capability.allowedActions?.includes("ethics-dossier.read") ? { id: project.ethicsDossier.id, status: project.ethicsDossier.status, submittedAt: project.ethicsDossier.submittedAt?.toISOString?.() ?? null } : null,
+      ethicsDossier: project.ethicsDossier && capability.allowedActions?.includes("ethics-dossier.read") ? { id: project.ethicsDossier.id, status: project.ethicsDossier.status, version: project.ethicsDossier.version, submittedAt: project.ethicsDossier.submittedAt?.toISOString?.() ?? null, supplementDeadline: project.ethicsDossier.supplementDeadline?.toISOString?.() ?? null } : null,
+      irbRejection: project.irbRejection ?? null,
       acceptanceDossier: project.acceptanceDossier && capability.allowedActions?.includes("acceptance-dossier.read") ? { id: project.acceptanceDossier.id, status: project.acceptanceDossier.status, submittedAt: project.acceptanceDossier.submittedAt?.toISOString?.() ?? null } : null,
       overdue,
       approaching,
@@ -1309,4 +1311,43 @@ function projectDay(value: unknown) {
   const date = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== value) throw new BadRequestException({ message: "Ngày không hợp lệ." });
   return date;
+}
+
+export type ActiveIrbRejection = {
+  conclusionId: string;
+  roundNumber: number;
+  dossierVersion: number;
+  reason: string;
+  supplementDeadline: string | null;
+  finalizedAt: string | null;
+};
+
+/**
+ * Story 22.6 (D-IRB-5): xác định đề tài có kết luận IRB "Không thông qua" chưa được cấp Giấy chứng nhận mới hơn hay không.
+ */
+export async function findActiveIrbRejection(tx: any, projectId: string): Promise<ActiveIrbRejection | null> {
+  const rejected = await tx.irbConclusion?.findFirst({
+    where: { projectId, status: "finalized", decision: "rejected" },
+    orderBy: [{ finalizedAt: "desc" }, { createdAt: "desc" }],
+    include: { council: { select: { roundNumber: true } } }
+  });
+  if (!rejected) return null;
+  const rejectedRound = rejected.council?.roundNumber ?? 1;
+  const cutoff = rejected.finalizedAt ?? rejected.createdAt;
+  const newerCertificate = await tx.irbCertificate?.findFirst({
+    where: {
+      projectId,
+      OR: [{ issuedAt: { gt: cutoff } }, { council: { roundNumber: { gt: rejectedRound } } }]
+    },
+    select: { id: true }
+  });
+  if (newerCertificate) return null;
+  return {
+    conclusionId: rejected.id,
+    roundNumber: rejectedRound,
+    dossierVersion: rejected.dossierVersion,
+    reason: rejected.conditionsOrRequirements?.trim() || rejected.summaryComment,
+    supplementDeadline: rejected.supplementDeadline?.toISOString?.() ?? null,
+    finalizedAt: rejected.finalizedAt?.toISOString?.() ?? null
+  };
 }

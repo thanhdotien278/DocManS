@@ -20,7 +20,7 @@ import { canFormCouncil, IRB_COUNCIL_STRUCTURE, readCouncilFormationConfig } fro
 import { allocateIrbCertificateNumber, formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.service.js";
-import { ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
+import { ETHICS_DOSSIER_SUBMITTED, ETHICS_DOSSIER_SUPPLEMENT, ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
 import { projectContextVersion } from "./project-capability-v1.js";
 
 type IrbResearcherProfileSummary = {
@@ -777,8 +777,9 @@ export class IrbCouncilService {
       if (supplementDeadline && new Date(supplementDeadline).getTime() <= now.getTime()) {
         throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Hạn bổ sung phải ở tương lai." });
       }
-      const dossierVersion = council.dossierVersion ?? project.ethicsDossier?.version ?? 1;
+      const dossierVersion = project.ethicsDossier?.version ?? council.dossierVersion ?? 1;
       const data = {
+        dossierVersion,
         decision,
         riskLevel,
         researchSubjects,
@@ -794,7 +795,6 @@ export class IrbCouncilService {
               councilId: council.id,
               projectId: project.id,
               revision: (latest?.revision ?? 0) + 1,
-              dossierVersion,
               ...data,
               status: "draft",
               createdById: current.id
@@ -871,11 +871,15 @@ export class IrbCouncilService {
       const supplementDeadline = decision === "approved"
         ? null
         : (input.supplementDeadline !== undefined ? input.supplementDeadline : (latest?.supplementDeadline ?? null));
-      if (supplementDeadline && new Date(supplementDeadline).getTime() <= now.getTime()) {
-        throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Hạn bổ sung phải ở tương lai." });
+      if (decision !== "approved" && (!supplementDeadline || new Date(supplementDeadline).getTime() <= now.getTime())) {
+        throw new BadRequestException({
+          code: "DEADLINE_INVALID",
+          message: "Nhập hạn bổ sung ở tương lai cho kết luận cần chỉnh sửa hoặc không thông qua."
+        });
       }
-      const dossierVersion = council.dossierVersion ?? project.ethicsDossier?.version ?? 1;
+      const dossierVersion = project.ethicsDossier?.version ?? council.dossierVersion ?? 1;
       const data = {
+        dossierVersion,
         decision,
         riskLevel,
         researchSubjects,
@@ -894,7 +898,6 @@ export class IrbCouncilService {
               councilId: council.id,
               projectId: project.id,
               revision: (latest?.revision ?? 0) + 1,
-              dossierVersion,
               ...data,
               createdById: current.id
             }
@@ -914,6 +917,9 @@ export class IrbCouncilService {
         audit: "finalize-irb-conclusion",
         targetId: finalized.id
       });
+      if (decision === "approved_with_conditions" || decision === "rejected") {
+        await this.openSupplementFromConclusion(tx, current, project, finalized, now, conditionsOrRequirements || summaryComment, supplementDeadline!);
+      }
       const officer = await this.projects.currentOfficer(tx, project.id);
       const managers = await tx.user.findMany({
         where: { systemRole: { in: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"] }, status: "active" },
@@ -1206,6 +1212,78 @@ export class IrbCouncilService {
     return { council, latest };
   }
 
+  /** Story 22.6: Tự động mở yêu cầu bổ sung hồ sơ y đức và reset cam kết khi kết luận IRB là có điều kiện hoặc không thông qua. */
+  private async openSupplementFromConclusion(
+    tx: Prisma.TransactionClient,
+    actor: SafeUserContext,
+    project: IrbProjectRecord,
+    conclusion: { id: string; decision: string; dossierVersion: number },
+    now: Date,
+    reason: string,
+    deadline: Date
+  ) {
+    const dossier = await tx.ethicsDossier.findUnique({ where: { projectId: project.id } });
+    if (!dossier) return;
+    const nextSections = { ...(dossier.sections as Record<string, unknown>), commitment: false };
+    await tx.ethicsDossierSupplementRequest.create({
+      data: {
+        dossierId: dossier.id,
+        projectId: project.id,
+        version: dossier.version,
+        source: conclusion.decision === "approved_with_conditions" ? "irb_conditional" : "irb_rejected",
+        conclusionId: conclusion.id,
+        requestedById: actor.id,
+        reason,
+        deadline
+      }
+    });
+    await tx.ethicsDossier.update({
+      where: { id: dossier.id },
+      data: { status: ETHICS_DOSSIER_SUPPLEMENT, supplementDeadline: deadline, sections: nextSections }
+    });
+    const facts = {
+      dossierId: dossier.id,
+      status: ETHICS_DOSSIER_SUPPLEMENT,
+      version: dossier.version,
+      conclusionId: conclusion.id,
+      decision: conclusion.decision,
+      deadline: deadline.toISOString()
+    };
+    await tx.projectHistory.create({
+      data: {
+        projectId: project.id,
+        actorId: actor.id,
+        action: "ethics-dossier.request-supplement",
+        fromStatus: dossier.status === ETHICS_DOSSIER_SUBMITTED ? ETHICS_DOSSIER_SUBMITTED : dossier.status,
+        toStatus: ETHICS_DOSSIER_SUPPLEMENT,
+        reason,
+        afterFacts: facts
+      }
+    });
+    await new AuditLogService(this.prisma).record({
+      action: "request-ethics-dossier-supplement",
+      result: "success",
+      actorId: actor.id,
+      targetEntity: "ethics-dossier",
+      targetEntityId: dossier.id,
+      username: actor.username,
+      reason,
+      afterFacts: facts
+    }, tx);
+    const activePi = (project.members ?? []).find((member) => member.participationRole === "TOPIC_PI" && member.userId && isRelationshipActiveAt(member, now))?.userId ?? dossier.applicantUserId;
+    await notifyUsers(tx, {
+      userIds: [activePi],
+      exclude: [actor.id],
+      type: "ethics-dossier.supplement-requested",
+      title: conclusion.decision === "rejected" ? "Hồ sơ đạo đức cần bổ sung lại (IRB Không thông qua)" : "Hồ sơ đạo đức cần chỉnh sửa theo kết luận IRB",
+      body: project.title,
+      link: `/projects/${project.id}/ethics-dossier`,
+      sourceType: "ethics_dossier",
+      sourceId: dossier.id,
+      idempotencyKey: `ethics-dossier-irb-supplement:${conclusion.id}`
+    });
+  }
+
   private async bumpAndAudit(
     tx: Prisma.TransactionClient,
     actor: SafeUserContext,
@@ -1345,12 +1423,36 @@ export class IrbCouncilService {
           }
         })
       : null;
-    const latestCertificateApproval = readsProject && council
+    const councilConclusionIds = (council?.conclusions ?? []).map((item) => item.id);
+    const latestCertificateApproval = readsProject && council && councilConclusionIds.length
       ? await tx.approvalSubmission.findFirst({
-          where: { kind: "IRB_CERTIFICATE", subjectType: "project", subjectId: projectId, status: { not: "CANCELLED" } },
+          where: { kind: "IRB_CERTIFICATE", subjectType: "project", subjectId: projectId, subjectRef: { in: councilConclusionIds }, status: { not: "CANCELLED" } },
           orderBy: { createdAt: "desc" }
         })
       : null;
+    const supersededCouncils = readsProject
+      ? await tx.irbCouncil.findMany({
+          where: { projectId, status: "superseded" },
+          orderBy: { roundNumber: "desc" },
+          include: {
+            conclusions: { where: { status: "finalized" }, orderBy: { revision: "desc" }, take: 1 }
+          }
+        })
+      : [];
+    const previousRounds = supersededCouncils.map((item) => {
+      const last = item.conclusions?.[0] ?? null;
+      return {
+        councilId: item.id,
+        roundNumber: item.roundNumber,
+        dossierVersion: item.dossierVersion,
+        establishmentDecisionNumber: item.establishmentDecisionNumber ?? null,
+        establishedAt: item.establishedAt?.toISOString?.() ?? null,
+        decision: last?.decision ?? null,
+        decisionLabel: last?.decision ? (IRB_RECOMMENDATION_LABELS[last.decision as IrbRecommendation] ?? last.decision) : null,
+        summaryComment: last?.summaryComment ?? null,
+        finalizedAt: last?.finalizedAt?.toISOString?.() ?? null
+      };
+    });
     const approvedMeta = readsProject && latest?.status === "APPROVED";
 
     const establishedEvidence = council?.status === "established" && readsReviewEvidence;
@@ -1485,7 +1587,8 @@ export class IrbCouncilService {
       readsReviewEvidence,
       readsApproval: Boolean((latest && canViewApproval(actor, latest)) || (latestCertificateApproval && canViewApproval(actor, latestCertificateApproval))),
       councilId: council?.id ?? null,
-      roundNumber: council?.roundNumber ?? 1,
+      roundNumber: council?.roundNumber ?? ((previousRounds[0]?.roundNumber ?? 0) + 1),
+      previousRounds,
       status: council?.status ?? null,
       plannedMeetingDate: council?.plannedMeetingDate?.toISOString?.() ?? null,
       establishedAt: council?.establishedAt?.toISOString?.() ?? null,

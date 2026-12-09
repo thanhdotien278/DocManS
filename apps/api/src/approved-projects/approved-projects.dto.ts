@@ -39,6 +39,16 @@ function ids(value: unknown, field: string) {
 
 export const createProjectPipe: PipeTransform<unknown, CreateProjectDto> = { transform(value) { const input = record(value); return { proposalId: readText(input.proposalId, "proposalId", 80), contextVersion: context(input) }; } };
 export const ethicsSectionPipe: PipeTransform<unknown, ProjectMutationDto & { section: unknown; value: unknown }> = { transform(value) { const input = record(value); return { contextVersion: context(input), section: input.section, value: input.value }; } };
+export type EthicsSupplementDto = ProjectMutationDto & { reason?: string; deadline?: Date | null; responseDeadline?: Date | null };
+export const ethicsSupplementPipe: PipeTransform<unknown, EthicsSupplementDto> = { transform(value) {
+  const input = record(value ?? {});
+  const rawReason = typeof input.reason === "string" ? input.reason.trim() : input.reason;
+  const rawDeadline = input.deadline !== undefined ? input.deadline : input.responseDeadline;
+  let deadline: Date | null | undefined;
+  if (rawDeadline === null || rawDeadline === "") deadline = null;
+  else if (rawDeadline !== undefined) deadline = readCalendarOrIsoDate(rawDeadline, "Hạn bổ sung");
+  return { reason: readOptionalText(rawReason, "reason", 2000), deadline, responseDeadline: deadline, contextVersion: context(input) };
+} };
 export const projectMutationPipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) { const input = record(value ?? {}); return { contextVersion: context(input) }; } };
 // Nội dung `changes` được service kiểm theo loại mốc (Story 6.2).
 export const projectPlanItemPipe: PipeTransform<unknown, { changes: Record<string, unknown>; reason?: string; contextVersion: ProjectMutationDto["contextVersion"] }> = { transform(value) { const input = record(value); return { changes: record(input.changes), reason: readOptionalText(input.reason, "reason", 1000), contextVersion: context(input) }; } };

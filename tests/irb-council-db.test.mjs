@@ -7,6 +7,7 @@ import { PrismaService } from "../dist/apps/api/infrastructure/prisma/prisma.ser
 import { IRB_COUNCIL_STRUCTURE } from "../dist/apps/api/proposals-shared/council-formation.js";
 import { AuditLogService } from "../dist/apps/api/auth/audit-log.service.js";
 import { ApprovedProjectsService } from "../dist/apps/api/approved-projects/approved-projects.service.js";
+import { AcceptanceDossiersService } from "../dist/apps/api/approved-projects/acceptance-dossiers.service.js";
 import { EthicsDossiersService } from "../dist/apps/api/approved-projects/ethics-dossiers.service.js";
 import { IrbCouncilService } from "../dist/apps/api/approved-projects/irb-council.service.js";
 import { projectContextVersion } from "../dist/apps/api/approved-projects/project-capability-v1.js";
@@ -365,7 +366,7 @@ test("Story 22.1: triggers reject UPDATE/DELETE on submitted IrbReview and final
 
 const coded = (httpStatus, code) => (error) => error.getStatus?.() === httpStatus && (code === undefined || error.response?.code === code);
 
-async function seedIrbFixture(code, config = { allowedRoles: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"], memberCount: 5 }) {
+async function seedIrbFixture(code, config = { allowedRoles: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"], memberCount: 5 }, options = {}) {
   await db.systemParameter.upsert({
     where: { key: "council_formation.IRB" },
     create: { key: "council_formation.IRB", value: JSON.stringify(config), label: "Hội đồng đạo đức (IRB)" },
@@ -473,6 +474,7 @@ async function seedIrbFixture(code, config = { allowedRoles: ["RESEARCH_MANAGEME
   const audit = new AuditLogService(db);
   const projects = new ApprovedProjectsService(db, audit);
   const ethics = new EthicsDossiersService(db, projects);
+  const acceptance = new AcceptanceDossiersService(db, projects);
   const irb = new IrbCouncilService(db, projects);
   const storage = {
     objects: new Map(),
@@ -496,6 +498,39 @@ async function seedIrbFixture(code, config = { allowedRoles: ["RESEARCH_MANAGEME
       status: "active"
     }
   });
+  await db.ethicsDossierSubmission.create({
+    data: {
+      dossierId: dossier.id,
+      version: 1,
+      actorId: people.pi.id,
+      snapshot: {
+        version: 1,
+        sections: dossier.sections,
+        files: [{ id: dossierFile.id, filePurpose: dossierFile.filePurpose, fileName: dossierFile.originalFileName }]
+      },
+      submittedAt: new Date()
+    }
+  });
+  if (options.fullDossierFiles) {
+    for (const extraPurpose of ["ETHICS_PROTOCOL", "ETHICS_DATA_TOOL", "ETHICS_CONSENT"]) {
+      const extraFile = await db.fileRecord.create({
+        data: {
+          relatedEntityType: "ethics_dossier",
+          relatedEntityId: dossier.id,
+          filePurpose: extraPurpose,
+          documentType: extraPurpose,
+          originalFileName: `${extraPurpose.toLowerCase()}.pdf`,
+          mimeType: "application/pdf",
+          sizeBytes: 4,
+          storageBucket: "rtms-files",
+          storageObjectKey: `ethics/${dossier.id}/${extraPurpose}.pdf`,
+          uploadedById: people.pi.id,
+          status: "active"
+        }
+      });
+      await storage.putObject({ objectKey: extraFile.storageObjectKey, content: Buffer.from("%PDF") });
+    }
+  }
   await storage.putObject({ objectKey: dossierFile.storageObjectKey, content: Buffer.from("%PDF") });
 
   const ctx = async () => projectContextVersion(await db.approvedProject.findUnique({ where: { id: project.id } }));
@@ -528,7 +563,7 @@ async function seedIrbFixture(code, config = { allowedRoles: ["RESEARCH_MANAGEME
     return roster;
   };
 
-  return { org, people, project, dossier, dossierFile, projects, ethics, irb, files, candidate, ctx, saveDraft, invite, revoke, respond, submit, pendingApproval, advance, giveBack, decide, formFullCouncil };
+  return { org, people, project, dossier, dossierFile, projects, ethics, acceptance, irb, files, candidate, ctx, saveDraft, invite, revoke, respond, submit, pendingApproval, advance, giveBack, decide, formFullCouncil };
 }
 
 test("Story 22.2: pipes validate draft meeting date, role, revoke reason, and decline reason", () => {
@@ -1148,7 +1183,7 @@ test("Story 22.4: đọc hồ sơ y đức chỉ đọc sau thành lập, nhận
 });
 
 async function setupEstablishedConcludedIrb(code, options = {}) {
-  const f = await seedIrbFixture(code);
+  const f = await seedIrbFixture(code, undefined, { fullDossierFiles: options.fullDossierFiles });
   const { people } = f;
   if (options.endDate !== undefined) {
     await db.approvedProject.update({ where: { id: f.project.id }, data: { endDate: options.endDate } });
@@ -1163,13 +1198,15 @@ async function setupEstablishedConcludedIrb(code, options = {}) {
   await f.irb.submitReview(roster.reviewer2.user, f.project.id, { recommendation: "approved", comment: "Hồ sơ đầy đủ, an toàn." });
 
   if (options.finalize !== false) {
+    const decision = options.decision ?? "approved";
     await f.irb.finalizeConclusion(roster.council_secretary.user, f.project.id, {
-      decision: options.decision ?? "approved",
+      decision,
       riskLevel: "low",
       researchSubjects: "Bệnh nhân điều trị nội trú (60 ca)",
       meetingDate: new Date("2026-12-26T00:00:00.000Z"),
       summaryComment: "Hội đồng nhất trí thông qua khía cạnh đạo đức nghiên cứu.",
-      conditionsOrRequirements: options.decision === "approved_with_conditions" ? "Bổ sung mục 4" : null,
+      conditionsOrRequirements: decision === "approved_with_conditions" ? "Bổ sung mục 4" : null,
+      supplementDeadline: decision === "approved" ? null : (options.supplementDeadline ?? new Date(Date.now() + 14 * 86400_000)),
       contextVersion: await f.ctx()
     });
   }
@@ -1374,4 +1411,174 @@ test("Story 22.5: ký đồng thời nhiều Giấy chứng nhận IRB tạo s�
   assert.equal(Math.abs(seq1 - seq2), 1, `Số cấp đồng thời phải tăng dần liên tiếp (${num1}, ${num2})`);
   assert.equal(res1.certificate.signerTitle, "Giám đốc");
   assert.equal(res2.certificate.signerTitle, "Phó Giám đốc phụ trách Khoa học");
+});
+
+test("Story 22.6 (nhánh approved_with_conditions): chốt điều kiện mở bổ sung -> PI nộp lại v2 -> Thư ký chốt rev 2 và trình cấp Giấy chứng nhận không cần lập lại hội đồng", async () => {
+  const f = await setupEstablishedConcludedIrb("22-6-cond", { finalize: false, fullDossierFiles: true });
+  const { people, roster } = f;
+  const secretary = roster.council_secretary.user;
+
+  // Chốt approved_with_conditions thiếu hạn bổ sung bị chặn 400 DEADLINE_INVALID
+  await assert.rejects(
+    async () => f.irb.finalizeConclusion(secretary, f.project.id, {
+      decision: "approved_with_conditions",
+      riskLevel: "moderate",
+      researchSubjects: "Bệnh nhân điều trị nội trú (60 ca)",
+      meetingDate: new Date("2026-12-26T00:00:00.000Z"),
+      summaryComment: "Thông qua có điều kiện",
+      conditionsOrRequirements: "Chỉnh sửa quy trình chấp thuận mục 4",
+      contextVersion: await f.ctx()
+    }),
+    coded(400, "DEADLINE_INVALID")
+  );
+
+  // Chốt approved_with_conditions có hạn bổ sung tương lai -> tự mở supplement_requested + reset commitment
+  const deadline = new Date(Date.now() + 14 * 86400_000);
+  await f.irb.finalizeConclusion(secretary, f.project.id, {
+    decision: "approved_with_conditions",
+    riskLevel: "moderate",
+    researchSubjects: "Bệnh nhân điều trị nội trú (60 ca)",
+    meetingDate: new Date("2026-12-26T00:00:00.000Z"),
+    summaryComment: "Thông qua có điều kiện chỉnh sửa mục 4",
+    conditionsOrRequirements: "Bổ sung cam kết bảo mật dữ liệu tại mục 4 và 5",
+    supplementDeadline: deadline,
+    contextVersion: await f.ctx()
+  });
+
+  const dossierAfterConclude = await f.ethics.getDossier(people.pi, f.project.id);
+  assert.equal(dossierAfterConclude.dossier.status, "supplement_requested");
+  assert.equal(dossierAfterConclude.dossier.sections.commitment, false);
+  assert.equal(dossierAfterConclude.dossier.activeSupplementRequest?.source, "irb_conditional");
+
+  // Tệp v1 được ghim không xóa được
+  await assert.rejects(
+    async () => f.files.deleteFile(people.pi, f.dossierFile.id, await f.ctx()),
+    coded(400, "EVIDENCE_PINNED")
+  );
+
+  // PI sửa mục 5, tải thêm tệp, tích lại commitment và nộp lại -> version = 2
+  await f.ethics.updateSection(people.pi, f.project.id, { section: "dataProtection", value: "Mã hóa AES-256 và ẩn danh ID bệnh nhân", contextVersion: await f.ctx() });
+  await f.files.uploadFile(people.pi, {
+    relatedEntityType: "ethics_dossier",
+    relatedEntityId: f.dossier.id,
+    filePurpose: "ETHICS_OTHER",
+    fileName: "giai-trinh-chinh-sua.pdf",
+    mimeType: "application/pdf",
+    sizeBytes: 4,
+    content: Buffer.from("%PDF"),
+    contextVersion: await f.ctx()
+  });
+  await f.ethics.updateSection(people.pi, f.project.id, { section: "commitment", value: true, contextVersion: await f.ctx() });
+  const resubmitted = await f.ethics.submit(people.pi, f.project.id, { contextVersion: await f.ctx() });
+  assert.equal(resubmitted.dossier.version, 2);
+  assert.equal(resubmitted.dossier.status, "submitted");
+
+  // Hội đồng cũ giữ nguyên thành phần, Thư ký nhận thông báo và có ngay bản nháp revision=2 gắn dossierVersion=2
+  const secView = await f.irb.getCouncil(secretary, f.project.id);
+  assert.equal(secView.roundNumber, 1);
+  assert.equal(secView.latestConclusion?.revision, 2);
+  assert.equal(secView.latestConclusion?.dossierVersion, 2);
+  assert.equal(secView.latestConclusion?.status, "draft");
+  assert.ok(await db.userNotification.findFirst({ where: { userId: secretary.id, type: "irb-council.dossier-resubmitted", sourceId: f.project.id } }));
+
+  // Thư ký chốt revision=2 (approved) -> trình & cấp Giấy chứng nhận gắn dossierVersion=2
+  await f.irb.finalizeConclusion(secretary, f.project.id, {
+    decision: "approved",
+    summaryComment: "Đã hoàn thiện đầy đủ theo điều kiện của hội đồng IRB.",
+    contextVersion: await f.ctx()
+  });
+  await f.irb.submitCertificate(people.staff, f.project.id, { note: "Trình cấp giấy sau chỉnh sửa", contextVersion: await f.ctx() });
+  await f.advanceCert(people.board);
+  await f.advanceCert(people.head);
+  const issued = await f.irb.decideCertificate(people.director, f.project.id, "approve", { contextVersion: await f.ctx() });
+  assert.equal(issued.certificate?.dossierVersion, 2);
+  assert.equal(issued.certificate?.snapshot?.dossierVersion, 2);
+});
+
+test("Story 22.6 (nhánh rejected / D-IRB-5): chặn nghiệm thu cho tới khi nộp lại v2, lập vòng IRB mới và cấp Giấy chứng nhận", async () => {
+  const f = await setupEstablishedConcludedIrb("22-6-rej", { decision: "rejected", fullDossierFiles: true });
+  const { people } = f;
+
+  // Chuẩn bị sẵn hồ sơ nghiệm thu đủ điều kiện thông thường
+  const accCreated = await f.acceptance.createDossier(people.pi, f.project.id, { contextVersion: await f.ctx() });
+  for (const [section, value] of [
+    ["results", "Đạt mục tiêu nghiên cứu"],
+    ["products", [{ name: "Bài báo khoa học", type: "Tạp chí", description: "Đã đăng" }]],
+    ["summary", "Tóm tắt nghiệm thu"]
+  ]) {
+    await f.acceptance.updateSection(people.pi, f.project.id, { section, value, contextVersion: await f.ctx() });
+  }
+  for (const purpose of ["ACCEPTANCE_FINAL_REPORT", "ACCEPTANCE_PRODUCT_EVIDENCE"]) {
+    await f.files.uploadFile(people.pi, {
+      relatedEntityType: "acceptance_dossier",
+      relatedEntityId: accCreated.dossier.id,
+      filePurpose: purpose,
+      fileName: `${purpose}.pdf`,
+      mimeType: "application/pdf",
+      sizeBytes: 4,
+      content: Buffer.from("%PDF"),
+      contextVersion: await f.ctx()
+    });
+  }
+
+  // Project detail trả irbRejection và AcceptanceDossiersService.submit bị chặn 400 ETHICS_IRB_REJECTED
+  const projectWhileRejected = await f.projects.getProject(people.pi, f.project.id);
+  assert.equal(projectWhileRejected.irbRejection?.roundNumber, 1);
+  assert.equal(projectWhileRejected.irbRejection?.dossierVersion, 1);
+  await assert.rejects(
+    async () => f.acceptance.submit(people.pi, f.project.id, { contextVersion: await f.ctx() }),
+    coded(400, "ETHICS_IRB_REJECTED")
+  );
+
+  // Hồ sơ y đức mở bổ sung với nguồn irb_rejected -> PI sửa và nộp lại v2
+  const dossierView = await f.ethics.getDossier(people.pi, f.project.id);
+  assert.equal(dossierView.dossier.status, "supplement_requested");
+  assert.equal(dossierView.dossier.activeSupplementRequest?.source, "irb_rejected");
+  await f.ethics.updateSection(people.pi, f.project.id, { section: "methods", value: "Thiết kế lại quy trình bảo đảm an toàn người tham gia", contextVersion: await f.ctx() });
+  await f.ethics.updateSection(people.pi, f.project.id, { section: "commitment", value: true, contextVersion: await f.ctx() });
+  const resubmitted = await f.ethics.submit(people.pi, f.project.id, { contextVersion: await f.ctx() });
+  assert.equal(resubmitted.dossier.version, 2);
+
+  // Vòng 1 chuyển superseded; khi chưa có Giấy chứng nhận vòng mới thì nghiệm thu vẫn bị chặn
+  await assert.rejects(
+    async () => f.acceptance.submit(people.pi, f.project.id, { contextVersion: await f.ctx() }),
+    coded(400, "ETHICS_IRB_REJECTED")
+  );
+
+  // Lập vòng IRB mới (roundNumber = 2, dossierVersion = 2)
+  const round2Empty = await f.irb.getCouncil(people.head, f.project.id);
+  assert.equal(round2Empty.roundNumber, 2);
+  assert.equal(round2Empty.previousRounds?.length, 1);
+  assert.equal(round2Empty.previousRounds[0].roundNumber, 1);
+  assert.equal(round2Empty.previousRounds[0].decision, "rejected");
+
+  const roster2 = await f.formFullCouncil(people.head);
+  await f.submit(people.staff, "Trình thành lập IRB vòng 2");
+  await f.advance(people.board);
+  await f.advance(people.head);
+  await f.decide(people.director, "approve");
+
+  await f.irb.submitReview(roster2.reviewer1.user, f.project.id, { recommendation: "approved", comment: "Phiên bản 2 đã khắc phục hoàn toàn." });
+  await f.irb.submitReview(roster2.reviewer2.user, f.project.id, { recommendation: "approved", comment: "Đạt yêu cầu đạo đức." });
+  await f.irb.finalizeConclusion(roster2.council_secretary.user, f.project.id, {
+    decision: "approved",
+    riskLevel: "low",
+    researchSubjects: "Bệnh nhân điều trị nội trú (60 ca)",
+    meetingDate: new Date("2026-12-27T00:00:00.000Z"),
+    summaryComment: "Hội đồng vòng 2 thông qua hồ sơ y đức phiên bản 2.",
+    contextVersion: await f.ctx()
+  });
+
+  await f.irb.submitCertificate(people.staff, f.project.id, { note: "Trình cấp giấy vòng 2", contextVersion: await f.ctx() });
+  await f.advanceCert(people.board);
+  await f.advanceCert(people.head);
+  const certRound2 = await f.irb.decideCertificate(people.science, f.project.id, "approve", { contextVersion: await f.ctx() });
+  assert.equal(certRound2.roundNumber, 2);
+  assert.equal(certRound2.certificate?.dossierVersion, 2);
+
+  // Sau khi có Giấy chứng nhận hợp lệ vòng mới: hết cảnh báo irbRejection và nộp nghiệm thu thành công
+  const projectCleared = await f.projects.getProject(people.pi, f.project.id);
+  assert.equal(projectCleared.irbRejection, null);
+  const accSubmitted = await f.acceptance.submit(people.pi, f.project.id, { contextVersion: await f.ctx() });
+  assert.equal(accSubmitted.dossier.status, "submitted");
 });

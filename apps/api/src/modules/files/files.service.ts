@@ -22,7 +22,7 @@ import { CONFERENCE_INCLUDE, conferenceFacts } from "../../conferences/conferenc
 import { assertValidUpload, defaultFileConfig, FILE_MAX_UPLOAD_PARAMETER_KEY, readMaxUploadBytes, readUploadFileName, type FileModuleConfig } from "./file-validation.js";
 import { ACCEPTANCE_CONTRIBUTION, ACCEPTANCE_DOSSIER_DRAFT, ACCEPTANCE_DOSSIER_SUPPLEMENT, ACCEPTANCE_FILE_PURPOSES } from "../../approved-projects/acceptance-dossiers.service.js";
 import { ACCEPTANCE_MINUTES } from "../../approved-projects/acceptance-council.service.js";
-import { bumpEthicsProjectContext, ETHICS_DOSSIER_DRAFT, ETHICS_FILE_PURPOSES, ethicsCapabilityError, isOfficerViewer, isPiViewer, resetEthicsCommitment } from "../../approved-projects/ethics-dossiers.service.js";
+import { bumpEthicsProjectContext, ETHICS_EDITABLE_STATUSES, ETHICS_FILE_PURPOSES, ethicsCapabilityError, isOfficerViewer, isPiViewer, resetEthicsCommitment } from "../../approved-projects/ethics-dossiers.service.js";
 
 type FileRecord = {
   id: string;
@@ -346,7 +346,18 @@ export class FilesService {
       return;
     }
     if (record.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE) {
-      if ((await this.findEthicsDossier(record.relatedEntityId)).status !== ETHICS_DOSSIER_DRAFT) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Hồ sơ đạo đức đã nộp được giữ nguyên." });
+      const dossier = await this.findEthicsDossier(record.relatedEntityId);
+      if (!ETHICS_EDITABLE_STATUSES.includes(dossier.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Hồ sơ đạo đức đã nộp được giữ nguyên." });
+      const submissions = await this.prisma.ethicsDossierSubmission?.findMany({
+        where: { dossierId: record.relatedEntityId },
+        select: { snapshot: true }
+      });
+      if (submissions?.some((sub: { snapshot: unknown }) => {
+        const files = (sub.snapshot as { files?: Array<{ id?: string }> } | null)?.files;
+        return files?.some((file) => file.id === record.id);
+      })) {
+        throw new BadRequestException({ code: "EVIDENCE_PINNED", message: "Tệp thuộc phiên bản hồ sơ đạo đức đã nộp được giữ nguyên. Hãy tải lên phiên bản mới." });
+      }
       return;
     }
     if (record.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) {

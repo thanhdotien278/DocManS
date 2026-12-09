@@ -178,18 +178,27 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
 }
 
 // Story 10.3 (D-042): PI hoặc CV phụ trách tạo/nộp; thư ký đề tài chỉ soạn nháp; PP và PGĐ-TD không xem nội dung.
+// Story 22.6: TP/TB/CV phụ trách (không thuộc đề tài trừ ngoại lệ cấu hình) yêu cầu bổ sung khi hồ sơ đang `submitted` trước thành lập IRB;
+// sửa và nộp lại áp dụng cho cả `draft` và `supplement_requested`.
 const ETHICS_DOSSIER_PROJECT_STATUSES: string[] = [PROJECT_STATUSES.preparing, PROJECT_STATUSES.executing, PROJECT_STATUSES.paused];
-function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canOperate: boolean }) {
+function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; officer: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canOperate: boolean; notInProject: boolean }) {
   const irbReader = input.irbCouncil?.established === true && input.irbCouncil.seat?.invitationStatus === "accepted" && !input.irbCouncil.projectMember;
   if (action === "ethics-dossier.read") return (input.canRead && !isOversight(input.actor) && input.actor.systemRole !== "RESEARCH_MANAGEMENT_DEPUTY_HEAD") || irbReader ? null : blocked("ACTION_NOT_GRANTED");
-  if (action === "ethics-dossier.request-supplement") return blocked("ACTION_NOT_GRANTED");
+  if (action === "ethics-dossier.request-supplement") {
+    const canManage = isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD" || (input.scoped && isStaff(input.actor) && input.officer);
+    if (!canManage) return blocked("ACTION_NOT_GRANTED");
+    if (!input.notInProject) return blocked("CONFLICT_DENIED");
+    if (!ETHICS_DOSSIER_PROJECT_STATUSES.includes(input.project.status)) return blocked("WORKFLOW_STATE_DENIED");
+    const forming = input.project.ethicsDossier?.status === "submitted" && !input.irbCouncil?.established && !input.irbCouncil?.pendingStage;
+    return forming ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
   const secretary = input.scoped && input.participantActive && input.participant?.role === "TOPIC_SECRETARY";
   const granted = input.isPi || input.canOperate || (action === "ethics-dossier.edit" && secretary);
   if (!granted) return blocked("ACTION_NOT_GRANTED");
   if (!ETHICS_DOSSIER_PROJECT_STATUSES.includes(input.project.status)) return blocked("WORKFLOW_STATE_DENIED");
   const dossier = input.project.ethicsDossier;
   if (action === "ethics-dossier.create") return dossier ? blocked("WORKFLOW_STATE_DENIED") : null;
-  return dossier?.status === "draft" ? null : blocked("WORKFLOW_STATE_DENIED");
+  return ["draft", "supplement_requested"].includes(dossier?.status ?? "") ? null : blocked("WORKFLOW_STATE_DENIED");
 }
 
 function irbOpen(input: ProjectCapabilityInput) {

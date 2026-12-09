@@ -15,7 +15,8 @@ export type ProjectRecord = {
   reports: Array<{ id: string; revision: number; status: string; checkpointId?: string; reportingPeriodStart?: string; reportingPeriodEnd?: string; progressResults?: string; issuesRecommendations?: string; reviewReason?: string; unresolvedIssues?: string | null; internalNote?: string | null; awaitingAction?: "officer" | "pi" | null; responseOverdue?: boolean; responseDeadline?: string; evidence?: Array<{ id: string; fileRecordId: string; file?: { originalFileName: string } }>; allowedActions: PermissionActionV1[] }>;
   requests: Array<{ id: string; requestType: "adjustment" | "extension"; status: string; revision?: number; requesterId?: string; reason?: string; proposedValues?: Record<string, unknown>; decisionNote?: string; responseDeadline?: string; approval?: { stage: string; stageLabel: string; withdrawNote: string } | null; evidence?: Array<{ id: string; fileRecordId: string; file?: { originalFileName: string } }>; allowedActions: PermissionActionV1[] }>;
   history: Array<{ id: string; action: string; reason?: string; createdAt: string }>;
-  ethicsDossier?: { id: string; status: string; submittedAt: string | null } | null;
+  ethicsDossier?: { id: string; status: string; version?: number; submittedAt: string | null; supplementDeadline?: string | null } | null;
+  irbRejection?: { conclusionId: string; roundNumber: number; dossierVersion: number; reason: string; supplementDeadline: string | null; finalizedAt: string | null } | null;
   acceptanceDossier?: { id: string; status: string; submittedAt: string | null } | null;
   liquidation?: LiquidationView | null;
   overdue: boolean; approaching: boolean; nearestDeadline: string | null; viewerAuthorization: ViewerAuthorizationV1;
@@ -42,7 +43,7 @@ const HISTORY_ACTION_LABELS: Record<string, string> = {
   "project.setup.configure": "Thiết lập mốc", "project.setup.confirm": "Xác nhận bắt đầu thực hiện", "project.plan.maintain": "Cập nhật mốc thường",
   "project.report.draft": "Tạo bản nháp báo cáo", "project.report.edit-draft": "Cập nhật báo cáo", "project.report.submit": "Nộp báo cáo",
   "project.report.review": "Bắt đầu xem xét báo cáo", "project.report.request-supplement": "Yêu cầu bổ sung báo cáo", "project.report.accept": "Chấp nhận báo cáo",
-  "ethics-dossier.create": "Tạo hồ sơ đạo đức", "ethics-dossier.submit": "Nộp hồ sơ đạo đức",
+  "ethics-dossier.create": "Tạo hồ sơ đạo đức", "ethics-dossier.submit": "Nộp hồ sơ đạo đức", "ethics-dossier.request-supplement": "Yêu cầu bổ sung hồ sơ đạo đức",
   "acceptance-dossier.create": "Tạo hồ sơ nghiệm thu", "acceptance-dossier.submit": "Nộp hồ sơ nghiệm thu", "acceptance-dossier.request-supplement": "Yêu cầu bổ sung hồ sơ nghiệm thu",
   "acceptance-dossier.file.upload": "Tải tệp hồ sơ nghiệm thu", "acceptance-dossier.file.metadata": "Cập nhật tệp hồ sơ nghiệm thu", "acceptance-dossier.file.delete": "Xóa tệp hồ sơ nghiệm thu",
   "project.acceptance.submit": "Chuyển sang chờ nghiệm thu", "project.acceptance.request-supplement": "Trả về thực hiện để bổ sung hồ sơ nghiệm thu",
@@ -55,7 +56,10 @@ const HISTORY_ACTION_LABELS: Record<string, string> = {
   "irb-council.decline": "Từ chối lời mời hội đồng đạo đức (IRB)", "irb-council.submit": "Trình thành lập hội đồng đạo đức (IRB)",
   "irb-council.return": "Trả lại tờ trình thành lập hội đồng IRB", "irb-council.reject": "Từ chối tờ trình thành lập hội đồng IRB",
   "irb-council.establish": "Thành lập hội đồng đạo đức (IRB)", "irb-council.review.submit": "Gửi nhận xét hội đồng đạo đức (IRB)",
-  "irb-council.conclude": "Chốt kết luận hội đồng đạo đức (IRB)"
+  "irb-council.conclude": "Chốt kết luận hội đồng đạo đức (IRB)",
+  "irb-certificate.submit": "Trình cấp Giấy chứng nhận đạo đức (IRB)",
+  "irb-certificate.return": "Trả lại tờ trình Giấy chứng nhận IRB",
+  "irb-certificate.issue": "Cấp Giấy chứng nhận đạo đức (IRB)"
 };
 const REQUEST_ACTION_LABELS: Record<string, string> = { create: "Tạo yêu cầu", "edit-draft": "Cập nhật yêu cầu", submit: "Nộp yêu cầu", review: "Bắt đầu xem xét yêu cầu", validate: "Kiểm tra hành chính", prepare: "Lập tờ trình", "request-supplement": "Yêu cầu bổ sung", approve: "Phê duyệt", reject: "Từ chối", withdraw: "Rút yêu cầu" };
 // Unknown codes fall back to the raw value so new states stay visible instead of blank.
@@ -128,22 +132,33 @@ export type EthicsSections = {
   methods: string; riskBenefit: string; consent: { mode: "required" | "waived"; text: string }; dataProtection: string; commitment: boolean;
 };
 export type EthicsSectionKey = keyof EthicsSections;
-export type EthicsFile = { id: string; filePurpose: string; fileName: string; uploadedById: string; createdAt: string; canDelete: boolean };
+export type EthicsFile = { id: string; filePurpose: string; fileName: string; uploadedById: string; createdAt: string; pinned?: boolean; canDelete: boolean };
+export type EthicsSupplementRequestItem = {
+  id: string; version: number; source: string; conclusionId: string | null; reason: string; deadline: string;
+  requestedBy: { id: string; displayName: string } | null; resolvedAt: string | null; resolvedVersion: number | null; createdAt: string;
+};
+export type EthicsSubmissionItem = {
+  id: string; version: number; actorId: string; actorName?: string | null; submittedAt: string;
+  snapshot: { sections?: EthicsSections; files?: Array<{ id: string; filePurpose: string; fileName?: string }> };
+};
 export type EthicsDossierView = {
-  contextVersion: unknown; readsProject?: boolean; allowedActions: string[]; blockedActions: Array<{ action: string; code?: string; reason: string }>;
+  contextVersion: unknown; readsProject?: boolean; canViewIrbCouncil?: boolean; allowedActions: string[]; blockedActions: Array<{ action: string; code?: string; reason: string }>;
   dossier: null | {
     id: string; projectId: string; status: string; version: number; sections: EthicsSections; readOnly: boolean;
     applicant: { id: string; displayName: string } | null; hostOrganizationUnit: { name: string } | null;
     createdAt: string; submittedAt: string | null; submittedBy: { id: string; displayName: string } | null;
+    supplementDeadline?: string | null;
+    activeSupplementRequest?: EthicsSupplementRequestItem | null;
+    supplementRequests?: EthicsSupplementRequestItem[];
     readiness: { ready: boolean; missingSections: string[]; missingFiles: string[] };
     files: EthicsFile[];
-    submissions: Array<{ id: string; version: number; actorId: string; submittedAt: string; snapshot: { sections?: EthicsSections; files?: Array<{ id: string; filePurpose: string }> } }>;
+    submissions: EthicsSubmissionItem[];
   };
 };
 export const ETHICS_SECTION_LABELS: Record<string, string> = { subjects: "1. Đối tượng nghiên cứu", methods: "2. Phương pháp và can thiệp", riskBenefit: "3. Đánh giá nguy cơ – lợi ích", consent: "4. Quy trình chấp thuận tham gia", dataProtection: "5. Bảo mật và lưu trữ dữ liệu", commitment: "6. Cam kết tuân thủ đạo đức của chủ nhiệm" };
 export const ETHICS_FILE_LABELS: Record<string, string> = { ETHICS_APPLICATION: "Đơn đề nghị xét duyệt đạo đức", ETHICS_PROTOCOL: "Đề cương nghiên cứu", ETHICS_CONSENT: "Bản cung cấp thông tin và phiếu chấp thuận", ETHICS_DATA_TOOL: "Công cụ thu thập số liệu", ETHICS_OTHER: "Tài liệu khác" };
 export const ETHICS_SUBJECT_LABELS: Record<string, string> = { human: "Người", animal: "Động vật", biospecimen: "Mẫu sinh phẩm", secondary_data: "Dữ liệu thứ cấp" };
-export const ethicsDossierStatusLabel = (value: string) => value === "submitted" ? "Đã nộp" : value === "draft" ? "Nháp" : value;
+export const ethicsDossierStatusLabel = (value: string) => value === "submitted" ? "Đã nộp" : value === "supplement_requested" ? "Cần bổ sung" : value === "draft" ? "Nháp" : value;
 // Dùng chung cho mọi view hồ sơ (đạo đức, nghiệm thu) có allowedActions/blockedActions riêng.
 type DossierActions = Pick<EthicsDossierView, "allowedActions" | "blockedActions">;
 export const ethicsCan = (view: DossierActions, action: string) => view.allowedActions.includes(action);
@@ -154,6 +169,7 @@ export async function getEthicsDossier(projectId: string) { return (await json<{
 export async function createEthicsDossier(projectId: string, contextVersion: unknown) { return (await json<{ ethicsDossier: EthicsDossierView }>(ethicsPath(projectId), { method: "POST", body: JSON.stringify({ contextVersion }) })).ethicsDossier; }
 export async function saveEthicsSection<K extends EthicsSectionKey>(projectId: string, section: K, value: EthicsSections[K], contextVersion: unknown) { return (await json<{ ethicsDossier: EthicsDossierView }>(ethicsPath(projectId), { method: "PATCH", body: JSON.stringify({ section, value, contextVersion }) })).ethicsDossier; }
 export async function submitEthicsDossier(projectId: string, contextVersion: unknown) { return (await json<{ ethicsDossier: EthicsDossierView }>(`${ethicsPath(projectId)}/submit`, { method: "POST", body: JSON.stringify({ contextVersion }) })).ethicsDossier; }
+export async function requestEthicsSupplement(projectId: string, reason: string, deadline: string, contextVersion: unknown) { return (await json<{ ethicsDossier: EthicsDossierView }>(`${ethicsPath(projectId)}/supplement`, { method: "POST", body: JSON.stringify({ reason, deadline, contextVersion }) })).ethicsDossier; }
 export async function uploadEthicsFile(dossierId: string, file: File, purpose: string, contextVersion: unknown, relatedEntityType = "ethics_dossier") {
   const form = new FormData();
   form.set("file", file);
@@ -174,7 +190,7 @@ export type AcceptanceSections = { results: string; products: AcceptanceProduct[
 export type AcceptanceSectionKey = keyof AcceptanceSections;
 export type AcceptanceMissing = { missingSections: string[]; missingMilestoneNotes: string[]; missingFiles: string[]; openRequests: string[]; pendingReports: string[] };
 export type AcceptanceDossierView = {
-  contextVersion: unknown; projectStatus: string; allowedActions: string[]; blockedActions: Array<{ action: string; code?: string; reason: string }>;
+  contextVersion: unknown; projectStatus: string; irbRejection?: ProjectRecord["irbRejection"]; allowedActions: string[]; blockedActions: Array<{ action: string; code?: string; reason: string }>;
   dossier: null | {
     id: string; projectId: string; status: string; version: number; sections: AcceptanceSections; readOnly: boolean;
     createdAt: string; submittedAt: string | null; submittedBy: { id: string; displayName: string } | null;

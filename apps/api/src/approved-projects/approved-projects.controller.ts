@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
-import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
+import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, ethicsSupplementPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type EthicsSupplementDto, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
 import { ApprovedProjectsService } from "./approved-projects.service.js";
 import { AcceptanceCouncilService } from "./acceptance-council.service.js";
 import { AcceptanceDossiersService } from "./acceptance-dossiers.service.js";
@@ -116,6 +116,9 @@ export class ApprovedProjectsController {
 
   @Post(":id/ethics-dossier/submit")
   async submitEthicsDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectMutationPipe) body: any) { return { ethicsDossier: await this.ethics.submit(req.currentUser!, id, body) }; }
+
+  @Post(":id/ethics-dossier/supplement")
+  async requestEthicsDossierSupplement(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(ethicsSupplementPipe) body: EthicsSupplementDto) { return { ethicsDossier: await this.ethics.requestSupplement(req.currentUser!, id, body) }; }
 
   @Get(":id/irb-council")
   async irbCouncilDetail(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { irbCouncil: await this.irbCouncil.getCouncil(req.currentUser!, id) }; }
