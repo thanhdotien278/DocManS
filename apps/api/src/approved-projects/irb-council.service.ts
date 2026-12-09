@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
@@ -6,8 +6,18 @@ import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { notifyUsers } from "../notifications/notification-events.js";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import { recordParticipantWaiver } from "../proposal-evaluations/proposal-evaluation-support.js";
+import {
+  APPROVAL_STAGE_LABELS,
+  APPROVAL_STATUS_LABELS,
+  assertReadyForLeadership,
+  canViewApproval,
+  closeApprovalSubmission,
+  openApprovalSubmission,
+  readApprovalNote,
+  type ApprovalKey
+} from "../proposals-shared/approval-routing.js";
 import { canFormCouncil, IRB_COUNCIL_STRUCTURE, readCouncilFormationConfig } from "../proposals-shared/council-formation.js";
-import { formatAcademicTitleFromProfile } from "../proposals-shared/document-number.js";
+import { formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.service.js";
 import { ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
@@ -39,6 +49,7 @@ type IrbMemberRow = {
     displayName?: string | null;
     username?: string | null;
     unit?: string | null;
+    status?: string | null;
     researcherProfile?: IrbResearcherProfileSummary | null;
   } | null;
   invitedBy?: { displayName?: string | null } | null;
@@ -66,9 +77,12 @@ type IrbProjectMemberRow = {
 
 type IrbProjectRecord = {
   id: string;
+  proposalId: string;
   title: string;
   code?: string | null;
   status: string;
+  startDate?: Date | null;
+  endDate?: Date | null;
   hostOrganizationUnitId: string;
   hostOrganizationUnit?: { name?: string | null } | null;
   proposal?: { code?: string | null } | null;
@@ -92,6 +106,12 @@ export const IRB_ROLE_LABELS: Record<IrbCouncilRole, string> = {
 
 /** Ghế còn hiệu lực (đang mời hoặc đã nhận lời); hàng đã từ chối chỉ chờ thu hồi. */
 export const IRB_SEAT_STATUSES = ["invited", "accepted"];
+const councilKey = (projectId: string, councilId: string): ApprovalKey => ({
+  kind: "IRB_COUNCIL",
+  subjectType: "project",
+  subjectId: projectId,
+  subjectRef: councilId
+});
 
 export function currentIrbCouncil(project: IrbProjectRecord): IrbCouncilRecord | null {
   const list = [...(project.irbCouncils ?? [])].filter((item) => item.status !== "superseded");
@@ -332,6 +352,184 @@ export class IrbCouncilService {
     });
   }
 
+  /** Story 22.3: Lập tờ trình IRB_COUNCIL (4 bước) khi đủ cơ cấu và 100% thành viên còn hiệu lực đã nhận lời. */
+  async submit(actor: SafeUserContext, projectId: string, input: { note?: string | null; contextVersion?: unknown }) {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
+      await this.authorize(tx, current, project.id, "irb-council.submit");
+      const council = currentIrbCouncil(project);
+      const rows = liveRows(council);
+      if (rows.some((row) => row.userId === current.id && IRB_SEAT_STATUSES.includes(row.invitationStatus))) {
+        throw new ForbiddenException({
+          code: "APPROVAL_CONFLICT",
+          message: "Thành viên hội đồng không trình tờ trình của chính hội đồng mình."
+        });
+      }
+      if (projectMember(project, current.id)) {
+        await recordParticipantWaiver(tx, current, { entity: "approved-project", id: project.id }, "submit-irb-council");
+      }
+      if (council && council.status !== "draft") {
+        throw new BadRequestException({
+          code: "WORKFLOW_STATE_DENIED",
+          message: "Hội đồng IRB không còn ở trạng thái bản nháp để trình thành lập."
+        });
+      }
+      const config = await readCouncilFormationConfig(tx, "IRB");
+      const blockers = irbCouncilBlockers(rows, config.memberCount);
+      if (blockers.length || !council) {
+        const notAcceptedRows = rows.filter((row) => row.invitationStatus !== "accepted");
+        throw new BadRequestException({
+          code: "COUNCIL_NOT_READY",
+          message: `Chưa thể lập tờ trình hội đồng IRB: ${blockers.join(" ")}`,
+          blockers,
+          notAccepted: notAcceptedRows.map((row) => row.id),
+          pendingMemberNames: notAcceptedRows.map(memberDisplayName)
+        });
+      }
+      await tx.irbCouncil.update({ where: { id: council.id }, data: { status: "in_approval" } });
+      const submission = await openApprovalSubmission(tx, current, councilKey(project.id, council.id), {
+        title: `Hội đồng đạo đức (IRB): ${project.title}`,
+        hostOrganizationUnitId: project.hostOrganizationUnitId,
+        note: input.note
+      });
+      await this.record(tx, current, project, await readTransactionClockV1(tx), {
+        action: "irb-council.submit",
+        fromStatus: "draft",
+        toStatus: "in_approval",
+        facts: { councilId: council.id, approvalSubmissionId: submission.id, memberIds: rows.map((row) => row.id) },
+        audit: "submit-irb-council",
+        targetId: submission.id
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
+  /**
+   * Story 22.3: GĐ hoặc PGĐ-KH ký thành lập hoặc trả lại/từ chối tờ trình IRB_COUNCIL ở bước LEADERSHIP.
+   * Ký kiểm tra lại cơ cấu & tư cách thành viên trong transaction; trả lại/từ chối bắt buộc lý do và đưa hội đồng về draft giữ nguyên danh sách.
+   */
+  async decide(
+    actor: SafeUserContext,
+    projectId: string,
+    decision: "approve" | "return" | "reject",
+    input: { reason?: string | null; note?: string | null; decisionNumber?: string | null; contextVersion?: unknown }
+  ) {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
+      if (project.ethicsDossier?.status !== "submitted") {
+        throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Hồ sơ y đức không ở trạng thái đã nộp." });
+      }
+      const council = currentIrbCouncil(project);
+      const key = councilKey(project.id, council?.id ?? "");
+      const pending = await assertReadyForLeadership(tx, current, key);
+      if (!council || council.status !== "in_approval") {
+        throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Hội đồng IRB không ở trạng thái chờ phê duyệt." });
+      }
+      if (projectMember(project, current.id)) {
+        throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Người ký tham gia đề tài." });
+      }
+      await this.projects.assertNoEvaluationConflict(tx, current.id, project.proposalId);
+      const rows = liveRows(council);
+      if (rows.some((row) => row.userId === current.id)) {
+        throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký là thành viên hội đồng IRB." });
+      }
+      if (decision === "return" || decision === "reject") {
+        const reason = readApprovalNote(input.reason ?? input.note, true)!;
+        const now = await readTransactionClockV1(tx);
+        await tx.irbCouncil.update({ where: { id: council.id }, data: { status: "draft" } });
+        await closeApprovalSubmission(tx, current, key, decision === "return" ? "RETURNED" : "REJECTED", reason);
+        await this.record(tx, current, project, now, {
+          action: decision === "return" ? "irb-council.return" : "irb-council.reject",
+          fromStatus: "in_approval",
+          toStatus: "draft",
+          reason,
+          facts: { councilId: council.id, approvalSubmissionId: pending.id },
+          audit: decision === "return" ? "return-irb-council" : "reject-irb-council",
+          targetId: pending.id
+        });
+        const officer = await this.projects.currentOfficer(tx, project.id);
+        await notifyUsers(tx, {
+          userIds: [pending.submittedById, officer?.officerUserId],
+          exclude: [current.id],
+          type: decision === "return" ? "irb-council.returned" : "irb-council.rejected",
+          title: decision === "return" ? "Tờ trình thành lập hội đồng IRB bị trả lại" : "Tờ trình thành lập hội đồng IRB không được phê duyệt",
+          body: project.title,
+          link: `/projects/${project.id}/irb-council`,
+          sourceType: "irb_council",
+          sourceId: project.id,
+          idempotencyKey: `irb-council-${decision}:${pending.id}`
+        });
+        return this.view(tx, current, project.id);
+      }
+
+      const config = await readCouncilFormationConfig(tx, "IRB");
+      const blockers = irbCouncilBlockers(rows, config.memberCount);
+      if (blockers.length) {
+        const notAcceptedRows = rows.filter((row) => row.invitationStatus !== "accepted");
+        throw new BadRequestException({
+          code: "COUNCIL_NOT_READY",
+          message: `Không thể ký: ${blockers.join(" ")}`,
+          blockers,
+          notAccepted: notAcceptedRows.map((row) => row.id),
+          pendingMemberNames: notAcceptedRows.map(memberDisplayName)
+        });
+      }
+      const ineligible = rows.filter((row) => projectMember(project, row.userId) || row.user?.status !== "active");
+      if (ineligible.length) {
+        throw new BadRequestException({
+          code: "COUNCIL_MEMBER_INELIGIBLE",
+          message: "Có thành viên hội đồng không còn hợp lệ (thuộc đề tài hoặc tài khoản không hoạt động): trả lại để thu hồi và mời người khác.",
+          memberIds: ineligible.map((row) => row.id)
+        });
+      }
+
+      const now = await readTransactionClockV1(tx);
+      const decisionNumber = await resolveDecisionNumber(tx, { requested: input.decisionNumber, year: vietnamYear(now) });
+      await closeApprovalSubmission(tx, current, key, "APPROVED", input.note ?? input.reason);
+      try {
+        await tx.approvalSubmission.updateMany({ where: { id: pending.id }, data: { decisionNumber } });
+      } catch (error) {
+        if ((error as { code?: string })?.code === "P2002") {
+          throw new ConflictException({ code: "DECISION_NUMBER_TAKEN", message: "Số quyết định đã được sử dụng cho văn bản khác." });
+        }
+        throw error;
+      }
+      await tx.irbCouncil.update({
+        where: { id: council.id },
+        data: { status: "established", establishedAt: now, establishmentDecisionNumber: decisionNumber }
+      });
+      await tx.irbCouncilMember.updateMany({
+        where: { id: { in: rows.map((row) => row.id) }, councilEstablishedAt: null },
+        data: { councilEstablishedAt: now }
+      });
+      await this.record(tx, current, project, now, {
+        action: "irb-council.establish",
+        fromStatus: "in_approval",
+        toStatus: "established",
+        facts: {
+          councilId: council.id,
+          approvalSubmissionId: pending.id,
+          decisionNumber,
+          memberIds: rows.map((row) => row.id),
+          establishedAt: now.toISOString()
+        },
+        audit: "establish-irb-council",
+        targetId: council.id,
+        relationship: true
+      });
+      await notifyUsers(tx, {
+        userIds: rows.map((row) => row.userId),
+        exclude: [current.id],
+        type: "irb-council.established",
+        title: "Hội đồng đạo đức (IRB) đã được thành lập",
+        body: project.title,
+        link: `/projects/${project.id}/irb-council`,
+        sourceType: "irb_council",
+        sourceId: project.id,
+        idempotencyKey: `irb-council-established:${pending.id}`
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
   private async ensureDraftCouncil(tx: Prisma.TransactionClient, actor: SafeUserContext, project: IrbProjectRecord) {
     const existing = currentIrbCouncil(project);
     if (existing) {
@@ -424,6 +622,24 @@ export class IrbCouncilService {
     const visibleMembers = readsProject
       ? rows
       : rows.filter((row) => row.userId === actor.id && IRB_SEAT_STATUSES.includes(row.invitationStatus));
+    const acceptedEstablished =
+      council?.status === "established" &&
+      rows.some((row) => row.userId === actor.id && row.invitationStatus === "accepted");
+    const latest = readsProject && council
+      ? await tx.approvalSubmission.findFirst({
+          where: { kind: "IRB_COUNCIL", subjectType: "project", subjectId: projectId, subjectRef: council.id, status: { not: "CANCELLED" } },
+          orderBy: { createdAt: "desc" },
+          include: {
+            steps: {
+              where: { action: "APPROVE", stage: "LEADERSHIP" },
+              include: { actor: { select: { displayName: true, systemRole: true } } },
+              orderBy: { createdAt: "desc" },
+              take: 1
+            }
+          }
+        })
+      : null;
+    const approvedMeta = readsProject && latest?.status === "APPROVED";
 
     return {
       contextVersion: projectContextVersion(project),
@@ -431,17 +647,33 @@ export class IrbCouncilService {
       projectTitle: project.title,
       projectCode: project.code ?? project.proposal?.code ?? null,
       projectStatus: readsProject ? project.status : null,
+      startDate: readsProject ? (project.startDate?.toISOString?.() ?? null) : null,
+      endDate: readsProject ? (project.endDate?.toISOString?.() ?? null) : null,
       piName: readsProject ? (piMember?.user?.displayName || piMember?.name || null) : null,
       hostOrganizationUnitName: readsProject ? (project.hostOrganizationUnit?.name ?? "") : null,
       ethicsDossierStatus: readsProject ? (project.ethicsDossier?.status ?? null) : null,
       ethicsDossierVersion: readsProject ? (project.ethicsDossier?.version ?? null) : null,
       readsProject,
+      readsApproval: !!latest && canViewApproval(actor, latest),
       councilId: council?.id ?? null,
       roundNumber: council?.roundNumber ?? 1,
       status: council?.status ?? null,
       plannedMeetingDate: council?.plannedMeetingDate?.toISOString?.() ?? null,
       establishedAt: council?.establishedAt?.toISOString?.() ?? null,
-      establishmentDecisionNumber: readsProject ? (council?.establishmentDecisionNumber ?? null) : null,
+      establishmentDecisionNumber: readsProject || acceptedEstablished ? (council?.establishmentDecisionNumber ?? null) : null,
+      decidedAt: approvedMeta ? (latest.closedAt?.toISOString?.() ?? council?.establishedAt?.toISOString?.() ?? null) : null,
+      decidedByName: approvedMeta ? (latest.steps?.[0]?.actor?.displayName ?? null) : null,
+      decidedByRole: approvedMeta ? (latest.steps?.[0]?.actor?.systemRole ?? null) : null,
+      approval: latest
+        ? {
+            id: latest.id,
+            stage: latest.stage,
+            stageLabel: APPROVAL_STAGE_LABELS[latest.stage as keyof typeof APPROVAL_STAGE_LABELS] ?? latest.stage,
+            status: latest.status,
+            statusLabel: APPROVAL_STATUS_LABELS[latest.status as keyof typeof APPROVAL_STATUS_LABELS] ?? latest.status,
+            lastNote: latest.lastNote ?? null
+          }
+        : null,
       config: readsProject ? { memberCount: config.memberCount, structure: IRB_COUNCIL_STRUCTURE(config.memberCount) } : null,
       blockers: readsProject ? irbCouncilBlockers(live, config.memberCount) : [],
       members: visibleMembers.map((row) => {

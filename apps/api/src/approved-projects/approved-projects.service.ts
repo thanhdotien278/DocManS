@@ -223,12 +223,13 @@ export class ApprovedProjectsService {
     project: {
       hostOrganizationUnitId: string;
       irbCouncils?: Array<{
+        id: string;
         status: string;
         roundNumber?: number | null;
         establishedAt?: Date | null;
         members?: Array<{ userId: string; councilRole: string; invitationStatus: string }>;
       }>;
-      pendingApprovals?: Array<{ kind: string; stage?: string | null }>;
+      pendingApprovals?: Array<{ kind: string; subjectRef?: string | null; stage?: string | null }>;
     },
     officer: ProjectOfficerFact | null,
     projectMember: boolean
@@ -242,7 +243,10 @@ export class ApprovedProjectsService {
       canForm,
       seat: seat ? { councilRole: seat.councilRole, invitationStatus: seat.invitationStatus } : null,
       established: council?.status === "established" || !!council?.establishedAt,
-      pendingStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_COUNCIL")?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
+      pendingStage:
+        (project.pendingApprovals ?? []).find(
+          (row) => row.kind === "IRB_COUNCIL" && (!council || !row.subjectRef || row.subjectRef === council.id)
+        )?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
       pendingCertificateStage: (project.pendingApprovals ?? []).find((row) => row.kind === "IRB_CERTIFICATE")?.stage ?? null,
       projectMember,
       concluded: false,
