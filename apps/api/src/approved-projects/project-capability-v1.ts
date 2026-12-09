@@ -10,7 +10,8 @@ export const PROJECT_ACTIONS: PermissionActionV1[] = [
   "project.adjustment.create", "project.adjustment.edit-draft", "project.adjustment.submit", "project.adjustment.review", "project.adjustment.request-supplement", "project.adjustment.approve", "project.adjustment.reject", "project.adjustment.withdraw",
   "project.extension.create", "project.extension.edit-draft", "project.extension.submit", "project.extension.validate", "project.extension.prepare", "project.extension.request-supplement", "project.extension.approve", "project.extension.reject", "project.extension.withdraw",
   "project.history.read",
-  "ethics-dossier.read", "ethics-dossier.create", "ethics-dossier.edit", "ethics-dossier.submit",
+  "ethics-dossier.read", "ethics-dossier.create", "ethics-dossier.edit", "ethics-dossier.submit", "ethics-dossier.request-supplement",
+  "irb-council.read", "irb-council.invite", "irb-council.revoke", "irb-council.respond", "irb-council.submit", "irb-council.sign", "irb-council.review", "irb-council.conclude", "irb-council.submit-certificate", "irb-council.sign-certificate",
   "acceptance-dossier.read", "acceptance-dossier.create", "acceptance-dossier.edit", "acceptance-dossier.contribute", "acceptance-dossier.submit", "acceptance-dossier.request-supplement",
   "acceptance-council.invite", "acceptance-council.revoke", "acceptance-council.respond", "acceptance-council.submit", "acceptance-council.sign", "acceptance-council.record-result"
 ];
@@ -58,6 +59,17 @@ export type ProjectCapabilityInput = {
   report?: { status: string; authorId: string };
   /** Story 6.9: dữ kiện hội đồng nghiệm thu do loader tính; `seat` là hàng chưa thu hồi của người xem. */
   acceptanceCouncil?: { canForm: boolean; seat: { councilRole: string; invitationStatus: string } | null; established: boolean; pendingStage: string | null; projectMember: boolean };
+  /** Story 22.1–22.6: dữ kiện hội đồng IRB do loader tính; giữ fail-closed cho tới các story sau. */
+  irbCouncil?: {
+    canForm: boolean;
+    seat: { councilRole: string; invitationStatus: string } | null;
+    established: boolean;
+    pendingStage: string | null;
+    pendingCertificateStage: string | null;
+    projectMember: boolean;
+    concluded: boolean;
+    conclusionDecision: string | null;
+  };
 };
 
 function isHead(actor: SafeUserContext) { return actor.systemRole === "RESEARCH_MANAGEMENT_HEAD"; }
@@ -156,6 +168,7 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
     if (action === "project.extension.approve" || action === "project.extension.reject") return signDenial("extension", input);
   }
   if (action.startsWith("ethics-dossier.")) return ethicsDossierDenial(action, input);
+  if (action.startsWith("irb-council.")) return blocked("ACTION_NOT_GRANTED");
   if (action.startsWith("acceptance-dossier.")) return acceptanceDossierDenial(action, input);
   if (action.startsWith("acceptance-council.")) return acceptanceCouncilDenial(action, input);
   return blocked("ACTION_NOT_GRANTED");
@@ -165,6 +178,7 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
 const ETHICS_DOSSIER_PROJECT_STATUSES: string[] = [PROJECT_STATUSES.preparing, PROJECT_STATUSES.executing, PROJECT_STATUSES.paused];
 function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canOperate: boolean }) {
   if (action === "ethics-dossier.read") return input.canRead && !isOversight(input.actor) && input.actor.systemRole !== "RESEARCH_MANAGEMENT_DEPUTY_HEAD" ? null : blocked("ACTION_NOT_GRANTED");
+  if (action === "ethics-dossier.request-supplement") return blocked("ACTION_NOT_GRANTED");
   const secretary = input.scoped && input.participantActive && input.participant?.role === "TOPIC_SECRETARY";
   const granted = input.isPi || input.canOperate || (action === "ethics-dossier.edit" && secretary);
   if (!granted) return blocked("ACTION_NOT_GRANTED");

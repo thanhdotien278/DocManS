@@ -30,7 +30,7 @@ export const DEFAULT_COUNCIL_FORMATION: Record<CouncilType, { allowedRoles: stri
 export const COUNCIL_MEMBER_COUNT_RANGE: Record<CouncilType, { min: number; max: number }> = {
   EVALUATION: { min: 5, max: 15 },
   ACCEPTANCE: { min: 3, max: 15 },
-  IRB: { min: 3, max: 15 }
+  IRB: { min: 5, max: 15 }
 };
 
 export const COUNCIL_TYPE_LABELS: Record<CouncilType, string> = {
@@ -114,6 +114,14 @@ export async function readCouncilFormationConfig(
 
 /** Cấu trúc cố định: 1 Chủ tịch, 2 Phản biện, 1 Thư ký, Ủy viên = memberCount − 4 (spec P1). */
 export const EVALUATION_COUNCIL_STRUCTURE = (memberCount: number) => ({
+  council_chair: 1,
+  reviewer: 2,
+  committee_member: Math.max(memberCount - 4, 0),
+  council_secretary: 1
+});
+
+/** Cơ cấu cố định hội đồng IRB (D-IRB-1): 1 Chủ tịch, 2 Phản biện, 1 Thư ký, Ủy viên = memberCount − 4. */
+export const IRB_COUNCIL_STRUCTURE = (memberCount: number) => ({
   council_chair: 1,
   reviewer: 2,
   committee_member: Math.max(memberCount - 4, 0),

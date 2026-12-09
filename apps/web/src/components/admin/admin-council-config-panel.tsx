@@ -115,7 +115,7 @@ function CouncilCard({
           />
           <span className="field-hint">
             {tf("Từ {min} đến {max} thành viên.", { min: config.minMemberCount, max: config.maxMemberCount })}
-            {config.councilType === "EVALUATION" && countValid ? ` ${tf("1 Chủ tịch · 2 Phản biện · {members} Ủy viên · 1 Thư ký", { members: count - 4 })}` : ""}
+            {(config.councilType === "EVALUATION" || config.councilType === "IRB") && countValid ? ` ${tf("1 Chủ tịch · 2 Phản biện · {members} Ủy viên · 1 Thư ký", { members: count - 4 })}` : ""}
           </span>
         </label>
         <div aria-live="polite">

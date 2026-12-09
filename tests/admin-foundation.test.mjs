@@ -729,9 +729,24 @@ describe("admin foundation API behavior", () => {
 
     const initial = await controller.listCouncilFormation({ currentUser: adminUser });
     const evaluation = initial.configs.find((config) => config.councilType === "EVALUATION");
+    const acceptance = initial.configs.find((config) => config.councilType === "ACCEPTANCE");
+    const irb = initial.configs.find((config) => config.councilType === "IRB");
     assert.deepEqual(evaluation.allowedRoles, ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"]);
     assert.equal(evaluation.memberCount, 7);
     assert.equal(evaluation.isDefault, true);
+    assert.equal(evaluation.enforced, true);
+    assert.equal(acceptance.enforced, true);
+    assert.equal(irb.enforced, true);
+    assert.equal(irb.minMemberCount, 5);
+    assert.equal(irb.maxMemberCount, 15);
+    assert.equal(irb.memberCount, 5);
+
+    for (const memberCount of [4, 16]) {
+      await assert.rejects(
+        () => controller.updateCouncilFormation({ currentUser: adminUser }, "IRB", { allowedRoles: ["RESEARCH_BOARD_HEAD"], memberCount }),
+        (error) => error.getResponse().code === "COUNCIL_CONFIG_INVALID"
+      );
+    }
 
     for (const body of [
       { allowedRoles: ["SYSTEM_ADMIN"], memberCount: 7 },

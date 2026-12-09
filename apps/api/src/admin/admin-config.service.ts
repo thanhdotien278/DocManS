@@ -306,7 +306,7 @@ function toCouncilConfigView(type: CouncilType, row?: { value: string; updatedAt
     memberCount: parsed.memberCount ?? DEFAULT_COUNT(type),
     minMemberCount: range.min,
     maxMemberCount: range.max,
-    enforced: type === "EVALUATION",
+    enforced: true,
     isDefault: !row,
     updatedAt: row ? row.updatedAt.toISOString() : null
   };
