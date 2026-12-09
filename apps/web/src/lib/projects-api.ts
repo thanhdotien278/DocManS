@@ -130,7 +130,7 @@ export type EthicsSections = {
 export type EthicsSectionKey = keyof EthicsSections;
 export type EthicsFile = { id: string; filePurpose: string; fileName: string; uploadedById: string; createdAt: string; canDelete: boolean };
 export type EthicsDossierView = {
-  contextVersion: unknown; allowedActions: string[]; blockedActions: Array<{ action: string; code?: string; reason: string }>;
+  contextVersion: unknown; readsProject?: boolean; allowedActions: string[]; blockedActions: Array<{ action: string; code?: string; reason: string }>;
   dossier: null | {
     id: string; projectId: string; status: string; version: number; sections: EthicsSections; readOnly: boolean;
     applicant: { id: string; displayName: string } | null; hostOrganizationUnit: { name: string } | null;

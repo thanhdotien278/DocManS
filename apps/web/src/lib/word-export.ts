@@ -3,6 +3,7 @@ import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER } from "@/lib/institution";
 import {
   acceptanceCouncilDecisionDocument,
   approvalDecisionDocument,
+  buildIrbCertificateHtml,
   councilDecisionDocument,
   directorSignatureTitle,
   irbCouncilDecisionDocument,
@@ -10,6 +11,7 @@ import {
   type AcceptanceCouncilDecisionInput,
   type ApprovalDecisionInput,
   type CouncilDecisionInput,
+  type IrbCertificateDocumentInput,
   type IrbCouncilDecisionInput,
   type ProductPanelDecisionInput
 } from "@/lib/decision-templates";
@@ -149,6 +151,15 @@ export function exportIrbCouncilDecisionWord(input: IrbCouncilDecisionInput) {
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_IRB_${fileCode(input.project.code)}`,
     title: `Quyết định thành lập Hội đồng IRB - ${input.project.code || input.project.title}`,
     contentHtml: buildDecisionHtml(irbCouncilDecisionDocument(input))
+  });
+}
+
+/** Giấy chứng nhận chấp thuận về đạo đức trong nghiên cứu Y sinh học (IRB) theo chuẩn Nghị định 30/2020/NĐ-CP. */
+export function exportIrbCertificateWord(input: IrbCertificateDocumentInput) {
+  return exportHtmlToWord({
+    filename: `Giay_chung_nhan_dao_duc_IRB_${fileCode(input.certificateNumber || input.project.code)}`,
+    title: `Giấy chứng nhận đạo đức IRB - ${input.certificateNumber || input.project.code || input.project.title}`,
+    contentHtml: buildIrbCertificateHtml(input)
   });
 }
 

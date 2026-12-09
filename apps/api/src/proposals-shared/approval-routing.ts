@@ -369,6 +369,70 @@ async function revertSourceOnReturn(tx: Prisma.TransactionClient, actor: SafeUse
     }
     return;
   }
+  if (row.kind === "IRB_CERTIFICATE") {
+    if (row.subjectType !== "project" || !row.subjectRef) return;
+    const source = await tx.irbConclusion.findFirst({ where: { id: row.subjectRef, projectId: row.subjectId } });
+    if (!source) return;
+    const latest = await tx.irbConclusion.findFirst({ where: { councilId: source.councilId }, orderBy: { revision: "desc" } });
+    if (!latest || latest.id !== source.id || latest.status !== "finalized") return;
+    if (await tx.irbCertificate.findUnique({ where: { conclusionId: source.id }, select: { id: true } })) return;
+    const secretaries = await tx.irbCouncilMember.findMany({
+      where: { councilId: source.councilId, councilRole: "council_secretary", invitationStatus: "accepted" },
+      select: { userId: true }
+    });
+    const created = await tx.irbConclusion.create({
+      data: {
+        councilId: source.councilId,
+        projectId: source.projectId,
+        revision: source.revision + 1,
+        dossierVersion: source.dossierVersion,
+        decision: source.decision,
+        riskLevel: source.riskLevel,
+        researchSubjects: source.researchSubjects,
+        meetingDate: source.meetingDate,
+        summaryComment: source.summaryComment,
+        conditionsOrRequirements: source.conditionsOrRequirements,
+        supplementDeadline: source.supplementDeadline,
+        returnReason: note,
+        status: "draft",
+        createdById: secretaries[0]?.userId ?? source.createdById
+      }
+    });
+    await tx.approvedProject.update({
+      where: { id: row.subjectId },
+      data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: new Date() }
+    });
+    await tx.projectHistory.create({
+      data: {
+        projectId: row.subjectId,
+        actorId: actor.id,
+        action: "irb-certificate.return",
+        fromStatus: "finalized",
+        toStatus: "draft",
+        reason: note,
+        afterFacts: {
+          approvalSubmissionId: row.id,
+          councilId: source.councilId,
+          fromConclusionId: source.id,
+          fromRevision: source.revision,
+          toConclusionId: created.id,
+          toRevision: created.revision
+        }
+      }
+    });
+    await notifyUsers(tx, {
+      userIds: secretaries.map((s) => s.userId),
+      exclude: [actor.id],
+      type: "irb-certificate.returned",
+      title: "Kết luận IRB bị trả lại để chỉnh sửa",
+      body: row.title,
+      link: `/projects/${row.subjectId}/irb-council`,
+      sourceType: "irb_council",
+      sourceId: row.subjectId,
+      idempotencyKey: `irb-certificate-returned:${row.id}`
+    });
+    return;
+  }
   if (row.kind !== "DECISION_PACKAGE") return;
   const moved = await tx.researchProposal.updateMany({ where: { id: row.subjectId, status: "ready_for_approval" }, data: { status: "under_review", authorizationContextUpdatedAt: new Date() } });
   if (!moved.count) return;

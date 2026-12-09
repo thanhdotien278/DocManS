@@ -86,7 +86,16 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
   if (loading && !view) return <p>{t("Đang tải hồ sơ đạo đức…")}</p>;
   if (!view) return <div><p role="alert">{notice?.text || t("Không có quyền xem hồ sơ đạo đức.")}</p><button className="button" onClick={() => void refresh()}>{t("Thử lại")}</button></div>;
 
-  const back = <div className="button-row"><Link className="button" href={`/projects/${projectId}`}>{t("Quay lại đề tài")}</Link><button className="button" type="button" disabled={busy} onClick={() => void refresh()}>{t("Tải lại")}</button></div>;
+  const back = (
+    <div className="button-row">
+      {view.readsProject !== false ? (
+        <Link className="button" href={`/projects/${projectId}`}>{t("Quay lại đề tài")}</Link>
+      ) : (
+        <Link className="button" href={`/projects/${projectId}/irb-council`}>{t("Quay lại hội đồng IRB")}</Link>
+      )}
+      <button className="button" type="button" disabled={busy} onClick={() => void refresh()}>{t("Tải lại")}</button>
+    </div>
+  );
   const status = notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? "form-error" : undefined}>{notice.text}</p> : null;
 
   if (!dossier) {

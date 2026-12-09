@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileText, Lock, Save, Send } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
@@ -58,7 +58,7 @@ function formatUtcDate(value?: string | null) {
 function defaultConclusionDate(view: IrbCouncilView) {
   if (view.latestConclusion?.meetingDate) return view.latestConclusion.meetingDate;
   if (view.plannedMeetingDate) return view.plannedMeetingDate.slice(0, 10);
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
 }
 
 type Props = {
@@ -66,6 +66,7 @@ type Props = {
   view: IrbCouncilView;
   ownSeat: IrbCouncilMember | null;
   busy: boolean;
+  onRefresh: () => void;
   onUpdated: (next: IrbCouncilView, message: string) => void;
 };
 
@@ -73,11 +74,13 @@ type Props = {
  * Story 22.4: Khối đọc tóm tắt hồ sơ đạo đức, gửi nhận xét chuyên môn của thành viên
  * (không chấm điểm theo D-IRB-2) và lập/chốt kết luận của Thư ký hội đồng IRB.
  */
-export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpdated }: Props) {
+export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefresh, onUpdated }: Props) {
   const { t, tf } = useI18n();
   const [submitting, setSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [conclusionError, setConclusionError] = useState("");
+  const [conclusionStale, setConclusionStale] = useState(false);
+  const hydratedConclusionKey = useRef("");
 
   const [recommendation, setRecommendation] = useState<IrbRecommendation | "">("");
   const [comment, setComment] = useState("");
@@ -91,12 +94,21 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
   const [supplementDeadline, setSupplementDeadline] = useState("");
 
   useEffect(() => {
+    setReviewError("");
+    setConclusionError("");
+    setConclusionStale(false);
+  }, [projectId, view.councilId]);
+
+  useEffect(() => {
     setRecommendation((view.myReview?.recommendation as IrbRecommendation | null) ?? "");
     setComment(view.myReview?.comment ?? "");
-  }, [view.myReview?.recommendation, view.myReview?.comment, view.myReview?.status]);
+  }, [projectId, view.councilId, view.myReview?.recommendation, view.myReview?.comment, view.myReview?.status]);
 
   useEffect(() => {
     const c = view.latestConclusion;
+    const scopeKey = `${projectId}:${view.councilId ?? ""}:${c?.id ?? ""}:${c?.status ?? ""}`;
+    if (hydratedConclusionKey.current === scopeKey && !c) return;
+    hydratedConclusionKey.current = scopeKey;
     setDecision(c?.decision ?? "approved");
     setRiskLevel(c?.riskLevel ?? "minimal");
     setMeetingDate(defaultConclusionDate(view));
@@ -105,7 +117,10 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
     setConditionsOrRequirements(c?.conditionsOrRequirements ?? "");
     setSupplementDeadline(c?.supplementDeadline ? c.supplementDeadline.slice(0, 10) : "");
   }, [
+    projectId,
+    view.councilId,
     view.latestConclusion?.id,
+    view.latestConclusion?.status,
     view.latestConclusion?.decision,
     view.latestConclusion?.riskLevel,
     view.latestConclusion?.meetingDate,
@@ -113,7 +128,8 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
     view.latestConclusion?.summaryComment,
     view.latestConclusion?.conditionsOrRequirements,
     view.latestConclusion?.supplementDeadline,
-    view.plannedMeetingDate
+    view.plannedMeetingDate,
+    view.ethicsDossierSummary?.subjectDescription
   ]);
 
   if (!view.establishedAt || !view.readsReviewEvidence) return null;
@@ -129,7 +145,13 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
   const reviewerSubmittedCount = reviewerRows.filter((item) => item.status === "submitted").length;
   const isMemberReviewer = !!ownSeat && ownSeat.invitationStatus === "accepted" && ownSeat.councilRole !== "council_secretary";
 
+  const reviewBlockedReason =
+    view.blockedActions.find((item) => item.action === "irb-council.review" && item.code !== "ACTION_NOT_GRANTED")?.reason ?? "";
+
   async function runReview(submit: boolean) {
+    if (submit && !window.confirm(t("Gửi nhận xét chuyên môn? Sau khi gửi, phiếu nhận xét sẽ bị khóa bất biến và không thể chỉnh sửa."))) {
+      return;
+    }
     setReviewError("");
     setSubmitting(true);
     try {
@@ -153,7 +175,11 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
   }
 
   async function runConclusion(finalize: boolean) {
+    if (finalize && !window.confirm(t("Chốt kết luận hội đồng IRB? Sau khi chốt, kết luận và mọi phiếu nhận xét nháp còn lại sẽ bị khóa bất biến."))) {
+      return;
+    }
     setConclusionError("");
+    setConclusionStale(false);
     setSubmitting(true);
     try {
       const payload = {
@@ -175,7 +201,12 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
       );
     } catch (thrown) {
       const err = thrown as IrbApiError;
-      setConclusionError(err?.message ?? t("Không thể xử lý kết luận hội đồng IRB."));
+      if (err?.code === "CONTEXT_VERSION_MISMATCH") {
+        setConclusionStale(true);
+        setConclusionError(t("Dữ liệu hội đồng vừa thay đổi. Bấm \"Tải lại\" để cập nhật ngữ cảnh mới rồi thao tác lại."));
+      } else {
+        setConclusionError(err?.message ?? t("Không thể xử lý kết luận hội đồng IRB."));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -298,15 +329,14 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
           ) : view.concluded || !canReview ? (
             <p className="state-message info" role="status">
               <Lock size={16} aria-hidden="true" />{" "}
-              {t("Hội đồng đã chốt kết luận nên phiếu nhận xét của bạn đã được khóa.")}
+              {view.concluded
+                ? t("Hội đồng đã chốt kết luận nên phiếu nhận xét của bạn đã được khóa.")
+                : reviewBlockedReason || t("Bạn hiện không thể chỉnh sửa phiếu nhận xét.")}
             </p>
           ) : (
             <form
               className="admin-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void runReview(true);
-              }}
+              onSubmit={(event) => event.preventDefault()}
               aria-label={t("Biểu mẫu nhận xét chuyên môn IRB")}
             >
               <label className="field">
@@ -348,7 +378,7 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
                   <Save size={16} aria-hidden="true" />
                   {t("Lưu nháp nhận xét")}
                 </button>
-                <button className="button primary" type="submit" disabled={isBusy}>
+                <button className="button primary" type="button" disabled={isBusy} onClick={() => void runReview(true)}>
                   <Send size={16} aria-hidden="true" />
                   {t("Gửi nhận xét")}
                 </button>
@@ -431,6 +461,23 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
       >
         <p className="form-error" role="alert" aria-live="polite">
           {conclusionError}
+          {conclusionStale ? (
+            <>
+              {" "}
+              <button
+                className="button"
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  setConclusionError("");
+                  setConclusionStale(false);
+                  onRefresh();
+                }}
+              >
+                {t("Tải lại")}
+              </button>
+            </>
+          ) : null}
         </p>
         {conclusion?.status === "finalized" ? (
           <div className="form-section-inline">
@@ -481,12 +528,14 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
         ) : canConclude ? (
           <form
             className="admin-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void runConclusion(true);
-            }}
+            onSubmit={(event) => event.preventDefault()}
             aria-label={t("Biểu mẫu kết luận hội đồng IRB")}
           >
+            {conclusion?.status === "draft" && conclusion.returnReason ? (
+              <p className="state-message warning" role="status">
+                {tf("Kết luận bị trả lại để chỉnh sửa: {reason}", { reason: conclusion.returnReason })}
+              </p>
+            ) : null}
             {view.missingReviewerNames.length ? (
               <p className="state-message warning" role="status">
                 {tf("Chưa thể chốt kết luận vì còn Phản biện chưa gửi nhận xét: {names}.", {
@@ -598,8 +647,9 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onUpda
               </button>
               <button
                 className="button primary"
-                type="submit"
+                type="button"
                 disabled={isBusy || view.missingReviewerNames.length > 0}
+                onClick={() => void runConclusion(true)}
                 title={
                   view.missingReviewerNames.length > 0
                     ? tf("Còn Phản biện chưa gửi nhận xét: {names}", { names: view.missingReviewerNames.join(", ") })

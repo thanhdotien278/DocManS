@@ -183,7 +183,12 @@ export class EthicsDossiersService {
     const readDenial = ethicsCapabilityError(capability, "ethics-dossier.read");
     if (readDenial) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem hồ sơ đạo đức." });
     const ethicsActions = (list: AnyRecord[] | string[]) => list.filter((item: AnyRecord | string) => (typeof item === "string" ? item : item.action).startsWith("ethics-dossier."));
-    const base = { contextVersion: projectContextVersion(project), allowedActions: ethicsActions(capability.allowedActions), blockedActions: ethicsActions(capability.blockedActions) };
+    const base = {
+      contextVersion: projectContextVersion(project),
+      readsProject: capability.allowedActions.includes("project.read"),
+      allowedActions: ethicsActions(capability.allowedActions),
+      blockedActions: ethicsActions(capability.blockedActions)
+    };
     const dossier = await tx.ethicsDossier.findUnique({ where: { projectId }, include: { applicant: { select: { id: true, displayName: true } }, hostOrganizationUnit: { select: { id: true, code: true, name: true } }, submittedBy: { select: { id: true, displayName: true } }, submissions: { orderBy: { version: "desc" } } } });
     if (!dossier) return { ...base, dossier: null };
     const files = await this.activeFiles(tx, dossier.id);

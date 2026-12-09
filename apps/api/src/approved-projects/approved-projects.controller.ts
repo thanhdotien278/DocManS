@@ -159,6 +159,15 @@ export class ApprovedProjectsController {
   @Post(":id/irb-council/conclusion/finalize")
   async finalizeIrbConclusion(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbConclusionPipe) body: IrbConclusionDto) { return { irbCouncil: await this.irbCouncil.finalizeConclusion(req.currentUser!, id, body) }; }
 
+  @Post(":id/irb-council/certificate/submit")
+  async submitIrbCertificate(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.submitCertificate(req.currentUser!, id, body) }; }
+
+  @Post(":id/irb-council/certificate/approve")
+  async approveIrbCertificate(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.decideCertificate(req.currentUser!, id, "approve", body) }; }
+
+  @Post(":id/irb-council/certificate/return")
+  async returnIrbCertificate(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.decideCertificate(req.currentUser!, id, "return", body) }; }
+
   @Get(":id/acceptance-dossier")
   async acceptanceDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { acceptanceDossier: await this.acceptance.getDossier(req.currentUser!, id) }; }
 

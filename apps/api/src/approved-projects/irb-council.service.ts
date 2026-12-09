@@ -17,7 +17,7 @@ import {
   type ApprovalKey
 } from "../proposals-shared/approval-routing.js";
 import { canFormCouncil, IRB_COUNCIL_STRUCTURE, readCouncilFormationConfig } from "../proposals-shared/council-formation.js";
-import { formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
+import { allocateIrbCertificateNumber, formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.service.js";
 import { ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
@@ -95,6 +95,23 @@ type IrbConclusionRow = {
   finalizedBy?: { id: string; displayName?: string | null } | null;
 };
 
+type IrbCertificateRow = {
+  id: string;
+  certificateNumber: string;
+  projectId: string;
+  councilId: string;
+  conclusionId: string;
+  approvalSubmissionId?: string | null;
+  dossierVersion: number;
+  issuedById: string;
+  issuedBy?: { id: string; displayName?: string | null; systemRole?: string | null } | null;
+  signerTitle: string;
+  issuedAt: Date;
+  validFrom: Date;
+  validUntil: Date;
+  snapshot: Prisma.JsonValue;
+};
+
 type IrbCouncilRecord = {
   id: string;
   roundNumber: number;
@@ -107,6 +124,7 @@ type IrbCouncilRecord = {
   members?: IrbMemberRow[];
   reviews?: IrbReviewRow[];
   conclusions?: IrbConclusionRow[];
+  certificates?: IrbCertificateRow[];
 };
 
 type IrbProjectMemberRow = {
@@ -178,6 +196,12 @@ const councilKey = (projectId: string, councilId: string): ApprovalKey => ({
   subjectId: projectId,
   subjectRef: councilId
 });
+const certificateKey = (projectId: string, conclusionId: string): ApprovalKey => ({
+  kind: "IRB_CERTIFICATE",
+  subjectType: "project",
+  subjectId: projectId,
+  subjectRef: conclusionId
+});
 
 export function currentIrbCouncil(project: IrbProjectRecord): IrbCouncilRecord | null {
   const list = [...(project.irbCouncils ?? [])].filter((item) => item.status !== "superseded");
@@ -233,10 +257,15 @@ export class IrbCouncilService {
     actor: SafeUserContext,
     projectId: string,
     expected: unknown | typeof SKIP_CONTEXT,
-    work: (tx: Prisma.TransactionClient, current: SafeUserContext, project: IrbProjectRecord) => Promise<T>
+    work: (tx: Prisma.TransactionClient, current: SafeUserContext, project: IrbProjectRecord) => Promise<T>,
+    options?: { retrySerialization?: boolean }
   ): Promise<T> {
-    return this.projects.mutate(actor, projectId, expected, (tx, current, project) =>
-      work(tx, current, project as IrbProjectRecord)
+    return this.projects.mutate(
+      actor,
+      projectId,
+      expected,
+      (tx, current, project) => work(tx, current, project as IrbProjectRecord),
+      options
     );
   }
 
@@ -638,7 +667,8 @@ export class IrbCouncilService {
       await this.bumpAndAudit(tx, current, project, now, {
         audit: "save-irb-review-draft",
         targetId: saved.id,
-        facts: { councilId: council.id, reviewId: saved.id, memberId: seat.id, dossierVersion }
+        facts: { councilId: council.id, reviewId: saved.id, memberId: seat.id, dossierVersion },
+        skipBump: true
       });
       return this.view(tx, current, project.id);
     });
@@ -905,6 +935,238 @@ export class IrbCouncilService {
     });
   }
 
+  /** Story 22.5: TP, TB hoặc CV phụ trách lập tờ trình IRB_CERTIFICATE 4 bước cho kết luận approved đã chốt. */
+  async submitCertificate(
+    actor: SafeUserContext,
+    projectId: string,
+    input: { note?: string | null; contextVersion?: unknown }
+  ) {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
+      await this.authorize(tx, current, project.id, "irb-council.submit-certificate");
+      const council = currentIrbCouncil(project);
+      const rows = liveRows(council);
+      if (rows.some((row) => row.userId === current.id && IRB_SEAT_STATUSES.includes(row.invitationStatus))) {
+        throw new ForbiddenException({
+          code: "APPROVAL_CONFLICT",
+          message: "Thành viên hội đồng không trình tờ trình của chính hội đồng mình."
+        });
+      }
+      if (projectMember(project, current.id)) {
+        await recordParticipantWaiver(tx, current, { entity: "approved-project", id: project.id }, "submit-irb-certificate");
+      }
+      const conclusions = [...(council?.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
+      const latestConclusion = conclusions[0] ?? null;
+      if (
+        !council ||
+        council.status !== "established" ||
+        !latestConclusion ||
+        latestConclusion.status !== "finalized" ||
+        latestConclusion.decision !== "approved" ||
+        (council.certificates ?? []).length > 0
+      ) {
+        throw new BadRequestException({
+          code: "WORKFLOW_STATE_DENIED",
+          message: "Cần có kết luận IRB chấp thuận đã chốt và chưa cấp Giấy chứng nhận để trình ký."
+        });
+      }
+      if (!project.endDate) {
+        throw new BadRequestException({
+          code: "CERTIFICATE_VALID_UNTIL_REQUIRED",
+          message: "Đề tài chưa có ngày kết thúc; cần xác định hạn hiệu lực trước khi trình cấp Giấy chứng nhận đạo đức."
+        });
+      }
+      const now = await readTransactionClockV1(tx);
+      const submission = await openApprovalSubmission(tx, current, certificateKey(project.id, latestConclusion.id), {
+        title: `Giấy chứng nhận đạo đức (IRB): ${project.title}`,
+        hostOrganizationUnitId: project.hostOrganizationUnitId,
+        note: input.note
+      });
+      await this.record(tx, current, project, now, {
+        action: "irb-certificate.submit",
+        fromStatus: "finalized",
+        toStatus: "in_approval",
+        facts: {
+          councilId: council.id,
+          conclusionId: latestConclusion.id,
+          revision: latestConclusion.revision,
+          approvalSubmissionId: submission.id
+        },
+        audit: "submit-irb-certificate",
+        targetId: submission.id
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
+  /**
+   * Story 22.5: GĐ hoặc PGĐ-KH ký cấp Giấy chứng nhận đạo đức IRB (cấp số nguyên tử không trùng)
+   * hoặc trả lại kèm lý do bắt buộc (tạo kết luận nháp revision + 1 cho Thư ký sửa).
+   */
+  async decideCertificate(
+    actor: SafeUserContext,
+    projectId: string,
+    decision: "approve" | "return",
+    input: { reason?: string | null; note?: string | null; contextVersion?: unknown }
+  ) {
+    return this.mutateProject(
+      actor,
+      projectId,
+      input.contextVersion,
+      async (tx, current, project) => {
+        const council = currentIrbCouncil(project);
+        const conclusions = [...(council?.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
+        const latestConclusion = conclusions[0] ?? null;
+        const key = certificateKey(project.id, latestConclusion?.id ?? "");
+        const pending = await assertReadyForLeadership(tx, current, key);
+        if (
+          !council ||
+          council.status !== "established" ||
+          !latestConclusion ||
+          latestConclusion.status !== "finalized" ||
+          latestConclusion.decision !== "approved" ||
+          (council.certificates ?? []).length > 0
+        ) {
+          throw new BadRequestException({
+            code: "WORKFLOW_STATE_DENIED",
+            message: "Kết luận IRB không ở trạng thái sẵn sàng cấp Giấy chứng nhận."
+          });
+        }
+        if (projectMember(project, current.id)) {
+          throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Người ký tham gia đề tài." });
+        }
+        await this.projects.assertNoEvaluationConflict(tx, current.id, project.proposalId);
+        const rows = liveRows(council);
+        if (rows.some((row) => row.userId === current.id)) {
+          throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký là thành viên hội đồng IRB." });
+        }
+        if (decision === "return") {
+          const reason = readApprovalNote(input.reason ?? input.note, true)!;
+          await closeApprovalSubmission(tx, current, key, "RETURNED", reason);
+          await new AuditLogService(this.prisma).record(
+            {
+              action: "return-irb-certificate",
+              result: "success",
+              actorId: current.id,
+              targetEntity: "irb-council",
+              targetEntityId: pending.id,
+              username: current.username,
+              reason,
+              afterFacts: {
+                projectId: project.id,
+                councilId: council.id,
+                conclusionId: latestConclusion.id,
+                approvalSubmissionId: pending.id
+              }
+            },
+            tx
+          );
+          return this.view(tx, current, project.id);
+        }
+
+        if (!project.endDate) {
+          throw new BadRequestException({
+            code: "CERTIFICATE_VALID_UNTIL_REQUIRED",
+            message: "Đề tài chưa có ngày kết thúc; cần xác định hạn hiệu lực trước khi ký cấp Giấy chứng nhận đạo đức."
+          });
+        }
+
+        const now = await readTransactionClockV1(tx);
+        const certificateNumber = await allocateIrbCertificateNumber(tx, vietnamYear(now));
+        const signerTitle = current.systemRole === "SCIENCE_DEPUTY_DIRECTOR" ? "Phó Giám đốc phụ trách Khoa học" : "Giám đốc";
+        await closeApprovalSubmission(tx, current, key, "APPROVED", input.note ?? input.reason);
+        try {
+          await tx.approvalSubmission.updateMany({ where: { id: pending.id }, data: { decisionNumber: certificateNumber } });
+        } catch (error) {
+          if ((error as { code?: string })?.code === "P2002") {
+            throw new ConflictException({ code: "IRB_CERTIFICATE_NUMBER_TAKEN", message: "Số Giấy chứng nhận đạo đức đã được sử dụng." });
+          }
+          throw error;
+        }
+
+        const piMember = (project.members ?? []).find(
+          (member: IrbProjectMemberRow) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt(member, now)
+        );
+        const snapshot = {
+          certificateNumber,
+          projectTitle: project.title,
+          projectCode: project.code ?? project.proposal?.code ?? null,
+          piName: piMember?.user?.displayName || piMember?.name || null,
+          hostOrganizationUnitName: project.hostOrganizationUnit?.name ?? "",
+          establishmentDecisionNumber: council.establishmentDecisionNumber ?? null,
+          dossierVersion: latestConclusion.dossierVersion,
+          conclusionRevision: latestConclusion.revision,
+          decision: latestConclusion.decision,
+          decisionLabel: IRB_RECOMMENDATION_LABELS[latestConclusion.decision as IrbRecommendation] ?? latestConclusion.decision,
+          riskLevel: latestConclusion.riskLevel,
+          riskLevelLabel: IRB_RISK_LEVEL_LABELS[latestConclusion.riskLevel as IrbRiskLevel] ?? latestConclusion.riskLevel,
+          researchSubjects: latestConclusion.researchSubjects,
+          meetingDate: latestConclusion.meetingDate.toISOString().slice(0, 10),
+          summaryComment: latestConclusion.summaryComment,
+          conditionsOrRequirements: latestConclusion.conditionsOrRequirements ?? null,
+          issuedByName: current.displayName,
+          issuedByRole: current.systemRole,
+          signerTitle,
+          issuedAt: now.toISOString(),
+          validFrom: now.toISOString(),
+          validUntil: project.endDate.toISOString()
+        };
+
+        const certificate = await tx.irbCertificate.create({
+          data: {
+            certificateNumber,
+            projectId: project.id,
+            councilId: council.id,
+            conclusionId: latestConclusion.id,
+            approvalSubmissionId: pending.id,
+            dossierVersion: latestConclusion.dossierVersion,
+            issuedById: current.id,
+            signerTitle,
+            issuedAt: now,
+            validFrom: now,
+            validUntil: project.endDate,
+            snapshot
+          }
+        });
+
+        await this.record(tx, current, project, now, {
+          action: "irb-certificate.issue",
+          fromStatus: "in_approval",
+          toStatus: "issued",
+          facts: {
+            councilId: council.id,
+            conclusionId: latestConclusion.id,
+            certificateId: certificate.id,
+            certificateNumber,
+            approvalSubmissionId: pending.id,
+            validFrom: now.toISOString(),
+            validUntil: project.endDate.toISOString()
+          },
+          audit: "issue-irb-certificate",
+          targetId: certificate.id
+        });
+
+        const officer = await this.projects.currentOfficer(tx, project.id);
+        const secretaries = rows
+          .filter((row) => row.councilRole === "council_secretary" && row.invitationStatus === "accepted")
+          .map((row) => row.userId);
+        await notifyUsers(tx, {
+          userIds: [piMember?.userId, ...secretaries, officer?.officerUserId, pending.submittedById],
+          exclude: [current.id],
+          type: "irb-certificate.issued",
+          title: "Đã cấp Giấy chứng nhận đạo đức (IRB)",
+          body: `${project.title} — Số ${certificateNumber}`,
+          link: `/projects/${project.id}/irb-council`,
+          sourceType: "irb_certificate",
+          sourceId: project.id,
+          idempotencyKey: `irb-certificate-issued:${certificate.id}`
+        });
+
+        return this.view(tx, current, project.id);
+      },
+      { retrySerialization: true }
+    );
+  }
+
   private async assertReviewWritable(tx: Prisma.TransactionClient, current: SafeUserContext, project: IrbProjectRecord) {
     const { capability } = await this.projects.loadAuthorized(tx, current, project.id, { irbCouncilSeat: true });
     const denial = capabilityError(capability, "irb-council.review");
@@ -949,12 +1211,14 @@ export class IrbCouncilService {
     actor: SafeUserContext,
     project: IrbProjectRecord,
     now: Date,
-    step: { audit: string; targetId: string; facts: Prisma.InputJsonObject }
+    step: { audit: string; targetId: string; facts: Prisma.InputJsonObject; skipBump?: boolean }
   ) {
-    await tx.approvedProject.update({
-      where: { id: project.id },
-      data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: now }
-    });
+    if (!step.skipBump) {
+      await tx.approvedProject.update({
+        where: { id: project.id },
+        data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: now }
+      });
+    }
     await new AuditLogService(this.prisma).record({
       action: step.audit,
       result: "success",
@@ -1059,6 +1323,7 @@ export class IrbCouncilService {
     const piMember = (project.members ?? []).find((member: IrbProjectMemberRow) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt(member, new Date()));
     const acceptedEstablished =
       council?.status === "established" &&
+      !projectMember(project, actor.id) &&
       rows.some((row) => row.userId === actor.id && row.invitationStatus === "accepted");
     const readsReviewEvidence = acceptedEstablished || readsEthicsDossier;
     const visibleMembers = readsProject
@@ -1080,10 +1345,16 @@ export class IrbCouncilService {
           }
         })
       : null;
+    const latestCertificateApproval = readsProject && council
+      ? await tx.approvalSubmission.findFirst({
+          where: { kind: "IRB_CERTIFICATE", subjectType: "project", subjectId: projectId, status: { not: "CANCELLED" } },
+          orderBy: { createdAt: "desc" }
+        })
+      : null;
     const approvedMeta = readsProject && latest?.status === "APPROVED";
 
     const establishedEvidence = council?.status === "established" && readsReviewEvidence;
-    const dossierDetail = establishedEvidence
+    const dossierDetail = council?.status === "established" && readsEthicsDossier
       ? await tx.ethicsDossier.findUnique({
           where: { projectId },
           include: { applicant: { select: { displayName: true } } }
@@ -1150,10 +1421,28 @@ export class IrbCouncilService {
       : null;
 
     const conclusions = [...(council?.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
-    const concluded = conclusions.some((item) => item.status === "finalized");
+    const concluded = conclusions.length > 0 && conclusions[0].status === "finalized";
+    const conclusionInRevision = conclusions.length > 1 && conclusions[0].status === "draft" && conclusions.some((item) => item.status === "finalized");
     const isSecretary = ownAcceptedSeat?.councilRole === "council_secretary";
     const visibleConclusion = establishedEvidence
       ? (isSecretary ? conclusions[0] ?? null : conclusions.find((item) => item.status === "finalized") ?? null)
+      : null;
+    const certRow = (readsProject || acceptedEstablished) ? (council?.certificates?.[0] ?? null) : null;
+    const certificate = certRow
+      ? {
+          id: certRow.id,
+          certificateNumber: certRow.certificateNumber,
+          conclusionId: certRow.conclusionId,
+          dossierVersion: certRow.dossierVersion,
+          issuedById: certRow.issuedById,
+          issuedByName: certRow.issuedBy?.displayName ?? "",
+          issuedByRole: certRow.issuedBy?.systemRole ?? null,
+          signerTitle: certRow.signerTitle,
+          issuedAt: certRow.issuedAt.toISOString(),
+          validFrom: certRow.validFrom.toISOString(),
+          validUntil: certRow.validUntil.toISOString(),
+          snapshot: certRow.snapshot
+        }
       : null;
     const latestConclusion = visibleConclusion
       ? {
@@ -1194,7 +1483,7 @@ export class IrbCouncilService {
       readsProject,
       readsEthicsDossier,
       readsReviewEvidence,
-      readsApproval: !!latest && canViewApproval(actor, latest),
+      readsApproval: Boolean((latest && canViewApproval(actor, latest)) || (latestCertificateApproval && canViewApproval(actor, latestCertificateApproval))),
       councilId: council?.id ?? null,
       roundNumber: council?.roundNumber ?? 1,
       status: council?.status ?? null,
@@ -1214,6 +1503,16 @@ export class IrbCouncilService {
             lastNote: latest.lastNote ?? null
           }
         : null,
+      certificateApproval: latestCertificateApproval
+        ? {
+            id: latestCertificateApproval.id,
+            stage: latestCertificateApproval.stage,
+            stageLabel: APPROVAL_STAGE_LABELS[latestCertificateApproval.stage as keyof typeof APPROVAL_STAGE_LABELS] ?? latestCertificateApproval.stage,
+            status: latestCertificateApproval.status,
+            statusLabel: APPROVAL_STATUS_LABELS[latestCertificateApproval.status as keyof typeof APPROVAL_STATUS_LABELS] ?? latestCertificateApproval.status,
+            lastNote: latestCertificateApproval.lastNote ?? null
+          }
+        : null,
       config: readsProject ? { memberCount: config.memberCount, structure: IRB_COUNCIL_STRUCTURE(config.memberCount) } : null,
       blockers: readsProject ? irbCouncilBlockers(live, config.memberCount) : [],
       ethicsDossierSummary,
@@ -1221,7 +1520,9 @@ export class IrbCouncilService {
       reviewProgress,
       missingReviewerNames: establishedEvidence ? missingIrbReviewers(council).map(memberDisplayName) : [],
       concluded,
+      conclusionInRevision,
       latestConclusion,
+      certificate,
       members: visibleMembers.map((row) => {
         const profile = row.user?.researcherProfile;
         return {
