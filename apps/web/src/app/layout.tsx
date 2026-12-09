@@ -26,7 +26,7 @@ async function readUiTheme() {
     const apiBaseUrl = process.env.API_INTERNAL_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
     const response = await fetch(`${apiBaseUrl}/ui-theme`, { cache: "no-store", signal: AbortSignal.timeout(2000) });
     const theme = response.ok ? (await response.json()).theme : undefined;
-    return theme === "workspace" || theme === "guided" || theme === "academy" ? theme : undefined;
+    return theme === "workspace" || theme === "guided" || theme === "academy" || theme === "clarity" ? theme : undefined;
   } catch {
     return undefined;
   }
@@ -41,7 +41,7 @@ export default async function RootLayout({
   await connection();
   const lang = (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "vi";
   return (
-    <html lang={lang} data-theme={await readUiTheme()} suppressHydrationWarning>
+    <html lang={lang} data-theme={await readUiTheme()} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <I18nProvider initialLang={lang}>
           <SessionProvider>

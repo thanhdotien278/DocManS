@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { INSTITUTION_NAME } from "@/lib/institution";
 import { useSession } from "@/components/auth/session-provider";
@@ -22,6 +22,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { account, isLoading } = useSession();
   const theme = useUiTheme();
   const { t } = useI18n();
+  const userMenuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const closeOutside = (event: MouseEvent) => {
+      if (userMenuRef.current?.open && !userMenuRef.current.contains(event.target as Node)) {
+        userMenuRef.current.open = false;
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && userMenuRef.current?.open) {
+        userMenuRef.current.open = false;
+      }
+    };
+    document.addEventListener("mousedown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
 
   if (PUBLIC_ROUTES.includes(pathname)) {
     return <>{children}</>;
@@ -45,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a className="skip-link" href="#main-content">{t("Đến nội dung chính")}</a>
       <header className="topbar">
         <div className="topbar-row topbar-row-main">
-          <Link className="topbar-brand" href="/dashboard" aria-label={t("Hệ thống quản lý nghiên cứu khoa học")}>
+          <Link className="topbar-brand" href={account.systemRole === "STUDENT_USER" ? "/student-research" : "/dashboard"} aria-label={t("Hệ thống quản lý nghiên cứu khoa học")}>
             <BrandMark />
             <div>
               <strong>{t("HỆ THỐNG QUẢN LÝ NGHIÊN CỨU KHOA HỌC, CÔNG NGHỆ VÀ ĐỔI MỚI SÁNG TẠO")}</strong>
@@ -55,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="topbar-actions">
             <LanguageSwitch />
             <NotificationBell />
-            <details className="user-menu">
+            <details className="user-menu" ref={userMenuRef}>
               <summary className="user-chip" aria-label={t("Người dùng hiện tại")}>
                 {account.researcherProfileId ? <HeaderAvatar initials={account.initials} /> : <span className="avatar">{account.initials}</span>}
                 <div>
@@ -91,7 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
       <main className="content" id="main-content" tabIndex={-1}>
-        {theme === "workspace" ? <SectionNav /> : null}
+        {theme === "workspace" || theme === "clarity" ? <SectionNav /> : null}
         {children}
       </main>
     </div>

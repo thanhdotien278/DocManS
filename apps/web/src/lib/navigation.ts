@@ -113,8 +113,71 @@ export function getWorkspaceNavigation(role: UserRole) {
   }));
 }
 
+// Theme "Chính quy — Trực quan" (clarity): nhóm theo nhịp tác nghiệp của từng vai trò trong 11 vai trò;
+// khôi phục /approvals cho TP và TB, bỏ /system-logs chưa có trang thực khỏi menu QT.
+const CLARITY_URGENT = "Cần xử lý";
+const CLARITY_ACADEMY = "Giám sát Học viện";
+const CLARITY_PERSONAL = "Cá nhân";
+const CLARITY_NAVIGATION: Record<UserRole, [string, [string, string][]][]> = {
+  SYSTEM_ADMIN: [
+    ["Điều hành", [["/dashboard", "Tổng quan quản trị"], NOTICES]],
+    ["Tài khoản & Tổ chức", [["/users", "Người dùng"], REGISTRATIONS, ["/roles", "Vai trò"], ["/units", "Đơn vị"], PROFILES]],
+    ["Cấu hình nền", [["/catalogs", "Danh mục"], DOCUMENTS, ["/system-settings", "Cấu hình hệ thống"]]]
+  ],
+  LEADERSHIP_APPROVAL_AUTHORITY: [
+    [CLARITY_URGENT, [HOME, ["/approvals", "Chờ tôi quyết định"], MY_REVIEWS, NOTICES]],
+    [CLARITY_ACADEMY, [PROPOSALS, PROJECTS, CONFERENCES, REPORTS, DOCUMENTS]],
+    [CLARITY_PERSONAL, [MY_CONFERENCES, CV]]
+  ],
+  SCIENCE_DEPUTY_DIRECTOR: [
+    [CLARITY_URGENT, [HOME, ["/approvals", "Văn bản chờ tôi ký"], MY_REVIEWS, NOTICES]],
+    [CLARITY_ACADEMY, [PROPOSALS, PROJECTS, CONFERENCES, REPORTS, DOCUMENTS]],
+    [CLARITY_PERSONAL, [MY_CONFERENCES, CV]]
+  ],
+  RESEARCH_OVERSIGHT_AUTHORITY: [
+    ["Giám sát tổng hợp", [["/dashboard", "Tổng quan giám sát"], PROPOSALS, PROJECTS, CONFERENCES, REPORTS]],
+    ["Việc của tôi", [["/my-proposals", "Hồ sơ của tôi"], MY_REVIEWS, MY_CONFERENCES, NOTICES, DOCUMENTS]]
+  ],
+  RESEARCH_MANAGEMENT_HEAD: [
+    [CLARITY_URGENT, [HOME, ["/approvals", "Tờ trình chờ duyệt"], MY_REVIEWS, NOTICES]],
+    ["Quản lý NCKH", [PROPOSALS, PROJECTS, INTAKES, REVIEWS, REPORTS]],
+    ["Hoạt động & Hồ sơ", [CONFERENCES, STUDENT_RESEARCH, PROFILES, MY_CONFERENCES, CV, DOCUMENTS]]
+  ],
+  RESEARCH_MANAGEMENT_DEPUTY_HEAD: [
+    ["Theo dõi đơn vị", [["/dashboard", "Tổng quan theo dõi"], ["/proposals", "Hồ sơ đang theo dõi"], PROJECTS, CONFERENCES, REPORTS]],
+    ["Việc của tôi", [MY_REVIEWS, MY_CONFERENCES, NOTICES, DOCUMENTS]]
+  ],
+  RESEARCH_BOARD_HEAD: [
+    [CLARITY_URGENT, [HOME, ["/approvals", "Tờ trình chờ rà soát"], MY_REVIEWS, NOTICES]],
+    ["Quản lý đề tài", [PROPOSALS, PROJECTS, CONFERENCES, REPORTS]],
+    ["Tài khoản & Khác", [REGISTRATIONS, STUDENT_RESEARCH, MY_CONFERENCES, CV, DOCUMENTS]]
+  ],
+  RESEARCH_MANAGEMENT_STAFF: [
+    [CLARITY_URGENT, [HOME, ["/proposals", "Hồ sơ tôi phụ trách"], REVIEWS, NOTICES]],
+    ["Điều phối nghiệp vụ", [PROJECTS, INTAKES, CONFERENCES, STUDENT_RESEARCH, REPORTS]],
+    ["Hồ sơ & Cá nhân", [PROFILES, REGISTRATIONS, MY_REVIEWS, MY_CONFERENCES, CV, DOCUMENTS]]
+  ],
+  RESEARCHER_INTERNAL_USER: [
+    [CLARITY_URGENT, [HOME, MY_REVIEWS, NOTICES]],
+    ["Nghiên cứu của tôi", [["/my-proposals", "Hồ sơ của tôi"], ["/my-projects", "Đề tài của tôi"], MY_CONFERENCES, CV, DOCUMENTS]]
+  ],
+  EXTERNAL_RESEARCHER_USER: [
+    [CLARITY_URGENT, [HOME, MY_REVIEWS, NOTICES]],
+    ["Tham gia nghiên cứu", [["/my-proposals", EXTERNAL_LABELS["/my-proposals"]], ["/my-projects", EXTERNAL_LABELS["/my-projects"]], MY_CONFERENCES, CV, DOCUMENTS]]
+  ],
+  STUDENT_USER: [["Sinh viên NCKH", [STUDENT_RESEARCH, STUDENT_PROFILE, NOTICES, DOCUMENTS]]]
+};
+
+export function getClarityNavigation(role: UserRole) {
+  return CLARITY_NAVIGATION[role].map(([title, items]) => ({
+    title,
+    items: items.map(([href, label]) => ({ href, label, icon: NAVIGATION_ICONS.get(href) ?? ClipboardCheck }))
+  }));
+}
+
 /** Nhóm menu theo theme; null = theme hiện tại (menu ngang không nhóm). */
 export function getNavigationGroups(theme: string, role: UserRole) {
+  if (theme === "clarity") return getClarityNavigation(role);
   if (theme === "workspace") return getWorkspaceNavigation(role);
   return theme === "guided" || theme === "academy" ? groupNavigationItems(getNavigationItems(role)) : null;
 }

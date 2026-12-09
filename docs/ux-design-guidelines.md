@@ -382,7 +382,7 @@ accessible dialogs. Separate project-state badges from overdue/report/request fl
 Never offer generic status edits or direct changes to approved controlled fields.
 No TP/TB/CV approval control for adjustments or extensions exists; only the BGĐ signature applies the change.
 
-## Bốn theme giao diện
+## Năm theme giao diện
 
 QT chọn tại Cấu hình hệ thống (tham số `ui_theme`); mặc định là theme hiện tại (`classic`, điều hướng ngang).
 Theme "Không gian làm việc" (`workspace`) dùng cùng bảng màu §3, đưa điều hướng sang sidebar trái theo §5, bỏ bóng
@@ -401,3 +401,8 @@ Theme "Học viện" (`academy`) kế thừa sidebar và menu theo nhóm của `
 tạo khung chữ L, chữ menu trắng, radius `4px`, panel có viền đỉnh `3px` màu `--primary`, tiêu đề panel chữ hoa `14px`,
 tiêu đề bảng nền `--primary-soft` gạch chân `--primary`. Vàng `--accent-gold` chỉ xuất hiện ở ba chỗ: vạch `3px` trên đỉnh
 masthead, viền trái mục menu đang mở và vạch dưới tiêu đề trang. Quy tắc nằm dưới `:root[data-theme="academy"]`.
+Theme "Chính quy — Trực quan" (`clarity`) dùng đầu trang trắng gọn một hàng (`56px`, chỉ nhận diện `--primary` trên đỉnh),
+sidebar trái `252px` nền trung tính xanh nhạt (`#edf3ef`) với menu phân nhóm đầy đủ 11 vai trò (`getClarityNavigation`,
+khôi phục `/approvals` cho TP và TB, ẩn `/system-logs` chưa có trang thực), ưu tiên tab "Việc cần xử lý" cho các vai trò tác nghiệp,
+mục lục phần `SectionNav` có scroll-spy, bảng màu biểu đồ chuẩn Học viện (loại bỏ cam/hồng), bề mặt phẳng không viền cạnh bo góc,
+bộ chọn theme có xem trước trực tiếp trước khi áp dụng, và nút chạm tối thiểu `40px` trên mobile. Quy tắc nằm dưới `:root[data-theme="clarity"]`.

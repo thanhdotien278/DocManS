@@ -134,7 +134,7 @@ function ProposalRows({ proposals }: { proposals: ResearchProposal[] }) {
                   </Link>
                   <span className="record-meta">{proposal.code || t("Chưa cấp mã")}</span>
                 </td>
-                <td>{proposal.hostOrganizationUnitId}</td>
+                <td>{proposal.hostOrganizationUnitName || proposal.hostOrganizationUnitId}</td>
                 <td>{formatDate(proposal.submittedAt, t("Chưa có"))}</td>
                 <td>
                   <StatusBadge status={proposal.status} />
@@ -155,7 +155,7 @@ function ProposalRows({ proposals }: { proposals: ResearchProposal[] }) {
               <StatusBadge status={proposal.status} />
             </div>
             <span className="record-meta">
-              {tf("{unit} · Nộp {date}", { unit: proposal.hostOrganizationUnitId, date: formatDate(proposal.submittedAt, t("Chưa có")) })}
+              {tf("{unit} · Nộp {date}", { unit: proposal.hostOrganizationUnitName || proposal.hostOrganizationUnitId, date: formatDate(proposal.submittedAt, t("Chưa có")) })}
             </span>
           </article>
         ))}

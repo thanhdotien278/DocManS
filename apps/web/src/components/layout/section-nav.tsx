@@ -14,6 +14,7 @@ export function SectionNav() {
   const pathname = usePathname();
   const { t } = useI18n();
   const [titles, setTitles] = useState<string[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
     const main = document.getElementById("main-content");
@@ -28,11 +29,28 @@ export function SectionNav() {
     return () => observer.disconnect();
   }, [pathname]);
 
+  useEffect(() => {
+    if (titles.length < 4) return;
+    const updateActive = () => {
+      const cards = [...document.querySelectorAll<HTMLElement>(`#main-content ${TITLE_SELECTOR}`)]
+        .map((node) => node.closest<HTMLElement>(".section-card"));
+      let next = 0;
+      cards.forEach((card, index) => {
+        if (card && card.getBoundingClientRect().top <= 160) next = index;
+      });
+      setActiveIndex(next);
+    };
+    updateActive();
+    window.addEventListener("scroll", updateActive, { passive: true });
+    return () => window.removeEventListener("scroll", updateActive);
+  }, [titles]);
+
   if (titles.length < 4) return null;
 
   function open(index: number) {
     const card = document.querySelectorAll<HTMLElement>(`#main-content ${TITLE_SELECTOR}`)[index]?.closest<HTMLElement>(".section-card");
     if (!card) return;
+    setActiveIndex(index);
     card.tabIndex = -1;
     card.scrollIntoView({ block: "start" });
     card.focus({ preventScroll: true });
@@ -40,7 +58,17 @@ export function SectionNav() {
 
   return (
     <nav className="section-nav" aria-label={t("Các phần trong trang")}>
-      {titles.map((title, index) => <button type="button" key={`${index}-${title}`} onClick={() => open(index)}>{title}</button>)}
+      {titles.map((title, index) => (
+        <button
+          type="button"
+          key={`${index}-${title}`}
+          className={activeIndex === index ? "is-active" : undefined}
+          aria-current={activeIndex === index ? "location" : undefined}
+          onClick={() => open(index)}
+        >
+          {title}
+        </button>
+      ))}
     </nav>
   );
 }
