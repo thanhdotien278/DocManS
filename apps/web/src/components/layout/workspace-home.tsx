@@ -177,9 +177,10 @@ export function WorkspaceHome() {
   const count = (records: Array<{ viewerAuthorization?: ViewerAuthorizationV1 }> | null, types: string[]) => records?.filter((record) => hasRelationship(record.viewerAuthorization, types)).length ?? 0;
   // Giá trị biến (nhãn từ API) được dịch nếu có bản dịch, còn lại giữ nguyên.
   const fill = (text: string, vars: Record<string, string> = {}) => tf(text, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, t(v)])));
+  const isResearcherOnly = account?.systemRole === "RESEARCHER_INTERNAL_USER" || account?.systemRole === "EXTERNAL_RESEARCHER_USER";
   const summary = data ? [
-    { label: "Hồ sơ đề xuất", href: "/proposals", records: data.proposals },
-    { label: "Đề tài đang thực hiện", href: "/projects", records: data.projects }
+    { label: "Hồ sơ đề xuất", href: isResearcherOnly ? "/my-proposals" : "/proposals", records: data.proposals },
+    { label: "Đề tài đang thực hiện", href: isResearcherOnly ? "/my-projects" : "/projects", records: data.projects }
   ].filter((row) => row.records?.length) : [];
 
   return (

@@ -36,14 +36,14 @@ type NotificationTemplateInput = {
   body?: unknown;
 };
 
-// Giao diện toàn hệ thống: "classic" (hiện tại, mặc định) hoặc "workspace" (Không gian làm việc).
+// Giao diện toàn hệ thống: "classic" (hiện tại, mặc định), "workspace", "guided", "academy" hoặc "clarity" (Chính quy - Trực quan).
 export const UI_THEME_PARAMETER_KEY = "ui_theme";
-export const UI_THEMES = ["classic", "workspace", "guided", "academy"] as const;
+export const UI_THEMES = ["classic", "workspace", "guided", "academy", "clarity"] as const;
 
 const SYSTEM_PARAMETER_RULES = {
   [UI_THEME_PARAMETER_KEY]: {
     validate(value: string) {
-      if (!(UI_THEMES as readonly string[]).includes(value)) throw new BadRequestException({ message: "value phải là classic, workspace, guided hoặc academy." });
+      if (!(UI_THEMES as readonly string[]).includes(value)) throw new BadRequestException({ message: "value phải là classic, workspace, guided, academy hoặc clarity." });
       return value;
     }
   },
