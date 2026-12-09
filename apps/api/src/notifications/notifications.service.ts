@@ -7,7 +7,7 @@ import { canReadConferenceManagement, isConferenceParticipant } from "../confere
 import { CONFERENCE_INCLUDE, conferenceFacts } from "../conferences/conference-support.js";
 import { logJson } from "../infrastructure/observability/log.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
-import { actorConflicted, canViewApproval, type ApprovalSubmissionRow } from "../proposals-shared/approval-routing.js";
+import { actorConflicted, canViewApproval, hasProjectLeadershipConflict, type ApprovalSubmissionRow } from "../proposals-shared/approval-routing.js";
 import { canReadProposal } from "../proposals-shared/proposal-access.js";
 import { ProposalManagementOfficerService } from "../proposals-shared/proposal-management-officer.service.js";
 import { REVIEW_ASSIGNMENT_STATUS } from "../proposals-shared/proposal-review-access.js";
@@ -87,8 +87,13 @@ export class NotificationsService {
       const conflicts = new Map<string, boolean>();
       for (const submission of submissions) {
         if (!canViewApproval(actor, submission)) continue;
-        const subject = `${submission.subjectType}:${submission.subjectId}:${submission.kind}:${submission.subjectRef}`;
-        if (!conflicts.has(subject)) conflicts.set(subject, await actorConflicted(this.prisma as never, actor, submission));
+        const subject = `${submission.subjectType}:${submission.subjectId}:${submission.kind}:${submission.subjectRef}:${submission.stage === "LEADERSHIP" ? "L" : "R"}`;
+        if (!conflicts.has(subject)) {
+          const conflicted =
+            (await actorConflicted(this.prisma as never, actor, submission)) ||
+            (submission.stage === "LEADERSHIP" && (await hasProjectLeadershipConflict(this.prisma as never, actor, submission)));
+          conflicts.set(subject, conflicted);
+        }
         if (!conflicts.get(subject)) allowed.add(`approval:${submission.id}`);
       }
     }
@@ -183,12 +188,10 @@ export class NotificationsService {
       };
       for (const row of irbRows) {
         const seat = seatByProject.get(row.sourceId);
-        if (row.sourceType === "irb_certificate") {
-          const establishedAccepted = seat?.invitationStatus === "accepted" && seat.council.status === "established";
-          if (establishedAccepted || (await canReadEthicsProject(row.sourceId))) allowedIrbRowIds.add(row.id);
-        } else if (row.type === "irb-council.invited") {
+        const establishedAccepted = seat?.invitationStatus === "accepted" && seat.council.status === "established";
+        if (row.sourceType === "irb_council" && row.type === "irb-council.invited") {
           if (seat) allowedIrbRowIds.add(row.id);
-        } else if (seat || (await canReadEthicsProject(row.sourceId))) {
+        } else if (establishedAccepted || (await canReadEthicsProject(row.sourceId))) {
           allowedIrbRowIds.add(row.id);
         }
       }

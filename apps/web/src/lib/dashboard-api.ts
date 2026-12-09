@@ -20,6 +20,7 @@ export type DashboardStatsResponse = {
   generatedAt: string;
   fundingRestricted: boolean;
   irb?: {
+    restricted?: boolean;
     totalDossiers: number;
     pendingEthics: number;
     supplementRequested: number;

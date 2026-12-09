@@ -309,7 +309,7 @@ export class IrbCouncilService {
     return rows.map((row) => {
       const conclusions = row.council.conclusions ?? [];
       const establishedAccepted = row.council.status === "established" && row.invitationStatus === "accepted";
-      const reviewsLocked = row.council.status === "established" && conclusions.some((item) => item.status === "finalized");
+      const reviewsLocked = establishedAccepted && conclusions.some((item) => item.status === "finalized");
       return {
         memberId: row.id,
         councilId: row.councilId,
@@ -326,10 +326,10 @@ export class IrbCouncilService {
         invitedAt: row.invitedAt.toISOString(),
         plannedMeetingDate: row.council.plannedMeetingDate?.toISOString() ?? null,
         establishedAt: (row.council.establishedAt ?? row.councilEstablishedAt)?.toISOString() ?? null,
-        myReviewStatus: row.councilRole === "council_secretary" ? null : (row.council.reviews?.[0]?.status ?? "pending"),
-        latestConclusionStatus: row.council.status === "established" ? (conclusions[0]?.status ?? null) : null,
+        myReviewStatus: establishedAccepted ? (row.councilRole === "council_secretary" ? null : (row.council.reviews?.[0]?.status ?? "pending")) : null,
+        latestConclusionStatus: establishedAccepted ? (conclusions[0]?.status ?? null) : null,
         reviewsLocked,
-        hasCertificate: (row.council.certificates?.length ?? 0) > 0
+        hasCertificate: establishedAccepted && (row.council.certificates?.length ?? 0) > 0
       };
     });
   }
