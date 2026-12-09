@@ -11,6 +11,7 @@ type SequenceTx = {
   proposalDecision?: { findFirst?: (args: { where: { decisionNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
   approvalSubmission?: { findFirst?: (args: { where: { decisionNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
   projectLiquidation?: { findFirst?: (args: { where: { liquidationNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
+  irbCouncil?: { findFirst?: (args: { where: { establishmentDecisionNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
   irbCertificate?: { findFirst?: (args: { where: { certificateNumber: string }; select: { id: true } }) => Promise<{ id: string } | null> };
 };
 
@@ -65,15 +66,18 @@ export function readOptionalDecisionNumber(value: unknown): string | null {
 }
 
 export async function isDecisionNumberTaken(tx: SequenceTx, number: string): Promise<boolean> {
-  const [decisionRow, approvalRow] = await Promise.all([
+  const [decisionRow, approvalRow, irbCouncilRow] = await Promise.all([
     typeof tx.proposalDecision?.findFirst === "function"
       ? tx.proposalDecision.findFirst({ where: { decisionNumber: number }, select: { id: true } })
       : Promise.resolve(null),
     typeof tx.approvalSubmission?.findFirst === "function"
       ? tx.approvalSubmission.findFirst({ where: { decisionNumber: number }, select: { id: true } })
+      : Promise.resolve(null),
+    typeof tx.irbCouncil?.findFirst === "function"
+      ? tx.irbCouncil.findFirst({ where: { establishmentDecisionNumber: number }, select: { id: true } })
       : Promise.resolve(null)
   ]);
-  return Boolean(decisionRow || approvalRow);
+  return Boolean(decisionRow || approvalRow || irbCouncilRow);
 }
 
 /**
@@ -133,10 +137,15 @@ export async function allocateIrbCertificateNumber(tx: SequenceTx, year: number)
   for (let attempt = 0; attempt < MAX_SEQUENCE_ATTEMPTS; attempt += 1) {
     const sequence = await nextDocumentSequence(tx, "irb-certificate", year);
     const candidate = formatIrbCertificateNumber(year, sequence);
-    const taken = typeof tx.irbCertificate?.findFirst === "function"
-      ? await tx.irbCertificate.findFirst({ where: { certificateNumber: candidate }, select: { id: true } })
-      : null;
-    if (!taken) return candidate;
+    const [certTaken, approvalTaken] = await Promise.all([
+      typeof tx.irbCertificate?.findFirst === "function"
+        ? tx.irbCertificate.findFirst({ where: { certificateNumber: candidate }, select: { id: true } })
+        : Promise.resolve(null),
+      typeof tx.approvalSubmission?.findFirst === "function"
+        ? tx.approvalSubmission.findFirst({ where: { decisionNumber: candidate }, select: { id: true } })
+        : Promise.resolve(null)
+    ]);
+    if (!certTaken && !approvalTaken) return candidate;
   }
   throw new ConflictException({
     code: "IRB_CERTIFICATE_NUMBER_TAKEN",

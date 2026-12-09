@@ -63,6 +63,7 @@ const COUNCIL_USER_SELECT = {
   username: true,
   unit: true,
   status: true,
+  systemRole: true,
   researcherProfile: {
     select: {
       fullName: true,
@@ -287,14 +288,16 @@ export class ApprovedProjectsService {
       canForm,
       seat: seat ? { councilRole: seat.councilRole, invitationStatus: seat.invitationStatus } : null,
       established: council?.status === "established" || !!council?.establishedAt,
-      pendingStage:
-        (project.pendingApprovals ?? []).find(
-          (row) => row.kind === "IRB_COUNCIL" && (!council || !row.subjectRef || row.subjectRef === council.id)
-        )?.stage ?? (council?.status === "in_approval" ? "BOARD_REVIEW" : null),
-      pendingCertificateStage:
-        (project.pendingApprovals ?? []).find(
-          (row) => row.kind === "IRB_CERTIFICATE" && (!latestConclusion || !row.subjectRef || row.subjectRef === latestConclusion.id)
-        )?.stage ?? null,
+      pendingStage: council
+        ? (project.pendingApprovals ?? []).find(
+            (row) => row.kind === "IRB_COUNCIL" && (!row.subjectRef || row.subjectRef === council.id)
+          )?.stage ?? (council.status === "in_approval" ? "BOARD_REVIEW" : null)
+        : null,
+      pendingCertificateStage: latestConclusion
+        ? ((project.pendingApprovals ?? []).find(
+            (row) => row.kind === "IRB_CERTIFICATE" && row.subjectRef === latestConclusion.id
+          )?.stage ?? null)
+        : null,
       projectMember,
       concluded: latestConclusion?.status === "finalized",
       reviewsLocked: !!finalizedConclusion,

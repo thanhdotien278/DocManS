@@ -153,7 +153,7 @@ export async function actorConflicted(tx: Prisma.TransactionClient, actor: Parti
     await tx.irbCouncilMember.findFirst({
       where: {
         projectId: row.subjectId,
-        council: { status: { not: "superseded" } },
+        ...(row.kind === "IRB_COUNCIL" && row.subjectRef ? { councilId: row.subjectRef } : { council: { status: { not: "superseded" } } }),
         userId: actor.id,
         invitationStatus: { in: ["invited", "accepted"] }
       },
@@ -371,11 +371,14 @@ async function revertSourceOnReturn(tx: Prisma.TransactionClient, actor: SafeUse
   }
   if (row.kind === "IRB_CERTIFICATE") {
     if (row.subjectType !== "project" || !row.subjectRef) return;
-    const source = await tx.irbConclusion.findFirst({ where: { id: row.subjectRef, projectId: row.subjectId } });
+    await tx.$queryRaw`SELECT id FROM approved_projects WHERE id = ${row.subjectId} FOR UPDATE`;
+    const source = await tx.irbConclusion.findFirst({
+      where: { id: row.subjectRef, projectId: row.subjectId, council: { status: "established" } }
+    });
     if (!source) return;
     const latest = await tx.irbConclusion.findFirst({ where: { councilId: source.councilId }, orderBy: { revision: "desc" } });
     if (!latest || latest.id !== source.id || latest.status !== "finalized") return;
-    if (await tx.irbCertificate.findUnique({ where: { conclusionId: source.id }, select: { id: true } })) return;
+    if (await tx.irbCertificate.findFirst({ where: { councilId: source.councilId }, select: { id: true } })) return;
     const secretaries = await tx.irbCouncilMember.findMany({
       where: { councilId: source.councilId, councilRole: "council_secretary", invitationStatus: "accepted" },
       select: { userId: true }

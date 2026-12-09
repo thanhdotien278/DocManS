@@ -225,11 +225,12 @@ function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityIn
   if (action === "irb-council.submit") {
     const canManage = isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD" || (input.scoped && isStaff(input.actor) && input.officer);
     if (!canManage) return blocked("ACTION_NOT_GRANTED");
-    if (!input.notInProject || !!seat) return blocked("CONFLICT_DENIED");
+    if ((!input.participantManage && council?.projectMember) || !input.notInProject || !!seat) return blocked("CONFLICT_DENIED");
     return irbForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (action === "irb-council.sign") {
-    if (!input.canSign || !!seat || council?.projectMember) return blocked("ACTION_NOT_GRANTED");
+    if (!isSignerRole(input.actor)) return blocked("ACTION_NOT_GRANTED");
+    if (!input.canSign || !!seat || council?.projectMember) return blocked("CONFLICT_DENIED");
     return irbOpen(input) && !council?.established && council?.pendingStage === "LEADERSHIP" ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (action === "irb-council.respond") {
@@ -258,7 +259,8 @@ function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityIn
     return ready ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (action === "irb-council.sign-certificate") {
-    if (!input.canSign || !!seat || council?.projectMember) return blocked("ACTION_NOT_GRANTED");
+    if (!isSignerRole(input.actor)) return blocked("ACTION_NOT_GRANTED");
+    if (!input.canSign || !!seat || council?.projectMember) return blocked("CONFLICT_DENIED");
     const ready = council?.established === true && council.concluded === true && council.conclusionDecision === "approved" && council.pendingCertificateStage === "LEADERSHIP" && !council.hasCertificate;
     return ready ? null : blocked("WORKFLOW_STATE_DENIED");
   }
