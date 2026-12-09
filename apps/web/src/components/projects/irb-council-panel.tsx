@@ -415,6 +415,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
     ? tf("{base} · Số QĐ: {number}", { base: subtitleBase, number: view.establishmentDecisionNumber })
     : subtitleBase;
   const subtitle = [
+    tf("Vòng {round}", { round: view.roundNumber }),
     subtitleWithDecision,
     view.projectCode ? tf("Mã: {code}", { code: view.projectCode }) : null,
     view.projectStatus ? tf("Đề tài: {status}", { status: t(projectStatusLabel(view.projectStatus)) }) : null
@@ -925,6 +926,35 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           refreshKey={`${approval?.id ?? ""}:${approval?.stage ?? ""}:${approval?.status ?? ""}:${view.certificateApproval?.id ?? ""}:${view.certificateApproval?.stage ?? ""}:${view.certificateApproval?.status ?? ""}`}
           onChanged={() => void refresh()}
         />
+      ) : null}
+
+      {view.previousRounds?.length ? (
+        <SectionCard title="Lịch sử các vòng xét IRB trước">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Lịch sử các vòng xét IRB trước")}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t("Vòng")}</th>
+                  <th>{t("Phiên bản hồ sơ")}</th>
+                  <th>{t("Số QĐ thành lập")}</th>
+                  <th>{t("Kết luận")}</th>
+                  <th>{t("Ý kiến kết luận")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.previousRounds.map((round) => (
+                  <tr key={round.councilId}>
+                    <td>{tf("Vòng {round}", { round: round.roundNumber })}</td>
+                    <td>{tf("Phiên bản {version}", { version: round.dossierVersion })}</td>
+                    <td>{round.establishmentDecisionNumber || "—"}</td>
+                    <td>{round.decisionLabel ? t(round.decisionLabel) : "—"}</td>
+                    <td>{round.summaryComment || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SectionCard>
       ) : null}
 
       {dialog?.type === "revoke" ? (

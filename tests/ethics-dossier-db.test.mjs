@@ -6,6 +6,7 @@ import { PrismaService } from "../dist/apps/api/infrastructure/prisma/prisma.ser
 import { AuditLogService } from "../dist/apps/api/auth/audit-log.service.js";
 import { ApprovedProjectsService } from "../dist/apps/api/approved-projects/approved-projects.service.js";
 import { EthicsDossiersService } from "../dist/apps/api/approved-projects/ethics-dossiers.service.js";
+import { ethicsSupplementPipe } from "../dist/apps/api/approved-projects/approved-projects.dto.js";
 import { projectContextVersion } from "../dist/apps/api/approved-projects/project-capability-v1.js";
 import { FilesService } from "../dist/apps/api/modules/files/files.service.js";
 import { ProposalParticipationService } from "../dist/apps/api/research-proposals/proposal-participation.service.js";
@@ -218,4 +219,96 @@ test("10.3: a closed project refuses create, edit and submit", async () => {
   await db.approvedProject.update({ where: { id: g.project.id }, data: { status: "closed" } });
   await assert.rejects(() => g.edit(g.people.pi, "methods", "x"), coded(400, "WORKFLOW_STATE_DENIED"));
   await assert.rejects(() => g.submit(g.people.pi), coded(400, "WORKFLOW_STATE_DENIED"));
+});
+
+test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, tăng version khi nộp lại và bảo vệ tệp phiên bản cũ", async () => {
+  assert.equal(ethicsSupplementPipe.transform({ reason: "  Thiếu cỡ mẫu  ", deadline: "2027-05-01" }).reason, "Thiếu cỡ mẫu");
+
+  const f = await fixture("E226");
+  const { people } = f;
+  const created = await f.create(people.pi);
+  const dossierId = created.dossier.id;
+  const v1Files = {};
+  for (const purpose of ["ETHICS_APPLICATION", "ETHICS_PROTOCOL", "ETHICS_DATA_TOOL", "ETHICS_CONSENT"]) {
+    v1Files[purpose] = await f.upload(people.pi, dossierId, purpose);
+  }
+  for (const [section, value] of Object.entries(FILLED)) await f.edit(people.pi, section, value);
+  await f.edit(people.pi, "commitment", true);
+
+  // Chưa nộp (draft) thì chưa yêu cầu bổ sung được
+  const futureDeadline = new Date(Date.now() + 14 * 86400_000);
+  await assert.rejects(
+    async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Chưa nộp", deadline: futureDeadline, contextVersion: await f.ctx() }),
+    coded(400, "WORKFLOW_STATE_DENIED")
+  );
+
+  await f.submit(people.pi);
+
+  // PI, thư ký, thành viên, PP, PGĐ-TD không có quyền yêu cầu bổ sung
+  for (const denied of [people.pi, people.secretary, people.member, people.deputy, people.oversight]) {
+    await assert.rejects(
+      async () => f.ethics.requestSupplement(denied, f.project.id, { reason: "Thử yêu cầu", deadline: futureDeadline, contextVersion: await f.ctx() }),
+      coded(403, "ACTION_NOT_GRANTED")
+    );
+  }
+  // Thiếu lý do hoặc hạn không ở tương lai bị chặn 400
+  await assert.rejects(
+    async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "   ", deadline: futureDeadline, contextVersion: await f.ctx() }),
+    coded(400, "SUPPLEMENT_REASON_REQUIRED")
+  );
+  await assert.rejects(
+    async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Cần bổ sung", deadline: new Date(Date.now() - 86400_000), contextVersion: await f.ctx() }),
+    coded(400, "DEADLINE_INVALID")
+  );
+
+  // CV phụ trách yêu cầu bổ sung hợp lệ -> status = supplement_requested, reset commitment, tạo request, ghi audit/history & notify PI
+  const supView = await f.ethics.requestSupplement(people.staff, f.project.id, {
+    reason: "Làm rõ tiêu chí loại trừ bệnh nhân và cập nhật đề cương",
+    deadline: futureDeadline,
+    contextVersion: await f.ctx()
+  });
+  assert.equal(supView.dossier.status, "supplement_requested");
+  assert.equal(supView.dossier.version, 1);
+  assert.equal(supView.dossier.sections.commitment, false);
+  assert.equal(supView.dossier.readOnly, false);
+  assert.equal(supView.dossier.activeSupplementRequest?.source, "staff_check");
+  assert.equal(supView.dossier.activeSupplementRequest?.reason, "Làm rõ tiêu chí loại trừ bệnh nhân và cập nhật đề cương");
+  assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "ethics-dossier.request-supplement", toStatus: "supplement_requested" } }));
+  assert.ok(await db.auditLog.findFirst({ where: { action: "request-ethics-dossier-supplement", targetEntityId: dossierId } }));
+  assert.ok(await db.userNotification.findFirst({ where: { userId: people.pi.id, type: "ethics-dossier.supplement-requested", sourceId: dossierId } }));
+
+  // Tệp đã nộp ở v1 bị ghim (400 EVIDENCE_PINNED); tệp mới tải trong supplement_requested có thể xóa
+  const v1AppFile = supView.dossier.files.find((item) => item.id === v1Files.ETHICS_APPLICATION.id);
+  assert.equal(v1AppFile?.pinned, true);
+  assert.equal(v1AppFile?.canDelete, false);
+  await assert.rejects(
+    async () => f.files.deleteFile(people.pi, v1Files.ETHICS_APPLICATION.id, await f.ctx()),
+    coded(400, "EVIDENCE_PINNED")
+  );
+  await assert.rejects(
+    async () => f.files.updateFile(people.pi, v1Files.ETHICS_APPLICATION.id, { description: "Sửa tệp v1", contextVersion: await f.ctx() }),
+    coded(400, "EVIDENCE_PINNED")
+  );
+
+  const tempOther = await f.upload(people.pi, dossierId, "ETHICS_OTHER");
+  await f.files.deleteFile(people.pi, tempOther.id, await f.ctx());
+  const v2Protocol = await f.upload(people.pi, dossierId, "ETHICS_PROTOCOL");
+
+  // Thư ký sửa mục 2 nhưng không tích commitment được; nộp khi chưa tích lại commitment bị chặn READINESS_INCOMPLETE
+  await f.edit(people.secretary, "methods", "Thử nghiệm lâm sàng ngẫu nhiên có đối chứng (bổ sung tiêu chí loại trừ)");
+  await assert.rejects(() => f.submit(people.pi), coded(400, "READINESS_INCOMPLETE"));
+
+  // PI xác nhận lại cam kết và nộp lại -> version tăng lên 2, giữ nguyên snapshot v1, đánh dấu resolvedAt
+  await f.edit(people.pi, "commitment", true);
+  const resubmitted = await f.submit(people.pi);
+  assert.equal(resubmitted.dossier.status, "submitted");
+  assert.equal(resubmitted.dossier.version, 2);
+  assert.equal(resubmitted.dossier.supplementDeadline, null);
+  assert.deepEqual(resubmitted.dossier.submissions.map((row) => row.version), [2, 1]);
+  assert.equal(resubmitted.dossier.submissions[1].snapshot.files.length, 4);
+  assert.equal(resubmitted.dossier.submissions[0].snapshot.files.some((item) => item.id === v2Protocol.id), true);
+
+  const resolvedReq = await db.ethicsDossierSupplementRequest.findFirst({ where: { dossierId } });
+  assert.ok(resolvedReq.resolvedAt);
+  assert.equal(resolvedReq.resolvedVersion, 2);
 });

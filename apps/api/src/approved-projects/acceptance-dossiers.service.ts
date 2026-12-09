@@ -6,7 +6,7 @@ import { notifyUsers } from "../notifications/notification-events.js";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import { ACCEPTANCE_DOSSIER_ENTITY_TYPE } from "../modules/files/files.dto.js";
 import { ACCEPTANCE_MINUTES } from "./acceptance-council.service.js";
-import { ApprovedProjectsService } from "./approved-projects.service.js";
+import { ApprovedProjectsService, findActiveIrbRejection } from "./approved-projects.service.js";
 import { ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { PROJECT_STATUSES, projectContextVersion, TERMINAL_REQUEST_STATUSES } from "./project-capability-v1.js";
@@ -122,6 +122,14 @@ export class AcceptanceDossiersService {
   async submit(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       await this.authorizeMutation(tx, currentActor, project, "acceptance-dossier.submit");
+      const irbRejection = await findActiveIrbRejection(tx, project.id);
+      if (irbRejection) {
+        throw new BadRequestException({
+          code: "ETHICS_IRB_REJECTED",
+          message: "Không thể nộp hồ sơ nghiệm thu vì kết luận Hội đồng Đạo đức (IRB) là Không thông qua và chưa có Giấy chứng nhận đạo đức hợp lệ mới hơn.",
+          irbRejection
+        });
+      }
       const dossier = await tx.acceptanceDossier.findUnique({ where: { projectId: project.id } });
       const files = await this.activeFiles(tx, dossier.id);
       const sections = dossier.sections as AnyRecord;
@@ -192,7 +200,7 @@ export class AcceptanceDossiersService {
     const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { dossierReader: true });
     if (capabilityError(capability, "acceptance-dossier.read")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem hồ sơ nghiệm thu." });
     const own = (list: Array<AnyRecord | string>) => list.filter((item) => (typeof item === "string" ? item : item.action).startsWith("acceptance-dossier."));
-    const base = { contextVersion: projectContextVersion(project), projectStatus: project.status, allowedActions: own(capability.allowedActions), blockedActions: own(capability.blockedActions) };
+    const base = { contextVersion: projectContextVersion(project), projectStatus: project.status, irbRejection: project.irbRejection ?? null, allowedActions: own(capability.allowedActions), blockedActions: own(capability.blockedActions) };
     const dossier = await tx.acceptanceDossier.findUnique({ where: { projectId }, include: { submittedBy: { select: { id: true, displayName: true } }, submissions: { orderBy: { version: "desc" } } } });
     if (!dossier) return { ...base, dossier: null };
     const files = await this.activeFiles(tx, dossier.id);

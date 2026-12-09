@@ -124,6 +124,17 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
       {draft && dossier.readOnly && !contributor ? <p>{t("Bạn chỉ được xem hồ sơ này.")} {ethicsDenial(view, "acceptance-dossier.edit")}</p> : null}
     </SectionCard>
 
+    {view.irbRejection ? (
+      <div role="alert" className="state-message error">
+        <p>
+          {tf("Đề tài đang bị chặn nộp hồ sơ nghiệm thu do kết luận Hội đồng Đạo đức (IRB) vòng {round} là \"Không thông qua\" ({reason}). Cần bổ sung hồ sơ y đức, lập vòng IRB mới và được cấp Giấy chứng nhận đạo đức hợp lệ trước khi nộp nghiệm thu.", {
+            round: view.irbRejection.roundNumber,
+            reason: view.irbRejection.reason
+          })}
+        </p>
+      </div>
+    ) : null}
+
     {request ? <SectionCard title="Yêu cầu bổ sung hồ sơ" subtitle={tf("{name} · {date} · hạn bổ sung {deadline}", { name: request.requestedBy?.displayName ?? t("Phòng KHQS"), date: date(request.requestedAt), deadline: date(request.responseDeadline) })}>
       <p>{request.reason}</p>
       <p>{t("Chủ nhiệm sửa hồ sơ theo yêu cầu rồi nộp lại; đề tài trở về chờ nghiệm thu sau khi nộp lại.")}</p>

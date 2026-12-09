@@ -524,6 +524,16 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefr
                 <p>{conclusion.conditionsOrRequirements}</p>
               </div>
             ) : null}
+            {conclusion.status === "finalized" && conclusion.decision === "approved_with_conditions" ? (
+              <p className="state-message warning" role="status">
+                {t("Hồ sơ y đức đã được mở lại để Chủ nhiệm chỉnh sửa theo điều kiện. Sau khi Chủ nhiệm nộp lại phiên bản mới, Thư ký lập và chốt bản kết luận mới để trình Giấy chứng nhận mà không cần lập lại hội đồng.")}
+              </p>
+            ) : null}
+            {conclusion.status === "finalized" && conclusion.decision === "rejected" ? (
+              <p className="state-message error" role="alert">
+                {t("Kết luận Không thông qua đang chặn nộp hồ sơ nghiệm thu. Sau khi Chủ nhiệm nộp lại phiên bản hồ sơ y đức mới, cán bộ quản lý sẽ lập vòng hội đồng IRB mới để xét lại.")}
+              </p>
+            ) : null}
           </div>
         ) : canConclude ? (
           <form
@@ -534,6 +544,14 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefr
             {conclusion?.status === "draft" && conclusion.returnReason ? (
               <p className="state-message warning" role="status">
                 {tf("Kết luận bị trả lại để chỉnh sửa: {reason}", { reason: conclusion.returnReason })}
+              </p>
+            ) : null}
+            {conclusion?.status === "draft" && !conclusion.returnReason && conclusion.revision > 1 ? (
+              <p className="state-message info" role="status">
+                {tf("Chủ nhiệm đã nộp lại hồ sơ y đức phiên bản {version}. Thư ký kiểm tra nội dung chỉnh sửa, cập nhật và chốt kết luận lần #{revision} để trình cấp Giấy chứng nhận.", {
+                  version: conclusion.dossierVersion,
+                  revision: conclusion.revision
+                })}
               </p>
             ) : null}
             {view.missingReviewerNames.length ? (
@@ -588,9 +606,10 @@ export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefr
               </label>
               {decision !== "approved" ? (
                 <label className="field">
-                  <span>{t("Hạn bổ sung (tùy chọn)")}</span>
+                  <span>{t("Hạn bổ sung *")}</span>
                   <input
                     type="date"
+                    required
                     value={supplementDeadline}
                     disabled={isBusy}
                     onChange={(event) => setSupplementDeadline(event.target.value)}
