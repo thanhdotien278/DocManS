@@ -393,6 +393,29 @@ describe("auth API behavior", () => {
     ]);
   });
 
+  it("uses the primary active organization scope for user.unit even when secondary scopes appear first", async () => {
+    const authStore = new AuthStore({
+      user: {
+        async findUnique() {
+          return {
+            ...activeUser,
+            systemRole: "SYSTEM_ADMIN",
+            organizationScopes: [
+              { isPrimary: false, organizationUnit: { id: "org-k30", code: "K30", name: "Công tác Đảng, Công tác Chính trị", status: "active" } },
+              { isPrimary: true, organizationUnit: { id: "org-khti", code: "KHTI", name: "Khoa Toán - Tin học", status: "active" } }
+            ]
+          };
+        }
+      }
+    });
+
+    const user = await authStore.findUserById("user-admin");
+
+    assert.equal(user.unit, "Khoa Toán - Tin học");
+    assert.equal(user.organizationScopes[0].id, "org-khti");
+    assert.equal(authStore.toSafeUser(user).unit, "Khoa Toán - Tin học");
+  });
+
   it("TEST-ST-1.3-AUTH-04 current-user context fails closed without role or scope assignments", async () => {
     for (const incompleteUser of [
       { ...activeUser, roleAssignments: [], organizationScopes: [] },
