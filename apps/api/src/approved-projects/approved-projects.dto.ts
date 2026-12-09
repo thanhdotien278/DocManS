@@ -1,5 +1,6 @@
 import { BadRequestException, type PipeTransform } from "@nestjs/common";
 import { ACCEPTANCE_COUNCIL_ROLES } from "./acceptance-council.service.js";
+import { IRB_COUNCIL_ROLES } from "./irb-council.service.js";
 import { readCode, readDate, readOptionalDate, readOptionalText, readText } from "../proposals-shared/proposal-validation.js";
 
 export class ProjectMutationDto { contextVersion?: unknown; }
@@ -102,13 +103,41 @@ export const acceptanceCouncilInvitePipe: PipeTransform<unknown, ProjectMutation
   if (!(ACCEPTANCE_COUNCIL_ROLES as readonly string[]).includes(councilRole)) throw new BadRequestException({ message: "Chọn vị trí trong hội đồng." });
   return { userId: readText(input.userId, "userId", 80), councilRole, contextVersion: context(input) } as ProjectMutationDto;
 } };
-export const acceptanceCouncilRespondPipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) {
+function readCouncilRespond(value: unknown) {
   const input = record(value);
   if (input.decision !== "accept" && input.decision !== "decline") throw new BadRequestException({ message: "Chọn chấp nhận hoặc từ chối lời mời." });
-  const reason = readOptionalText(input.reason, "reason", 2000);
+  const rawReason = typeof input.reason === "string" ? input.reason.trim() : input.reason;
+  const reason = readOptionalText(rawReason, "reason", 2000);
   if (input.decision === "decline" && !reason) throw new BadRequestException({ code: "DECLINE_REASON_REQUIRED", message: "Nhập lý do từ chối lời mời." });
   return { decision: input.decision, reason } as ProjectMutationDto;
+}
+
+export const acceptanceCouncilRespondPipe: PipeTransform<unknown, ProjectMutationDto> = { transform: readCouncilRespond };
+
+// Story 22.2: hội đồng IRB (bản nháp kèm ngày họp dự kiến, mời theo 4 vai trò và phản hồi lời mời).
+export const irbCouncilDraftPipe: PipeTransform<unknown, ProjectMutationDto & { plannedMeetingDate: Date | null }> = { transform(value) {
+  const input = record(value ?? {});
+  const raw = input.plannedMeetingDate;
+  if (raw === undefined || raw === null || raw === "") {
+    return { plannedMeetingDate: null, contextVersion: context(input) };
+  }
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    const trimmed = raw.trim();
+    const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== trimmed) {
+      throw new BadRequestException({ message: "Ngày họp dự kiến không hợp lệ." });
+    }
+    return { plannedMeetingDate: parsed, contextVersion: context(input) };
+  }
+  return { plannedMeetingDate: readDate(raw, "Ngày họp dự kiến"), contextVersion: context(input) };
 } };
+export const irbCouncilInvitePipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) {
+  const input = record(value);
+  const councilRole = readCode(input.councilRole, "councilRole");
+  if (!(IRB_COUNCIL_ROLES as readonly string[]).includes(councilRole)) throw new BadRequestException({ message: "Chọn vị trí trong hội đồng IRB." });
+  return { userId: readText(input.userId, "userId", 80), councilRole, contextVersion: context(input) } as ProjectMutationDto;
+} };
+export const irbCouncilRespondPipe: PipeTransform<unknown, ProjectMutationDto> = { transform: readCouncilRespond };
 export const acceptanceResultPipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) {
   const input = record(value);
   if (input.outcome !== "accepted" && input.outcome !== "failed") throw new BadRequestException({ message: "Kết quả nghiệm thu chỉ là đạt (accepted) hoặc không đạt (failed)." });

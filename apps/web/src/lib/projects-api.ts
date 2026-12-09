@@ -49,7 +49,10 @@ const HISTORY_ACTION_LABELS: Record<string, string> = {
   "acceptance-council.invite": "Mời thành viên hội đồng nghiệm thu", "acceptance-council.revoke": "Thu hồi lời mời hội đồng nghiệm thu",
   "acceptance-council.accept": "Nhận lời hội đồng nghiệm thu", "acceptance-council.decline": "Từ chối lời mời hội đồng nghiệm thu",
   "acceptance-council.submit": "Trình thành lập hội đồng nghiệm thu", "acceptance-council.reject": "Không phê duyệt hội đồng nghiệm thu",
-  "acceptance-council.establish": "Thành lập hội đồng nghiệm thu", "project.acceptance.result": "Ghi kết quả nghiệm thu"
+  "acceptance-council.establish": "Thành lập hội đồng nghiệm thu", "project.acceptance.result": "Ghi kết quả nghiệm thu",
+  "irb-council.draft": "Lưu bản nháp hội đồng đạo đức (IRB)", "irb-council.invite": "Mời thành viên hội đồng đạo đức (IRB)",
+  "irb-council.revoke": "Thu hồi lời mời hội đồng đạo đức (IRB)", "irb-council.accept": "Nhận lời tham gia hội đồng đạo đức (IRB)",
+  "irb-council.decline": "Từ chối lời mời hội đồng đạo đức (IRB)"
 };
 const REQUEST_ACTION_LABELS: Record<string, string> = { create: "Tạo yêu cầu", "edit-draft": "Cập nhật yêu cầu", submit: "Nộp yêu cầu", review: "Bắt đầu xem xét yêu cầu", validate: "Kiểm tra hành chính", prepare: "Lập tờ trình", "request-supplement": "Yêu cầu bổ sung", approve: "Phê duyệt", reject: "Từ chối", withdraw: "Rút yêu cầu" };
 // Unknown codes fall back to the raw value so new states stay visible instead of blank.
