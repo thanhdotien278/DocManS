@@ -1,6 +1,13 @@
 import { BadRequestException, type PipeTransform } from "@nestjs/common";
 import { ACCEPTANCE_COUNCIL_ROLES } from "./acceptance-council.service.js";
-import { IRB_COUNCIL_ROLES, type IrbCouncilRole } from "./irb-council.service.js";
+import {
+  IRB_COUNCIL_ROLES,
+  IRB_RECOMMENDATIONS,
+  IRB_RISK_LEVELS,
+  type IrbCouncilRole,
+  type IrbRecommendation,
+  type IrbRiskLevel
+} from "./irb-council.service.js";
 import { readCode, readDate, readOptionalDate, readOptionalText, readText } from "../proposals-shared/proposal-validation.js";
 
 export class ProjectMutationDto { contextVersion?: unknown; }
@@ -106,6 +113,28 @@ export const acceptanceCouncilInvitePipe: PipeTransform<unknown, ProjectMutation
 export type IrbCouncilDraftDto = ProjectMutationDto & { plannedMeetingDate: Date | null };
 export type IrbCouncilInviteDto = ProjectMutationDto & { userId: string; councilRole: IrbCouncilRole };
 export type IrbCouncilRespondDto = ProjectMutationDto & { decision: "accept" | "decline"; reason?: string };
+export type IrbReviewDto = ProjectMutationDto & { recommendation?: IrbRecommendation | null; comment?: string };
+export type IrbConclusionDto = ProjectMutationDto & {
+  decision?: IrbRecommendation;
+  riskLevel?: IrbRiskLevel;
+  researchSubjects?: string;
+  meetingDate?: Date | null;
+  summaryComment?: string;
+  conditionsOrRequirements?: string | null;
+  supplementDeadline?: Date | null;
+};
+
+function readCalendarOrIsoDate(raw: unknown, field: string): Date {
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    const trimmed = raw.trim();
+    const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== trimmed) {
+      throw new BadRequestException({ message: `${field} không hợp lệ.` });
+    }
+    return parsed;
+  }
+  return readDate(raw, field);
+}
 
 function readCouncilRespond(value: unknown): IrbCouncilRespondDto {
   const input = record(value);
@@ -125,15 +154,7 @@ export const irbCouncilDraftPipe: PipeTransform<unknown, IrbCouncilDraftDto> = {
   if (raw === undefined || raw === null || raw === "") {
     return { plannedMeetingDate: null, contextVersion: context(input) };
   }
-  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
-    const trimmed = raw.trim();
-    const parsed = new Date(`${trimmed}T00:00:00.000Z`);
-    if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== trimmed) {
-      throw new BadRequestException({ message: "Ngày họp dự kiến không hợp lệ." });
-    }
-    return { plannedMeetingDate: parsed, contextVersion: context(input) };
-  }
-  return { plannedMeetingDate: readDate(raw, "Ngày họp dự kiến"), contextVersion: context(input) };
+  return { plannedMeetingDate: readCalendarOrIsoDate(raw, "Ngày họp dự kiến"), contextVersion: context(input) };
 } };
 export const irbCouncilInvitePipe: PipeTransform<unknown, IrbCouncilInviteDto> = { transform(value) {
   const input = record(value);
@@ -142,6 +163,93 @@ export const irbCouncilInvitePipe: PipeTransform<unknown, IrbCouncilInviteDto> =
   return { userId: readText(input.userId, "userId", 80), councilRole: councilRole as IrbCouncilRole, contextVersion: context(input) };
 } };
 export const irbCouncilRespondPipe: PipeTransform<unknown, IrbCouncilRespondDto> = { transform: readCouncilRespond };
+
+export const irbReviewPipe: PipeTransform<unknown, IrbReviewDto> = { transform(value) {
+  const input = record(value ?? {});
+  let recommendation: IrbRecommendation | null | undefined;
+  if (input.recommendation === null || input.recommendation === "") {
+    recommendation = null;
+  } else if (input.recommendation !== undefined) {
+    const code = readCode(input.recommendation, "recommendation");
+    if (!(IRB_RECOMMENDATIONS as readonly string[]).includes(code)) {
+      throw new BadRequestException({ message: "Ý kiến đề nghị nhận xét IRB không hợp lệ." });
+    }
+    recommendation = code as IrbRecommendation;
+  }
+  let comment: string | undefined;
+  if (input.comment !== undefined) {
+    if (typeof input.comment !== "string" || input.comment.length > 20000) {
+      throw new BadRequestException({ message: "Nội dung nhận xét chuyên môn không hợp lệ." });
+    }
+    comment = input.comment;
+  }
+  return { recommendation, comment, contextVersion: context(input) };
+} };
+
+export const irbConclusionPipe: PipeTransform<unknown, IrbConclusionDto> = { transform(value) {
+  const input = record(value ?? {});
+  let decision: IrbRecommendation | undefined;
+  if (input.decision !== undefined && input.decision !== null && input.decision !== "") {
+    const code = readCode(input.decision, "decision");
+    if (!(IRB_RECOMMENDATIONS as readonly string[]).includes(code)) {
+      throw new BadRequestException({ message: "Quyết định kết luận hội đồng IRB không hợp lệ." });
+    }
+    decision = code as IrbRecommendation;
+  }
+  let riskLevel: IrbRiskLevel | undefined;
+  if (input.riskLevel !== undefined && input.riskLevel !== null && input.riskLevel !== "") {
+    const code = readCode(input.riskLevel, "riskLevel");
+    if (!(IRB_RISK_LEVELS as readonly string[]).includes(code)) {
+      throw new BadRequestException({ message: "Mức độ rủi ro nghiên cứu không hợp lệ." });
+    }
+    riskLevel = code as IrbRiskLevel;
+  }
+  let researchSubjects: string | undefined;
+  if (input.researchSubjects !== undefined) {
+    if (typeof input.researchSubjects !== "string" || input.researchSubjects.length > 5000) {
+      throw new BadRequestException({ message: "Đối tượng nghiên cứu không hợp lệ." });
+    }
+    researchSubjects = input.researchSubjects;
+  }
+  let meetingDate: Date | null | undefined;
+  if (input.meetingDate === null || input.meetingDate === "") {
+    meetingDate = null;
+  } else if (input.meetingDate !== undefined) {
+    meetingDate = readCalendarOrIsoDate(input.meetingDate, "Ngày họp hội đồng IRB");
+  }
+  let summaryComment: string | undefined;
+  if (input.summaryComment !== undefined) {
+    if (typeof input.summaryComment !== "string" || input.summaryComment.length > 20000) {
+      throw new BadRequestException({ message: "Ý kiến kết luận hội đồng không hợp lệ." });
+    }
+    summaryComment = input.summaryComment;
+  }
+  let conditionsOrRequirements: string | null | undefined;
+  if (input.conditionsOrRequirements === null || input.conditionsOrRequirements === "") {
+    conditionsOrRequirements = null;
+  } else if (input.conditionsOrRequirements !== undefined) {
+    if (typeof input.conditionsOrRequirements !== "string" || input.conditionsOrRequirements.length > 10000) {
+      throw new BadRequestException({ message: "Điều kiện hoặc yêu cầu chỉnh sửa không hợp lệ." });
+    }
+    conditionsOrRequirements = input.conditionsOrRequirements;
+  }
+  let supplementDeadline: Date | null | undefined;
+  if (input.supplementDeadline === null || input.supplementDeadline === "") {
+    supplementDeadline = null;
+  } else if (input.supplementDeadline !== undefined) {
+    supplementDeadline = readCalendarOrIsoDate(input.supplementDeadline, "Hạn bổ sung");
+  }
+  return {
+    decision,
+    riskLevel,
+    researchSubjects,
+    meetingDate,
+    summaryComment,
+    conditionsOrRequirements,
+    supplementDeadline,
+    contextVersion: context(input)
+  };
+} };
 export const acceptanceResultPipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) {
   const input = record(value);
   if (input.outcome !== "accepted" && input.outcome !== "failed") throw new BadRequestException({ message: "Kết quả nghiệm thu chỉ là đạt (accepted) hoặc không đạt (failed)." });

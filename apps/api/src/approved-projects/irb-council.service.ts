@@ -55,14 +55,58 @@ type IrbMemberRow = {
   invitedBy?: { displayName?: string | null } | null;
 };
 
+type IrbReviewRow = {
+  id: string;
+  councilId: string;
+  memberId: string;
+  projectId: string;
+  reviewerUserId: string;
+  dossierVersion: number;
+  recommendation?: string | null;
+  comment: string;
+  status: string;
+  submittedAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  reviewer?: { id: string; displayName?: string | null; username?: string | null } | null;
+};
+
+type IrbConclusionRow = {
+  id: string;
+  councilId: string;
+  projectId: string;
+  revision: number;
+  dossierVersion: number;
+  decision: string;
+  riskLevel: string;
+  researchSubjects: string;
+  meetingDate: Date;
+  summaryComment: string;
+  conditionsOrRequirements?: string | null;
+  supplementDeadline?: Date | null;
+  returnReason?: string | null;
+  status: string;
+  createdById: string;
+  finalizedById?: string | null;
+  finalizedAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy?: { id: string; displayName?: string | null } | null;
+  finalizedBy?: { id: string; displayName?: string | null } | null;
+};
+
 type IrbCouncilRecord = {
   id: string;
   roundNumber: number;
+  dossierVersion?: number;
   status: string;
   plannedMeetingDate?: Date | null;
   establishedAt?: Date | null;
   establishmentDecisionNumber?: string | null;
+  createdById?: string;
   members?: IrbMemberRow[];
+  reviews?: IrbReviewRow[];
+  conclusions?: IrbConclusionRow[];
 };
 
 type IrbProjectMemberRow = {
@@ -96,6 +140,28 @@ type IrbProjectRecord = {
 
 export const IRB_COUNCIL_ROLES = ["council_chair", "council_secretary", "reviewer", "committee_member"] as const;
 export type IrbCouncilRole = (typeof IRB_COUNCIL_ROLES)[number];
+
+export const IRB_REVIEW_ROLES = ["council_chair", "reviewer", "committee_member"] as const;
+export type IrbReviewRole = (typeof IRB_REVIEW_ROLES)[number];
+
+export const IRB_RECOMMENDATIONS = ["approved", "approved_with_conditions", "rejected"] as const;
+export type IrbRecommendation = (typeof IRB_RECOMMENDATIONS)[number];
+
+export const IRB_RECOMMENDATION_LABELS: Record<IrbRecommendation, string> = {
+  approved: "Đồng ý thông qua",
+  approved_with_conditions: "Thông qua với điều kiện chỉnh sửa",
+  rejected: "Không thông qua"
+};
+
+export const IRB_RISK_LEVELS = ["minimal", "low", "moderate", "high"] as const;
+export type IrbRiskLevel = (typeof IRB_RISK_LEVELS)[number];
+
+export const IRB_RISK_LEVEL_LABELS: Record<IrbRiskLevel, string> = {
+  minimal: "Tối thiểu",
+  low: "Thấp",
+  moderate: "Trung bình",
+  high: "Cao"
+};
 
 export const IRB_ROLE_LABELS: Record<IrbCouncilRole, string> = {
   council_chair: "Chủ tịch",
@@ -139,6 +205,16 @@ export function irbCouncilBlockers(rows: IrbMemberRow[], memberCount: number) {
   if (invited.length) blockers.push(`${invited.length} thành viên chưa chấp nhận lời mời (${invited.map(memberDisplayName).join(", ")}).`);
   if (declined.length) blockers.push(`${declined.length} thành viên đã từ chối (${declined.map(memberDisplayName).join(", ")}): thu hồi và mời người khác.`);
   return blockers;
+}
+
+/** Danh sách Phản biện đã nhận lời nhưng chưa gửi nhận xét (`status !== "submitted"`). */
+export function missingIrbReviewers(council: IrbCouncilRecord | null, reviewsOverride?: Array<{ memberId: string; status: string }>) {
+  if (!council) return [];
+  const reviews = reviewsOverride ?? council.reviews ?? [];
+  const submittedIds = new Set(reviews.filter((row) => row.status === "submitted").map((row) => row.memberId));
+  return (council.members ?? []).filter(
+    (row) => row.councilRole === "reviewer" && row.invitationStatus === "accepted" && !submittedIds.has(row.id)
+  );
 }
 
 /**
@@ -530,6 +606,366 @@ export class IrbCouncilService {
     });
   }
 
+  /** Story 22.4: Thành viên IRB (Chủ tịch, Phản biện, Ủy viên) lưu nháp nhận xét chuyên môn; Thư ký bị chặn 403. */
+  async saveReviewDraft(
+    actor: SafeUserContext,
+    projectId: string,
+    input: { recommendation?: IrbRecommendation | null; comment?: string }
+  ) {
+    return this.mutateProject(actor, projectId, SKIP_CONTEXT, async (tx, current, project) => {
+      const { council, seat, existing } = await this.assertReviewWritable(tx, current, project);
+      const comment = input.comment !== undefined ? input.comment : (existing?.comment ?? "");
+      const recommendation = input.recommendation !== undefined ? input.recommendation : ((existing?.recommendation as IrbRecommendation | null | undefined) ?? null);
+      const dossierVersion = council.dossierVersion ?? project.ethicsDossier?.version ?? 1;
+      const saved = existing
+        ? await tx.irbReview.update({
+            where: { id: existing.id },
+            data: { recommendation, comment, status: "draft" }
+          })
+        : await tx.irbReview.create({
+            data: {
+              councilId: council.id,
+              memberId: seat.id,
+              projectId: project.id,
+              reviewerUserId: current.id,
+              dossierVersion,
+              recommendation,
+              comment,
+              status: "draft"
+            }
+          });
+      const now = await readTransactionClockV1(tx);
+      await this.bumpAndAudit(tx, current, project, now, {
+        audit: "save-irb-review-draft",
+        targetId: saved.id,
+        facts: { councilId: council.id, reviewId: saved.id, memberId: seat.id, dossierVersion }
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
+  /** Story 22.4: Gửi nhận xét chuyên môn và khóa bất biến phiếu nhận xét (`submitted`). */
+  async submitReview(
+    actor: SafeUserContext,
+    projectId: string,
+    input: { recommendation?: IrbRecommendation | null; comment?: string }
+  ) {
+    return this.mutateProject(actor, projectId, SKIP_CONTEXT, async (tx, current, project) => {
+      const { council, seat, existing } = await this.assertReviewWritable(tx, current, project);
+      const comment = (input.comment !== undefined ? input.comment : (existing?.comment ?? "")).trim();
+      const recommendation = (input.recommendation !== undefined ? input.recommendation : existing?.recommendation) as IrbRecommendation | null | undefined;
+      if (!comment) {
+        throw new BadRequestException({ code: "REVIEW_INCOMPLETE", message: "Nhập nội dung nhận xét chuyên môn trước khi gửi." });
+      }
+      if (!recommendation || !IRB_RECOMMENDATIONS.includes(recommendation)) {
+        throw new BadRequestException({ code: "REVIEW_INCOMPLETE", message: "Chọn ý kiến đề nghị trước khi gửi nhận xét." });
+      }
+      const now = await readTransactionClockV1(tx);
+      const dossierVersion = council.dossierVersion ?? project.ethicsDossier?.version ?? 1;
+      const saved = existing
+        ? await tx.irbReview.update({
+            where: { id: existing.id },
+            data: { recommendation, comment, status: "submitted", submittedAt: now }
+          })
+        : await tx.irbReview.create({
+            data: {
+              councilId: council.id,
+              memberId: seat.id,
+              projectId: project.id,
+              reviewerUserId: current.id,
+              dossierVersion,
+              recommendation,
+              comment,
+              status: "submitted",
+              submittedAt: now
+            }
+          });
+      await this.record(tx, current, project, now, {
+        action: "irb-council.review.submit",
+        fromStatus: existing ? "draft" : undefined,
+        toStatus: "submitted",
+        facts: { councilId: council.id, reviewId: saved.id, memberId: seat.id, councilRole: seat.councilRole, recommendation },
+        audit: "submit-irb-review",
+        targetId: saved.id
+      });
+      const secretaries = liveRows(council)
+        .filter((row) => row.councilRole === "council_secretary" && row.invitationStatus === "accepted")
+        .map((row) => row.userId);
+      await notifyUsers(tx, {
+        userIds: secretaries,
+        exclude: [current.id],
+        type: "irb-council.review-submitted",
+        title: "Thành viên hội đồng IRB đã gửi nhận xét",
+        body: `${project.title} — ${memberDisplayName(seat)} (${IRB_ROLE_LABELS[seat.councilRole as IrbCouncilRole] ?? seat.councilRole})`,
+        link: `/projects/${project.id}/irb-council`,
+        sourceType: "irb_council",
+        sourceId: project.id,
+        idempotencyKey: `irb-review-submitted:${saved.id}`
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
+  /** Story 22.4: Thư ký IRB lưu nháp kết luận hội đồng. */
+  async saveConclusionDraft(
+    actor: SafeUserContext,
+    projectId: string,
+    input: {
+      decision?: IrbRecommendation;
+      riskLevel?: IrbRiskLevel;
+      researchSubjects?: string;
+      meetingDate?: Date | null;
+      summaryComment?: string;
+      conditionsOrRequirements?: string | null;
+      supplementDeadline?: Date | null;
+      contextVersion?: unknown;
+    }
+  ) {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
+      const { council, latest } = await this.assertConclusionWritable(tx, current, project);
+      const now = await readTransactionClockV1(tx);
+      const decision = (input.decision ?? latest?.decision) as IrbRecommendation | undefined;
+      if (!decision || !IRB_RECOMMENDATIONS.includes(decision)) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Chọn quyết định kết luận của hội đồng." });
+      }
+      const riskLevel = (input.riskLevel ?? latest?.riskLevel) as IrbRiskLevel | undefined;
+      if (!riskLevel || !IRB_RISK_LEVELS.includes(riskLevel)) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Chọn mức độ rủi ro nghiên cứu." });
+      }
+      const meetingDate = input.meetingDate ?? latest?.meetingDate ?? council.plannedMeetingDate ?? null;
+      if (!meetingDate) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Chọn ngày họp hội đồng IRB." });
+      }
+      const researchSubjects = input.researchSubjects !== undefined ? input.researchSubjects : (latest?.researchSubjects ?? "");
+      const summaryComment = input.summaryComment !== undefined ? input.summaryComment : (latest?.summaryComment ?? "");
+      const conditionsOrRequirements = input.conditionsOrRequirements !== undefined
+        ? input.conditionsOrRequirements
+        : (latest?.conditionsOrRequirements ?? null);
+      const supplementDeadline = decision === "approved"
+        ? null
+        : (input.supplementDeadline !== undefined ? input.supplementDeadline : (latest?.supplementDeadline ?? null));
+      if (supplementDeadline && new Date(supplementDeadline).getTime() <= now.getTime()) {
+        throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Hạn bổ sung phải ở tương lai." });
+      }
+      const dossierVersion = council.dossierVersion ?? project.ethicsDossier?.version ?? 1;
+      const data = {
+        decision,
+        riskLevel,
+        researchSubjects,
+        meetingDate,
+        summaryComment,
+        conditionsOrRequirements,
+        supplementDeadline
+      };
+      const saved = latest && latest.status === "draft"
+        ? await tx.irbConclusion.update({ where: { id: latest.id }, data })
+        : await tx.irbConclusion.create({
+            data: {
+              councilId: council.id,
+              projectId: project.id,
+              revision: (latest?.revision ?? 0) + 1,
+              dossierVersion,
+              ...data,
+              status: "draft",
+              createdById: current.id
+            }
+          });
+      await this.bumpAndAudit(tx, current, project, now, {
+        audit: "save-irb-conclusion-draft",
+        targetId: saved.id,
+        facts: { councilId: council.id, conclusionId: saved.id, revision: saved.revision, decision, riskLevel }
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
+  /** Story 22.4: Thư ký IRB chốt kết luận hội đồng (chặn nếu còn Phản biện chưa gửi nhận xét; khoá bất biến sau chốt). */
+  async finalizeConclusion(
+    actor: SafeUserContext,
+    projectId: string,
+    input: {
+      decision?: IrbRecommendation;
+      riskLevel?: IrbRiskLevel;
+      researchSubjects?: string;
+      meetingDate?: Date | null;
+      summaryComment?: string;
+      conditionsOrRequirements?: string | null;
+      supplementDeadline?: Date | null;
+      contextVersion?: unknown;
+    }
+  ) {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
+      const { council, latest } = await this.assertConclusionWritable(tx, current, project);
+      const reviews = await tx.irbReview.findMany({ where: { councilId: council.id } });
+      const missing = missingIrbReviewers(council, reviews);
+      if (missing.length > 0) {
+        const missingNames = missing.map(memberDisplayName);
+        throw new BadRequestException({
+          code: "REVIEWERS_INCOMPLETE",
+          message: `Chưa thể chốt kết luận: còn ${missingNames.length} Phản biện chưa gửi nhận xét (${missingNames.join(", ")}).`,
+          missingReviewerIds: missing.map((row) => row.id),
+          missingReviewerNames: missingNames
+        });
+      }
+      const now = await readTransactionClockV1(tx);
+      const decision = (input.decision ?? latest?.decision) as IrbRecommendation | undefined;
+      if (!decision || !IRB_RECOMMENDATIONS.includes(decision)) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Chọn quyết định kết luận của hội đồng." });
+      }
+      const riskLevel = (input.riskLevel ?? latest?.riskLevel) as IrbRiskLevel | undefined;
+      if (!riskLevel || !IRB_RISK_LEVELS.includes(riskLevel)) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Chọn mức độ rủi ro nghiên cứu." });
+      }
+      const meetingDate = input.meetingDate ?? latest?.meetingDate ?? council.plannedMeetingDate ?? null;
+      if (!meetingDate) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Chọn ngày họp hội đồng IRB." });
+      }
+      const researchSubjects = (input.researchSubjects !== undefined ? input.researchSubjects : (latest?.researchSubjects ?? "")).trim();
+      if (!researchSubjects) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Nhập thông tin đối tượng nghiên cứu." });
+      }
+      const summaryComment = (input.summaryComment !== undefined ? input.summaryComment : (latest?.summaryComment ?? "")).trim();
+      if (!summaryComment) {
+        throw new BadRequestException({ code: "CONCLUSION_INCOMPLETE", message: "Nhập ý kiến kết luận của hội đồng." });
+      }
+      const rawConditions = input.conditionsOrRequirements !== undefined
+        ? input.conditionsOrRequirements
+        : (latest?.conditionsOrRequirements ?? null);
+      const conditionsOrRequirements = rawConditions?.trim() || null;
+      if (decision === "approved_with_conditions" && !conditionsOrRequirements) {
+        throw new BadRequestException({
+          code: "CONCLUSION_INCOMPLETE",
+          message: "Nhập điều kiện hoặc yêu cầu chỉnh sửa khi kết luận thông qua có điều kiện."
+        });
+      }
+      const supplementDeadline = decision === "approved"
+        ? null
+        : (input.supplementDeadline !== undefined ? input.supplementDeadline : (latest?.supplementDeadline ?? null));
+      if (supplementDeadline && new Date(supplementDeadline).getTime() <= now.getTime()) {
+        throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Hạn bổ sung phải ở tương lai." });
+      }
+      const dossierVersion = council.dossierVersion ?? project.ethicsDossier?.version ?? 1;
+      const data = {
+        decision,
+        riskLevel,
+        researchSubjects,
+        meetingDate,
+        summaryComment,
+        conditionsOrRequirements,
+        supplementDeadline,
+        status: "finalized",
+        finalizedById: current.id,
+        finalizedAt: now
+      };
+      const finalized = latest && latest.status === "draft"
+        ? await tx.irbConclusion.update({ where: { id: latest.id }, data })
+        : await tx.irbConclusion.create({
+            data: {
+              councilId: council.id,
+              projectId: project.id,
+              revision: (latest?.revision ?? 0) + 1,
+              dossierVersion,
+              ...data,
+              createdById: current.id
+            }
+          });
+      await this.record(tx, current, project, now, {
+        action: "irb-council.conclude",
+        fromStatus: latest ? "draft" : undefined,
+        toStatus: "finalized",
+        facts: {
+          councilId: council.id,
+          conclusionId: finalized.id,
+          revision: finalized.revision,
+          decision,
+          riskLevel,
+          meetingDate: new Date(meetingDate).toISOString().slice(0, 10)
+        },
+        audit: "finalize-irb-conclusion",
+        targetId: finalized.id
+      });
+      const officer = await this.projects.currentOfficer(tx, project.id);
+      const managers = await tx.user.findMany({
+        where: { systemRole: { in: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"] }, status: "active" },
+        select: { id: true }
+      });
+      const acceptedMembers = liveRows(council).filter((row) => row.invitationStatus === "accepted").map((row) => row.userId);
+      await notifyUsers(tx, {
+        userIds: [officer?.officerUserId, council.createdById, ...managers.map((m) => m.id), ...acceptedMembers],
+        exclude: [current.id],
+        type: "irb-council.concluded",
+        title: "Hội đồng IRB đã chốt kết luận thẩm định đạo đức",
+        body: `${project.title} — ${IRB_RECOMMENDATION_LABELS[decision]}`,
+        link: `/projects/${project.id}/irb-council`,
+        sourceType: "irb_council",
+        sourceId: project.id,
+        idempotencyKey: `irb-council-concluded:${finalized.id}`
+      });
+      return this.view(tx, current, project.id);
+    });
+  }
+
+  private async assertReviewWritable(tx: Prisma.TransactionClient, current: SafeUserContext, project: IrbProjectRecord) {
+    const { capability } = await this.projects.loadAuthorized(tx, current, project.id, { irbCouncilSeat: true });
+    const denial = capabilityError(capability, "irb-council.review");
+    if (denial instanceof ForbiddenException) throw denial;
+    const council = currentIrbCouncil(project);
+    const seat = liveRows(council).find((row) => row.userId === current.id && row.invitationStatus === "accepted");
+    if (!council || council.status !== "established" || !seat) {
+      throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Hội đồng IRB chưa được thành lập để gửi nhận xét." });
+    }
+    const existing = await tx.irbReview.findUnique({ where: { councilId_memberId: { councilId: council.id, memberId: seat.id } } });
+    if (existing?.status === "submitted") {
+      throw new BadRequestException({ code: "REVIEW_IMMUTABLE", message: "Phiếu nhận xét đã gửi không thể chỉnh sửa." });
+    }
+    if ((council.conclusions ?? []).some((item) => item.status === "finalized")) {
+      throw new BadRequestException({
+        code: "WORKFLOW_STATE_DENIED",
+        message: "Hội đồng IRB đã chốt kết luận nên không còn cho phép lưu hoặc gửi nhận xét."
+      });
+    }
+    if (denial) throw denial;
+    return { council, seat, existing };
+  }
+
+  private async assertConclusionWritable(tx: Prisma.TransactionClient, current: SafeUserContext, project: IrbProjectRecord) {
+    const { capability } = await this.projects.loadAuthorized(tx, current, project.id, { irbCouncilSeat: true });
+    const denial = capabilityError(capability, "irb-council.conclude");
+    if (denial instanceof ForbiddenException) throw denial;
+    const council = currentIrbCouncil(project);
+    if (!council || council.status !== "established") {
+      throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Hội đồng IRB chưa được thành lập để lập kết luận." });
+    }
+    const latest = [...(council.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0))[0] ?? null;
+    if (latest?.status === "finalized") {
+      throw new BadRequestException({ code: "CONCLUSION_IMMUTABLE", message: "Kết luận hội đồng IRB đã chốt không thể chỉnh sửa." });
+    }
+    if (denial) throw denial;
+    return { council, latest };
+  }
+
+  private async bumpAndAudit(
+    tx: Prisma.TransactionClient,
+    actor: SafeUserContext,
+    project: IrbProjectRecord,
+    now: Date,
+    step: { audit: string; targetId: string; facts: Prisma.InputJsonObject }
+  ) {
+    await tx.approvedProject.update({
+      where: { id: project.id },
+      data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: now }
+    });
+    await new AuditLogService(this.prisma).record({
+      action: step.audit,
+      result: "success",
+      actorId: actor.id,
+      targetEntity: "irb-council",
+      targetEntityId: step.targetId,
+      username: actor.username,
+      afterFacts: { projectId: project.id, ...step.facts }
+    }, tx);
+  }
+
   private async ensureDraftCouncil(tx: Prisma.TransactionClient, actor: SafeUserContext, project: IrbProjectRecord) {
     const existing = currentIrbCouncil(project);
     if (existing) {
@@ -609,22 +1045,27 @@ export class IrbCouncilService {
   /**
    * Người có `project.read` thấy đầy đủ thành phần/cơ cấu/blockers.
    * Người chỉ có ghế IRB (khi chưa ký thành lập) chỉ thấy tên đề tài, mã, `plannedMeetingDate` và ghế của chính mình.
+   * Sau khi thành lập, thành viên `accepted` thấy thành phần chính thức, hồ sơ tóm tắt, tiến độ nhận xét và kết luận đã chốt.
    */
   private async view(tx: Prisma.TransactionClient, actor: SafeUserContext, projectId: string) {
     const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { irbCouncilSeat: true });
     const readsProject = capability.allowedActions.includes("project.read");
+    const readsEthicsDossier = capability.allowedActions.includes("ethics-dossier.read");
     const own = <T extends string | { action: string }>(list: readonly T[]): T[] => list.filter((item) => (typeof item === "string" ? item : item.action).startsWith("irb-council."));
     const config = await readCouncilFormationConfig(tx, "IRB");
     const council = currentIrbCouncil(project);
     const rows: IrbMemberRow[] = council?.members ?? [];
     const live = liveRows(council);
     const piMember = (project.members ?? []).find((member: IrbProjectMemberRow) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt(member, new Date()));
-    const visibleMembers = readsProject
-      ? rows
-      : rows.filter((row) => row.userId === actor.id && IRB_SEAT_STATUSES.includes(row.invitationStatus));
     const acceptedEstablished =
       council?.status === "established" &&
       rows.some((row) => row.userId === actor.id && row.invitationStatus === "accepted");
+    const readsReviewEvidence = acceptedEstablished || readsEthicsDossier;
+    const visibleMembers = readsProject
+      ? rows
+      : acceptedEstablished
+        ? rows.filter((row) => row.invitationStatus === "accepted")
+        : rows.filter((row) => row.userId === actor.id && IRB_SEAT_STATUSES.includes(row.invitationStatus));
     const latest = readsProject && council
       ? await tx.approvalSubmission.findFirst({
           where: { kind: "IRB_COUNCIL", subjectType: "project", subjectId: projectId, subjectRef: council.id, status: { not: "CANCELLED" } },
@@ -641,6 +1082,103 @@ export class IrbCouncilService {
       : null;
     const approvedMeta = readsProject && latest?.status === "APPROVED";
 
+    const establishedEvidence = council?.status === "established" && readsReviewEvidence;
+    const dossierDetail = establishedEvidence
+      ? await tx.ethicsDossier.findUnique({
+          where: { projectId },
+          include: { applicant: { select: { displayName: true } } }
+        })
+      : null;
+    const dossierFileCount = dossierDetail
+      ? await tx.fileRecord.count({
+          where: { relatedEntityType: "ethics_dossier", relatedEntityId: dossierDetail.id, status: "active", deletedAt: null }
+        })
+      : 0;
+    const dossierSections = (dossierDetail?.sections ?? {}) as {
+      subjects?: { types?: string[]; sampleSize?: number | null; description?: string };
+      consent?: { mode?: string };
+    };
+    const ethicsDossierSummary = dossierDetail
+      ? {
+          id: dossierDetail.id,
+          version: dossierDetail.version,
+          status: dossierDetail.status,
+          submittedAt: dossierDetail.submittedAt?.toISOString?.() ?? null,
+          applicantName: dossierDetail.applicant?.displayName ?? null,
+          subjectTypes: Array.isArray(dossierSections.subjects?.types) ? dossierSections.subjects!.types! : [],
+          sampleSize: dossierSections.subjects?.sampleSize ?? null,
+          subjectDescription: typeof dossierSections.subjects?.description === "string" ? dossierSections.subjects.description : "",
+          consentMode: dossierSections.consent?.mode ?? null,
+          fileCount: dossierFileCount
+        }
+      : null;
+
+    const councilReviews = council?.reviews ?? [];
+    const reviewByMember = new Map(councilReviews.map((review) => [review.memberId, review]));
+    const reviewProgress = establishedEvidence
+      ? live
+          .filter((row) => row.invitationStatus === "accepted" && (IRB_REVIEW_ROLES as readonly string[]).includes(row.councilRole))
+          .map((row) => {
+            const review = reviewByMember.get(row.id);
+            const submitted = review?.status === "submitted";
+            return {
+              memberId: row.id,
+              userId: row.userId,
+              displayName: memberDisplayName(row),
+              councilRole: row.councilRole,
+              councilRoleLabel: IRB_ROLE_LABELS[row.councilRole as IrbCouncilRole] ?? row.councilRole,
+              status: review?.status ?? "pending",
+              recommendation: submitted ? (review.recommendation ?? null) : null,
+              recommendationLabel: submitted && review.recommendation ? (IRB_RECOMMENDATION_LABELS[review.recommendation as IrbRecommendation] ?? review.recommendation) : null,
+              comment: submitted ? review.comment : null,
+              submittedAt: submitted ? (review.submittedAt?.toISOString?.() ?? null) : null
+            };
+          })
+      : [];
+
+    const ownAcceptedSeat = acceptedEstablished ? rows.find((row) => row.userId === actor.id && row.invitationStatus === "accepted") ?? null : null;
+    const ownReviewRow = ownAcceptedSeat ? reviewByMember.get(ownAcceptedSeat.id) ?? null : null;
+    const myReview = ownAcceptedSeat && (IRB_REVIEW_ROLES as readonly string[]).includes(ownAcceptedSeat.councilRole)
+      ? {
+          memberId: ownAcceptedSeat.id,
+          councilRole: ownAcceptedSeat.councilRole,
+          status: ownReviewRow?.status ?? "pending",
+          recommendation: ownReviewRow?.recommendation ?? null,
+          comment: ownReviewRow?.comment ?? "",
+          submittedAt: ownReviewRow?.submittedAt?.toISOString?.() ?? null
+        }
+      : null;
+
+    const conclusions = [...(council?.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
+    const concluded = conclusions.some((item) => item.status === "finalized");
+    const isSecretary = ownAcceptedSeat?.councilRole === "council_secretary";
+    const visibleConclusion = establishedEvidence
+      ? (isSecretary ? conclusions[0] ?? null : conclusions.find((item) => item.status === "finalized") ?? null)
+      : null;
+    const latestConclusion = visibleConclusion
+      ? {
+          id: visibleConclusion.id,
+          revision: visibleConclusion.revision,
+          dossierVersion: visibleConclusion.dossierVersion,
+          decision: visibleConclusion.decision,
+          decisionLabel: IRB_RECOMMENDATION_LABELS[visibleConclusion.decision as IrbRecommendation] ?? visibleConclusion.decision,
+          riskLevel: visibleConclusion.riskLevel,
+          riskLevelLabel: IRB_RISK_LEVEL_LABELS[visibleConclusion.riskLevel as IrbRiskLevel] ?? visibleConclusion.riskLevel,
+          researchSubjects: visibleConclusion.researchSubjects,
+          meetingDate: visibleConclusion.meetingDate.toISOString().slice(0, 10),
+          summaryComment: visibleConclusion.summaryComment,
+          conditionsOrRequirements: visibleConclusion.conditionsOrRequirements ?? null,
+          supplementDeadline: visibleConclusion.supplementDeadline?.toISOString?.() ?? null,
+          returnReason: visibleConclusion.returnReason ?? null,
+          status: visibleConclusion.status,
+          createdById: visibleConclusion.createdById,
+          createdByName: visibleConclusion.createdBy?.displayName ?? "",
+          finalizedById: visibleConclusion.finalizedById ?? null,
+          finalizedByName: visibleConclusion.finalizedBy?.displayName ?? null,
+          finalizedAt: visibleConclusion.finalizedAt?.toISOString?.() ?? null
+        }
+      : null;
+
     return {
       contextVersion: projectContextVersion(project),
       projectId: project.id,
@@ -651,9 +1189,11 @@ export class IrbCouncilService {
       endDate: readsProject ? (project.endDate?.toISOString?.() ?? null) : null,
       piName: readsProject ? (piMember?.user?.displayName || piMember?.name || null) : null,
       hostOrganizationUnitName: readsProject ? (project.hostOrganizationUnit?.name ?? "") : null,
-      ethicsDossierStatus: readsProject ? (project.ethicsDossier?.status ?? null) : null,
-      ethicsDossierVersion: readsProject ? (project.ethicsDossier?.version ?? null) : null,
+      ethicsDossierStatus: readsProject || readsEthicsDossier ? (project.ethicsDossier?.status ?? null) : null,
+      ethicsDossierVersion: readsProject || readsEthicsDossier ? (project.ethicsDossier?.version ?? null) : null,
       readsProject,
+      readsEthicsDossier,
+      readsReviewEvidence,
       readsApproval: !!latest && canViewApproval(actor, latest),
       councilId: council?.id ?? null,
       roundNumber: council?.roundNumber ?? 1,
@@ -676,6 +1216,12 @@ export class IrbCouncilService {
         : null,
       config: readsProject ? { memberCount: config.memberCount, structure: IRB_COUNCIL_STRUCTURE(config.memberCount) } : null,
       blockers: readsProject ? irbCouncilBlockers(live, config.memberCount) : [],
+      ethicsDossierSummary,
+      myReview,
+      reviewProgress,
+      missingReviewerNames: establishedEvidence ? missingIrbReviewers(council).map(memberDisplayName) : [],
+      concluded,
+      latestConclusion,
       members: visibleMembers.map((row) => {
         const profile = row.user?.researcherProfile;
         return {

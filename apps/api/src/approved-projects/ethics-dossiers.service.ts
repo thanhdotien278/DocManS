@@ -179,7 +179,7 @@ export class EthicsDossiersService {
   }
 
   private async view(tx: any, actor: SafeUserContext, projectId: string) {
-    const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId);
+    const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { ethicsDossierReader: true });
     const readDenial = ethicsCapabilityError(capability, "ethics-dossier.read");
     if (readDenial) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem hồ sơ đạo đức." });
     const ethicsActions = (list: AnyRecord[] | string[]) => list.filter((item: AnyRecord | string) => (typeof item === "string" ? item : item.action).startsWith("ethics-dossier."));

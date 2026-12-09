@@ -663,7 +663,7 @@ export class FilesService {
   /** Quyền trên tệp hồ sơ đạo đức đi theo capability `ethics-dossier.*` của đề tài nguồn. */
   private async ethicsCapability(actor: SafeUserContext, dossierId: string) {
     const dossier = await this.findEthicsDossier(dossierId);
-    return new ApprovedProjectsService(this.prisma, this.auditLog).loadAuthorized(this.prisma, actor, dossier.projectId);
+    return new ApprovedProjectsService(this.prisma, this.auditLog).loadAuthorized(this.prisma, actor, dossier.projectId, { ethicsDossierReader: true });
   }
 
   /** Tệp hồ sơ đạo đức đổi: tăng context đề tài; người không phải PI làm thì bỏ tích cam kết (D-042). */
