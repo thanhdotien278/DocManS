@@ -250,6 +250,9 @@ export function ProjectDetail({ id }: { id: string }) {
             {project.irbSummary.pendingApproval ? (
               <p className="record-meta">{tf("Tờ trình đang chờ: {stage}", { stage: t(project.irbSummary.pendingApproval.stageLabel) })}</p>
             ) : null}
+            {project.irbSummary.status === "draft" && project.ethicsDossier?.status === "supplement_requested" ? (
+              <p className="record-meta">{t("Hồ sơ y đức đang yêu cầu bổ sung trước khi lập hội đồng IRB.")}</p>
+            ) : null}
             {project.irbSummary.certificate ? (
               <div role="status" className="state-message success">
                 <p>
@@ -262,7 +265,12 @@ export function ProjectDetail({ id }: { id: string }) {
                     : ""}
                 </p>
               </div>
-            ) : project.irbSummary.finalizedConclusion ? (
+            ) : project.irbSummary.finalizedConclusion &&
+              !(
+                project.irbRejection &&
+                project.irbRejection.roundNumber === project.irbSummary.roundNumber &&
+                project.irbSummary.finalizedConclusion.decision === "rejected"
+              ) ? (
               <p>
                 <strong>{t("Kết luận đã chốt:")}</strong>{" "}
                 {t(IRB_RECOMMENDATION_LABELS[project.irbSummary.finalizedConclusion.decision as keyof typeof IRB_RECOMMENDATION_LABELS] ?? project.irbSummary.finalizedConclusion.decision)}

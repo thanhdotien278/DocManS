@@ -179,9 +179,12 @@ async function assertStageActor(tx: Prisma.TransactionClient, actor: SafeUserCon
   if (await actorConflicted(tx, actor, row, operation)) throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Bạn có xung đột lợi ích với hồ sơ này." });
 }
 
-/** Thành viên đề tài hoặc từng phản biện đề xuất nguồn bị chặn ký mọi tờ trình của đề tài ở bước LEADERSHIP (không áp ngoại lệ D-041). */
-async function hasProjectLeadershipConflict(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow) {
-  if (row.subjectType !== "project") return false;
+async function projectLeadershipConflictReason(
+  tx: Prisma.TransactionClient,
+  actor: Pick<SafeUserContext, "id">,
+  row: Pick<ApprovalSubmissionRow, "subjectType" | "subjectId">
+): Promise<"member" | "evaluation" | null> {
+  if (row.subjectType !== "project") return null;
   const now = new Date();
   const activeMember = await tx.approvedProjectMember.findFirst({
     where: {
@@ -193,11 +196,20 @@ async function hasProjectLeadershipConflict(tx: Prisma.TransactionClient, actor:
     },
     select: { id: true }
   });
-  if (activeMember) return true;
+  if (activeMember) return "member";
   const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true } });
-  if (!project?.proposalId) return false;
+  if (!project?.proposalId) return "evaluation";
   const reviewConflict = await new ProposalReviewAccessService(tx as unknown as PrismaService).resolveConflictForProposal(actor.id, project.proposalId, now);
-  return reviewConflict.unresolved || reviewConflict.isAssignedReviewer || reviewConflict.hasPersistedReview;
+  return reviewConflict.unresolved || reviewConflict.isAssignedReviewer || reviewConflict.hasPersistedReview ? "evaluation" : null;
+}
+
+/** Thành viên đề tài hoặc từng phản biện đề xuất nguồn bị chặn ký mọi tờ trình của đề tài ở bước LEADERSHIP (không áp ngoại lệ D-041). */
+export async function hasProjectLeadershipConflict(
+  tx: Prisma.TransactionClient,
+  actor: Pick<SafeUserContext, "id">,
+  row: Pick<ApprovalSubmissionRow, "subjectType" | "subjectId">
+) {
+  return Boolean(await projectLeadershipConflictReason(tx, actor, row));
 }
 
 /** Hành động backend cho phép trên tờ trình này (UI chỉ hiển thị, không suy diễn quyền). */
@@ -296,7 +308,11 @@ async function notifyApprovalStep(tx: Prisma.TransactionClient, actor: SafeUserC
   if (!roles.length) return;
   const candidates = await tx.user.findMany({ where: { systemRole: { in: roles }, status: "active", id: { notIn: [actor.id, row.submittedById] } }, select: { id: true, systemRole: true } });
   const recipients: string[] = [];
-  for (const candidate of candidates) if (!(await actorConflicted(tx, candidate, row))) recipients.push(candidate.id);
+  for (const candidate of candidates) {
+    if (await actorConflicted(tx, candidate, row)) continue;
+    if (step.toStage === "LEADERSHIP" && (await hasProjectLeadershipConflict(tx, candidate, row))) continue;
+    recipients.push(candidate.id);
+  }
   await notifyUsers(tx, { ...base, userIds: recipients, exclude: [actor.id, row.submittedById], type: "approval.action-required", title: `Tờ trình chờ xử lý: ${kindLabel}`, body: `${row.title} — ${APPROVAL_STAGE_LABELS[step.toStage]}` });
 }
 
@@ -500,7 +516,16 @@ export async function assertReadyForLeadership(tx: Prisma.TransactionClient, act
   if (!canSignApproval(actor, pending.signer)) {
     throw new ForbiddenException({ code: "APPROVAL_SIGNER_DENIED", message: pending.signer === "DIRECTOR" ? "Thủ tục này do Giám đốc ký." : "Thủ tục này do Giám đốc hoặc Phó GĐ phụ trách Khoa học ký." });
   }
-  if (await actorConflicted(tx, actor, pending)) throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký có xung đột lợi ích với hồ sơ này." });
+  if (await actorConflicted(tx, actor, pending)) {
+    throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký có xung đột lợi ích với hồ sơ này." });
+  }
+  const leadershipConflict = await projectLeadershipConflictReason(tx, actor, pending);
+  if (leadershipConflict === "member") {
+    throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký tham gia đề tài." });
+  }
+  if (leadershipConflict === "evaluation") {
+    throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Người ký có xung đột đánh giá với đề xuất nguồn." });
+  }
   return pending;
 }
 

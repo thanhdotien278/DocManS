@@ -714,9 +714,10 @@ export class DashboardService {
       irb: ethicsRestricted && !hasOwnIrbTasks
         ? null
         : {
+            restricted: ethicsRestricted,
             totalDossiers: projects.filter((p) => p.ethicsStatus !== null).length,
             pendingEthics: projects.filter((p) => p.ethicsStatus === "submitted" && p.irbStatus === "pending_formation").length,
-            supplementRequested: projects.filter((p) => p.ethicsStatus === "supplement_requested" && p.irbStatus !== "rejected").length,
+            supplementRequested: projects.filter((p) => p.ethicsStatus === "supplement_requested" && p.irbStatus !== "rejected" && p.irbStatus !== "certified").length,
             inApproval: projects.filter((p) => p.irbStatus === "in_approval").length,
             established: projects.filter((p) => p.irbStatus === "established").length,
             certified: projects.filter((p) => p.irbStatus === "certified").length,
