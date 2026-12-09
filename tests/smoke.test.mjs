@@ -117,7 +117,13 @@ describe("workspace smoke checks", () => {
       "ProposalReview",
       "ProposalEvaluationSummary",
       "ProposalDecision",
-      "AcceptanceCouncilMember"
+      "AcceptanceCouncilMember",
+      "EthicsDossierSupplementRequest",
+      "IrbCouncil",
+      "IrbCouncilMember",
+      "IrbReview",
+      "IrbConclusion",
+      "IrbCertificate"
     ];
     for (const model of requiredModels) assert.ok(models.includes(model), `Missing model ${model}`);
     assert.match(schemaSource, /@@map\("users"\)/);
@@ -143,6 +149,12 @@ describe("workspace smoke checks", () => {
     assert.match(schemaSource, /@@map\("proposal_reviews"\)/);
     assert.match(schemaSource, /@@map\("proposal_evaluation_summaries"\)/);
     assert.match(schemaSource, /@@map\("proposal_decisions"\)/);
+    assert.match(schemaSource, /@@map\("ethics_dossier_supplement_requests"\)/);
+    assert.match(schemaSource, /@@map\("irb_councils"\)/);
+    assert.match(schemaSource, /@@map\("irb_council_members"\)/);
+    assert.match(schemaSource, /@@map\("irb_reviews"\)/);
+    assert.match(schemaSource, /@@map\("irb_conclusions"\)/);
+    assert.match(schemaSource, /@@map\("irb_certificates"\)/);
   });
 
   it("defines a local database setup path for Epic 1", () => {
