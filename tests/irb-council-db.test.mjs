@@ -14,6 +14,8 @@ import { projectContextVersion } from "../dist/apps/api/approved-projects/projec
 import { irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectWithdrawPipe } from "../dist/apps/api/approved-projects/approved-projects.dto.js";
 import { advanceApprovalSubmission, returnApprovalSubmission } from "../dist/apps/api/proposals-shared/approval-routing.js";
 import { FilesService } from "../dist/apps/api/modules/files/files.service.js";
+import { NotificationsService } from "../dist/apps/api/notifications/notifications.service.js";
+import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-shared/proposal-management-officer.service.js";
 import { ProposalParticipationService } from "../dist/apps/api/research-proposals/proposal-participation.service.js";
 import { ProposalReviewAccessService } from "../dist/apps/api/proposals-shared/proposal-review-access.service.js";
 
@@ -797,14 +799,37 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
   assert.equal(afterSubmit.status, "in_approval");
   assert.equal(afterSubmit.approval?.stage, "BOARD_REVIEW");
   assert.equal(afterSubmit.readsApproval, true);
-  assert.equal((await f.irb.getCouncil(people.pi, f.project.id)).readsApproval, false, "PI không xem tờ trình nội bộ");
+  // Người không có quyền xem tờ trình (PI, PGĐ-TD) bị ẩn hoàn toàn `approval` và `lastNote`
+  const scopedOvs = await f.candidate("PGĐ-TD 22.3", { scoped: true });
+  await db.user.update({ where: { id: scopedOvs.id }, data: { systemRole: "RESEARCH_OVERSIGHT_AUTHORITY" } });
+  const scopedOvsActor = { ...scopedOvs, systemRole: "RESEARCH_OVERSIGHT_AUTHORITY", organizationScopes: people.head.organizationScopes };
+  const piView = await f.irb.getCouncil(people.pi, f.project.id);
+  const oversightView = await f.irb.getCouncil(scopedOvsActor, f.project.id);
+  assert.deepEqual([piView.readsApproval, piView.approval, oversightView.readsApproval, oversightView.approval], [false, null, false, null]);
+
+  // Khóa mọi thay đổi thành phần (invite, revoke, saveDraft, submit) khi đang in_approval
+  await assert.rejects(() => f.saveDraft(people.head, new Date("2026-12-29T00:00:00.000Z")), coded(400, "WORKFLOW_STATE_DENIED"));
+  await assert.rejects(() => f.invite(people.head, people.director, "committee_member"), coded(400, "WORKFLOW_STATE_DENIED"));
+  await assert.rejects(() => f.revoke(people.head, roster.committee_member.memberId, "Thử thu hồi khi đang trình"), coded(400, "WORKFLOW_STATE_DENIED"));
+  await assert.rejects(() => f.submit(people.head), coded(400, "WORKFLOW_STATE_DENIED"));
 
   const boardNote = await db.userNotification.findFirst({ where: { userId: people.board.id, type: "approval.action-required" }, orderBy: { createdAt: "desc" } });
   assert.equal(boardNote?.link, `/projects/${f.project.id}/irb-council`);
 
+  // Khi ở BOARD_REVIEW, nút ký BGĐ chưa mở (`WORKFLOW_STATE_DENIED` cho director)
+  assert.equal((await f.irb.getCouncil(people.director, f.project.id)).allowedActions.includes("irb-council.sign"), false);
+
   // TP lập tờ trình thì TB chuyển thẳng sang LEADERSHIP (không kẹt ở HEAD_REVIEW); nếu CV lập thì đi đủ CV -> TB -> TP -> BGĐ
   await f.advance(people.board);
   assert.equal((await f.pendingApproval()).stage, "LEADERSHIP");
+
+  // Kiểm tra allowedActions/blockedActions của `irb-council.sign` tại LEADERSHIP
+  const dirLeadView = await f.irb.getCouncil(people.director, f.project.id);
+  const sciLeadView = await f.irb.getCouncil(people.science, f.project.id);
+  const ovsLeadView = await f.irb.getCouncil(scopedOvsActor, f.project.id);
+  assert.equal(dirLeadView.allowedActions.includes("irb-council.sign"), true);
+  assert.equal(sciLeadView.blockedActions.find((b) => b.action === "irb-council.sign")?.code, "CONFLICT_DENIED");
+  assert.equal(ovsLeadView.blockedActions.find((b) => b.action === "irb-council.sign")?.code, "ACTION_NOT_GRANTED");
 
   // PGĐ-KH đang có ghế trong hội đồng -> bị chặn 403 APPROVAL_CONFLICT khi ký
   await assert.rejects(() => f.decide(people.science, "approve"), coded(403, "APPROVAL_CONFLICT"));
@@ -816,18 +841,57 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
   assert.equal(returnedView.status, "draft");
   assert.equal(returnedView.members.filter((m) => m.invitationStatus === "accepted").length, 5);
   assert.ok(await db.auditLog.findFirst({ where: { action: "return-irb-council" } }));
-  assert.ok(await db.userNotification.findFirst({ where: { userId: people.head.id, type: "irb-council.returned" } }));
 
-  // Thay PGĐ-KH ra khỏi hội đồng để PGĐ-KH có thể ký sau đó, rồi CV trình lại đi đủ 4 bước
+  // Không gửi trùng 2 thông báo cho người lập (`head` chỉ nhận `approval.returned`; CV phụ trách `staff` nhận `irb-council.returned`)
+  const notifications = new NotificationsService(db, new ProposalParticipationService(db), new ProposalReviewAccessService(db), new ProposalManagementOfficerService(db));
+  const headReturnInbox = (await notifications.list(people.head, 50)).notifications.filter((n) => n.type.endsWith(".returned"));
+  assert.deepEqual(headReturnInbox.map((n) => n.type), ["approval.returned"]);
+  const staffReturnInbox = (await notifications.list(people.staff, 50)).notifications.filter((n) => n.type === "irb-council.returned");
+  assert.equal(staffReturnInbox.length, 1);
+
+  // Thay PGĐ-KH ra khỏi hội đồng để PGĐ-KH có thể ký sau đó; kiểm tra TB lập đi thẳng HEAD_REVIEW & chặn tự duyệt
   await f.revoke(people.head, roster.committee_member.memberId, "Thay người ký");
   const newComm = await f.candidate("TS Ủy viên mới");
   await f.respond(newComm, await f.invite(people.head, newComm, "committee_member"), "accept");
+
+  // Kiểm tra TP ngoài đơn vị chủ trì nếu là TOPIC_PI bị chặn 403 CONFLICT_DENIED khi submit
+  const outOfScopeHead = await f.candidate("TP Ngoài phạm vi");
+  await db.user.update({ where: { id: outOfScopeHead.id }, data: { systemRole: "RESEARCH_MANAGEMENT_HEAD" } });
+  const piOutScope = await db.approvedProjectMember.create({
+    data: { projectId: f.project.id, userId: outOfScopeHead.id, name: outOfScopeHead.displayName, role: "TOPIC_PI", participationRole: "TOPIC_PI", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
+  });
+  await assert.rejects(() => f.submit({ ...outOfScopeHead, systemRole: "RESEARCH_MANAGEMENT_HEAD" }), coded(403, "CONFLICT_DENIED"));
+  await db.approvedProjectMember.update({ where: { id: piOutScope.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });
+
+  // TB lập tờ trình -> mở ở HEAD_REVIEW -> kiểm tra people.head2 (TP không xung đột) duyệt được còn TP là thành viên đề tài bị chặn
+  const byBoard = await f.submit(people.board, "TB trình");
+  assert.equal(byBoard.approval?.stage, "HEAD_REVIEW");
+  await assert.rejects(() => f.advance(people.board), coded(403));
+  const headMember = await db.approvedProjectMember.create({
+    data: { projectId: f.project.id, userId: people.head2.id, name: people.head2.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
+  });
+  await assert.rejects(() => f.advance(people.head2), coded(403, "APPROVAL_CONFLICT"));
+  await db.approvedProjectMember.update({ where: { id: headMember.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });
+  await f.advance(people.head2);
+  assert.equal((await f.pendingApproval()).stage, "LEADERSHIP");
+  await f.decide(people.director, "return", "Đưa về cho CV trình lại 4 bước");
+
+  // Kiểm tra xung đột phản biện đề xuất (`assertNoEvaluationConflict`) ở submit và decide
+  const reviewAssign = await db.proposalReviewAssignment.create({
+    data: { proposalId: f.project.proposalId, reviewerUserId: people.staff.id, assignedById: people.head.id, status: "assigned", invitationStatus: "accepted" }
+  });
+  await assert.rejects(() => f.submit(people.staff), coded(403, "CONFLICT_DENIED"));
+  await db.proposalReviewAssignment.delete({ where: { id: reviewAssign.id } });
+
+  // Tài khoản thành viên bị khóa (disabled) bị chặn ngay từ bước submit
+  await db.user.update({ where: { id: newComm.id }, data: { status: "disabled" } });
+  await assert.rejects(() => f.submit(people.staff), coded(400, "COUNCIL_MEMBER_INELIGIBLE"));
+  await db.user.update({ where: { id: newComm.id }, data: { status: "active" } });
 
   await f.submit(people.staff, "CV trình lần 2");
   await assert.rejects(() => f.advance(people.staff), coded(403));
   await f.advance(people.board);
   assert.equal((await f.pendingApproval()).stage, "HEAD_REVIEW");
-  // TP tự duyệt hoặc thành viên đề tài duyệt bị chặn; TP hợp lệ duyệt sang LEADERSHIP
   await f.advance(people.head);
   assert.equal((await f.pendingApproval()).stage, "LEADERSHIP");
 
@@ -836,37 +900,75 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
   assert.equal(rejectedView.status, "draft");
   assert.equal(rejectedView.members.filter((m) => m.invitationStatus === "accepted").length, 5);
   assert.ok(await db.auditLog.findFirst({ where: { action: "reject-irb-council" } }));
-  assert.ok(await db.userNotification.findFirst({ where: { userId: people.staff.id, type: "irb-council.rejected" } }));
+  assert.equal((await db.userNotification.count({ where: { userId: people.staff.id, type: "approval.rejected" } })), 1);
 
   await f.submit(people.staff, "CV trình lần 3");
   await f.advance(people.board);
   await f.advance(people.head);
   assert.equal((await f.pendingApproval()).stage, "LEADERSHIP");
 
+  // Kiểm tra cache xung đột NotificationsService tách biệt theo `kind` (tờ trình PROJECT_EXTENSION không làm rò thông báo IRB_COUNCIL cho thành viên IRB)
+  const extSub = await db.approvalSubmission.create({
+    data: { kind: "PROJECT_EXTENSION", subjectType: "project", subjectId: f.project.id, subjectRef: "ext-1", title: "Gia hạn", hostOrganizationUnitId: f.org.id, stage: "LEADERSHIP", status: "PENDING", signer: "DIRECTOR_OR_SCIENCE_DEPUTY", submittedById: people.staff.id, authorRole: "RESEARCH_MANAGEMENT_STAFF" }
+  });
+  await db.userNotification.createMany({
+    data: [
+      { userId: people.science.id, type: "approval.action-required", title: "Gia hạn", body: "Gia hạn", sourceType: "approval", sourceId: extSub.id, idempotencyKey: `ext:${extSub.id}` },
+      { userId: people.science.id, type: "approval.action-required", title: "IRB", body: "IRB", sourceType: "approval", sourceId: (await f.pendingApproval()).id, idempotencyKey: `irb-leak:${f.project.id}` }
+    ]
+  });
+  // Thêm lại ghế IRB tạm cho `science` rồi kiểm tra: thấy `extSub` nhưng KHÔNG thấy thông báo `IRB_COUNCIL`
+  const tempSciSeat = await db.irbCouncilMember.create({
+    data: { councilId: afterSubmit.councilId, projectId: f.project.id, userId: people.science.id, councilRole: "committee_member", invitationStatus: "accepted", invitedById: people.head.id }
+  });
+  const sciApprovalInbox = (await notifications.list(people.science, 50)).notifications.filter((n) => n.sourceType === "approval" || n.title === "Gia hạn" || n.title === "IRB");
+  assert.equal(sciApprovalInbox.some((n) => n.title === "Gia hạn"), true);
+  assert.equal(sciApprovalInbox.some((n) => n.title === "IRB"), false);
+  await db.irbCouncilMember.delete({ where: { id: tempSciSeat.id } });
+  await db.approvalSubmission.delete({ where: { id: extSub.id } });
+
   // Chặn CV, TP, TB và PGĐ-TD (RESEARCH_OVERSIGHT_AUTHORITY) ký thành lập
   for (const denied of [people.staff, people.board, people.head, people.oversight]) {
     await assert.rejects(() => f.decide(denied, "approve"), coded(403, "APPROVAL_SIGNER_DENIED"), denied.displayName);
   }
-  // Chặn người ký là thành viên đề tài
+  // Chặn người ký là thành viên đề tài và người từng phản biện đề xuất gốc
   const piLeadership = await db.approvedProjectMember.create({
     data: { projectId: f.project.id, userId: people.director.id, name: people.director.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
   });
   await assert.rejects(() => f.decide(people.director, "approve"), coded(403, "APPROVAL_CONFLICT"));
   await db.approvedProjectMember.update({ where: { id: piLeadership.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });
 
-  // Thành viên hội đồng vừa vào đề tài sau khi trình -> bị chặn khi ký
+  const dirReviewAssign = await db.proposalReviewAssignment.create({
+    data: { proposalId: f.project.proposalId, reviewerUserId: people.director.id, assignedById: people.head.id, status: "assigned", invitationStatus: "accepted" }
+  });
+  await assert.rejects(() => f.decide(people.director, "approve"), coded(403, "CONFLICT_DENIED"));
+  await db.proposalReviewAssignment.delete({ where: { id: dirReviewAssign.id } });
+
+  // Thành viên hội đồng vừa vào đề tài hoặc tài khoản bị vô hiệu hóa sau khi trình -> bị chặn khi ký
   const lateMember = await db.approvedProjectMember.create({
     data: { projectId: f.project.id, userId: newComm.id, name: newComm.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
   });
   await assert.rejects(() => f.decide(people.science, "approve"), coded(400, "COUNCIL_MEMBER_INELIGIBLE"));
   await db.approvedProjectMember.update({ where: { id: lateMember.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });
 
-  // PGĐ-KH ký thành lập thành công -> status=established, establishedAt, số quyết định, councilEstablishedAt, AuditLog, ProjectHistory, thông báo
-  const established = await f.decide(people.science, "approve");
+  await db.user.update({ where: { id: newComm.id }, data: { status: "disabled" } });
+  await assert.rejects(() => f.decide(people.science, "approve"), coded(400, "COUNCIL_MEMBER_INELIGIBLE"));
+  await db.user.update({ where: { id: newComm.id }, data: { status: "active" } });
+
+  // Kiểm tra trùng số quyết định (`409 DECISION_NUMBER_TAKEN`) trước khi ký cấp số thủ công
+  await db.proposalDecision.create({
+    data: { proposalId: f.project.proposalId, decision: "approved", decisionNumber: "999/QĐ-TAKEN/2026", decidedById: people.director.id, fromStatus: "under_review", toStatus: "approved" }
+  });
+  await assert.rejects(() => f.decide(people.science, "approve", undefined, "999/QĐ-TAKEN/2026"), coded(409, "DECISION_NUMBER_TAKEN"));
+
+  // PGĐ-KH ký thành lập thành công với số quyết định hợp lệ -> khớp cả IrbCouncil và ApprovalSubmission
+  const established = await f.decide(people.science, "approve", undefined, "888/QĐ-IRB/2026");
   assert.equal(established.status, "established");
   assert.ok(established.establishedAt);
-  assert.ok(established.establishmentDecisionNumber);
+  assert.equal(established.establishmentDecisionNumber, "888/QĐ-IRB/2026");
   assert.equal(established.decidedByRole, "SCIENCE_DEPUTY_DIRECTOR");
+  const approvedSub = await db.approvalSubmission.findFirst({ where: { kind: "IRB_COUNCIL", subjectId: f.project.id, status: "APPROVED" } });
+  assert.equal(approvedSub?.decisionNumber, "888/QĐ-IRB/2026");
   assert.ok(await db.auditLog.findFirst({ where: { action: "establish-irb-council", targetEntityId: established.councilId } }));
   assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "irb-council.establish", toStatus: "established" } }));
 
@@ -875,13 +977,26 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
     memberRows.map((r) => [r.invitationStatus, r.councilEstablishedAt !== null]).sort(),
     [["accepted", true], ["accepted", true], ["accepted", true], ["accepted", true], ["accepted", true], ["revoked", false]]
   );
-  const memberNotif = await db.userNotification.findFirst({ where: { userId: roster.council_chair.user.id, type: "irb-council.established" } });
-  assert.equal(memberNotif?.link, `/projects/${f.project.id}/irb-council`);
-  assert.ok(await db.userNotification.findFirst({ where: { userId: newComm.id, type: "irb-council.established" } }));
+  // Thông báo qua `NotificationsService.list` hiển thị cho thành viên `accepted` (kể cả không có project.read) và CV phụ trách; ẩn cho người đã `revoked`
+  const chairInbox = await notifications.list(roster.council_chair.user, 50);
+  assert.ok(chairInbox.notifications.some((n) => n.type === "irb-council.established" && n.link === `/projects/${f.project.id}/irb-council`));
+  const newCommInbox = await notifications.list(newComm, 50);
+  assert.ok(newCommInbox.notifications.some((n) => n.type === "irb-council.established"));
+  const staffEstInbox = await notifications.list(people.staff, 50);
+  assert.ok(staffEstInbox.notifications.some((n) => n.type === "irb-council.established"));
+  const revokedInbox = await notifications.list(people.science, 50);
+  assert.equal(revokedInbox.notifications.some((n) => n.type === "irb-council.established"), false);
 
   // Ký lại hoặc trả lại sau khi đã thành lập -> 400 APPROVAL_NOT_READY
   await assert.rejects(() => f.decide(people.director, "approve"), coded(400, "APPROVAL_NOT_READY"));
   assert.equal(projectDecisionPipe.transform({ reason: "ok" }).reason, "ok");
+  assert.deepEqual(projectDecisionPipe.transform({ reason: "   ", note: "  ", decisionNumber: "" }), {
+    reason: undefined,
+    note: undefined,
+    decisionNumber: undefined,
+    responseDeadline: undefined,
+    contextVersion: undefined
+  });
 });
 
 test("Story 22.4: pipes validate irbReviewPipe và irbConclusionPipe", () => {
@@ -1235,6 +1350,7 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
   // Đề tài chưa có endDate bị chặn CERTIFICATE_VALID_UNTIL_REQUIRED (D-IRB-4)
   const f = await setupEstablishedConcludedIrb("22-5-main", { endDate: null });
   const { people, roster } = f;
+  const oversightScoped = { ...people.oversight, organizationScopes: people.head.organizationScopes };
   const secretary = roster.council_secretary.user;
 
   await assert.rejects(
@@ -1242,11 +1358,24 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
     coded(400, "CERTIFICATE_VALID_UNTIL_REQUIRED")
   );
 
+  // endDate đã qua hạn bị chặn CERTIFICATE_VALID_UNTIL_INVALID
+  await db.approvedProject.update({
+    where: { id: f.project.id },
+    data: { startDate: new Date("2019-01-01T00:00:00.000Z"), endDate: new Date("2020-01-01T00:00:00.000Z") }
+  });
+  await assert.rejects(
+    async () => f.irb.submitCertificate(people.staff, f.project.id, { note: "Quá hạn endDate", contextVersion: await f.ctx() }),
+    coded(400, "CERTIFICATE_VALID_UNTIL_INVALID")
+  );
+
   // Cập nhật endDate hợp lệ
   const projectEndDate = new Date("2028-06-30T00:00:00.000Z");
-  await db.approvedProject.update({ where: { id: f.project.id }, data: { endDate: projectEndDate } });
+  await db.approvedProject.update({
+    where: { id: f.project.id },
+    data: { startDate: new Date("2026-01-01T00:00:00.000Z"), endDate: projectEndDate }
+  });
 
-  // PI và thành viên hội đồng IRB bị chặn trình IRB_CERTIFICATE (403)
+  // PI và thành viên hội đồng IRB bị chặn trình IRB_CERTIFICATE (403); quản lý có ghế IRB/thành viên đề tài cũng bị chặn CONFLICT_DENIED
   await assert.rejects(
     async () => f.irb.submitCertificate(people.pi, f.project.id, { note: "PI thử", contextVersion: await f.ctx() }),
     coded(403)
@@ -1255,12 +1384,32 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
     async () => f.irb.submitCertificate(secretary, f.project.id, { note: "Thư ký thử", contextVersion: await f.ctx() }),
     coded(403)
   );
+  await db.irbCouncilMember.update({ where: { id: roster.committee_member.memberId }, data: { userId: people.board.id } });
+  await assert.rejects(
+    async () => f.irb.submitCertificate(people.board, f.project.id, { note: "TB có ghế IRB", contextVersion: await f.ctx() }),
+    coded(403, "CONFLICT_DENIED")
+  );
+  await db.irbCouncilMember.update({ where: { id: roster.committee_member.memberId }, data: { userId: roster.committee_member.user.id } });
+  const headConflict = await db.approvedProjectMember.create({
+    data: { projectId: f.project.id, userId: people.head.id, name: people.head.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
+  });
+  await assert.rejects(
+    async () => f.irb.submitCertificate(people.head, f.project.id, { note: "TP là thành viên đề tài", contextVersion: await f.ctx() }),
+    coded(403, "CONFLICT_DENIED")
+  );
+  await db.approvedProjectMember.update({ where: { id: headConflict.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });
 
   // CV phụ trách trình IRB_CERTIFICATE -> BOARD_REVIEW; TB trả lại không lý do bị chặn; có lý do tạo revision=2 nháp
   const sub1 = await f.irb.submitCertificate(people.staff, f.project.id, { note: "Kính trình cấp Giấy chứng nhận IRB", contextVersion: await f.ctx() });
   assert.equal(sub1.certificateApproval?.stage, "BOARD_REVIEW");
   assert.equal(sub1.readsApproval, true);
-  assert.equal((await f.irb.getCouncil(people.pi, f.project.id)).readsApproval, false);
+  const piDuringSubmit = await f.irb.getCouncil(people.pi, f.project.id);
+  const oversightDuringSubmit = await f.irb.getCouncil(oversightScoped, f.project.id);
+  assert.equal(piDuringSubmit.readsApproval, false);
+  assert.equal(piDuringSubmit.certificateApproval, null, "Không rò rỉ thông tin tờ trình cho PI");
+  assert.equal(oversightDuringSubmit.readsProject, true);
+  assert.equal(oversightDuringSubmit.readsApproval, false);
+  assert.equal(oversightDuringSubmit.certificateApproval, null, "Không rò rỉ thông tin tờ trình cho PGĐ-TD");
 
   await assert.rejects(() => f.giveBackCert(people.board, "   "), coded(400, "APPROVAL_REASON_REQUIRED"));
   const certSub1 = await f.pendingCert();
@@ -1274,14 +1423,21 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
   assert.equal(rev2Draft.returnReason, "Cần bổ sung rõ phạm vi đối tượng nghiên cứu");
   assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "irb-certificate.return", toStatus: "draft" } }));
 
-  const secReturnNotif = await db.userNotification.findFirst({
-    where: { userId: secretary.id, type: "irb-certificate.returned", idempotencyKey: `irb-certificate-returned:${certSub1.id}` }
-  });
-  assert.ok(secReturnNotif);
+  const notifications = new NotificationsService(
+    db,
+    new ProposalParticipationService(db),
+    new ProposalReviewAccessService(db),
+    new ProposalManagementOfficerService(db)
+  );
+  const secInboxAfterReturn = await notifications.list(secretary, 50);
+  const secReturnNotif = secInboxAfterReturn.notifications.find((n) => n.type === "irb-certificate.returned");
+  assert.ok(secReturnNotif, "Thông báo irb-certificate.returned hiển thị qua NotificationsService.list()");
   assert.equal(secReturnNotif.link, `/projects/${f.project.id}/irb-council`);
   assert.ok(!secReturnNotif.body.includes("Cần bổ sung rõ"), "Story 11.1: không chép lý do vào thông báo");
+  const outsiderUser = await f.candidate("Người ngoài không quyền thông báo");
+  assert.equal((await notifications.list(outsiderUser, 50)).notifications.length, 0);
 
-  // Thư ký sửa và chốt revision=2 -> CV trình lại đủ 4 bước tới LEADERSHIP
+  // Thư ký sửa và chốt revision=2 -> CV trình lại -> TB chuyển TP -> TP trả lại ở HEAD_REVIEW -> Thư ký chốt rev=3 -> trình tới LEADERSHIP
   const secDraftView = await f.irb.getCouncil(secretary, f.project.id);
   assert.equal(secDraftView.conclusionInRevision, true);
   assert.equal(secDraftView.latestConclusion?.revision, 2);
@@ -1299,10 +1455,21 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
   await f.irb.submitCertificate(people.staff, f.project.id, { note: "Trình lại lần 2", contextVersion: await f.ctx() });
   await f.advanceCert(people.board);
   assert.equal((await f.pendingCert()).stage, "HEAD_REVIEW");
+  await f.giveBackCert(people.head, "TP yêu cầu chuẩn hóa phần rủi ro");
+  const rev3FromHead = await db.irbConclusion.findFirst({ where: { councilId: sub1.councilId, revision: 3 } });
+  assert.equal(rev3FromHead.status, "draft");
+  await f.irb.finalizeConclusion(secretary, f.project.id, {
+    riskLevel: "minimal",
+    summaryComment: "Đã chuẩn hóa mức độ rủi ro tối thiểu.",
+    contextVersion: await f.ctx()
+  });
+  await f.irb.submitCertificate(people.staff, f.project.id, { note: "Trình lại sau trả lại TP", contextVersion: await f.ctx() });
+  await f.advanceCert(people.board);
+  assert.equal((await f.pendingCert()).stage, "HEAD_REVIEW");
   await f.advanceCert(people.head);
   assert.equal((await f.pendingCert()).stage, "LEADERSHIP");
 
-  // BGĐ trả lại không lý do bị chặn 400; có lý do tạo revision=3, giữ rev1 & rev2 bất biến
+  // BGĐ trả lại không lý do bị chặn 400; có lý do tạo revision=4, giữ rev1..3 bất biến
   await assert.rejects(
     async () => f.irb.decideCertificate(people.director, f.project.id, "return", { reason: "  ", contextVersion: await f.ctx() }),
     coded(400, "APPROVAL_REASON_REQUIRED")
@@ -1314,20 +1481,25 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
   assert.equal(afterLeadReturn.conclusionInRevision, true);
   assert.ok(await db.auditLog.findFirst({ where: { action: "return-irb-certificate" } }));
 
-  const rev3Draft = await db.irbConclusion.findFirst({ where: { councilId: sub1.councilId, revision: 3 } });
-  assert.equal(rev3Draft.status, "draft");
-  assert.equal((await db.irbConclusion.findFirst({ where: { councilId: sub1.councilId, revision: 2 } })).status, "finalized");
+  const rev4Draft = await db.irbConclusion.findFirst({ where: { councilId: sub1.councilId, revision: 4 } });
+  assert.equal(rev4Draft.status, "draft");
+  assert.equal((await db.irbConclusion.findFirst({ where: { councilId: sub1.councilId, revision: 3 } })).status, "finalized");
 
-  // Thư ký chốt revision=3 -> trình lại lên LEADERSHIP
+  // Thư ký chốt revision=4 -> trình lại lên LEADERSHIP
   await f.irb.finalizeConclusion(secretary, f.project.id, {
     riskLevel: "minimal",
     summaryComment: "Đã chuẩn hóa mức độ rủi ro tối thiểu và thông qua toàn văn.",
     contextVersion: await f.ctx()
   });
-  await f.irb.submitCertificate(people.staff, f.project.id, { note: "Trình lần 3", contextVersion: await f.ctx() });
+  await f.irb.submitCertificate(people.staff, f.project.id, { note: "Trình lần 4", contextVersion: await f.ctx() });
   await f.advanceCert(people.board);
   await f.advanceCert(people.head);
   assert.equal((await f.pendingCert()).stage, "LEADERSHIP");
+
+  // Kiểm tra chiều dương capability irb-council.sign-certificate tại LEADERSHIP
+  assert.equal((await f.irb.getCouncil(people.director, f.project.id)).allowedActions.includes("irb-council.sign-certificate"), true);
+  assert.equal((await f.irb.getCouncil(people.science, f.project.id)).allowedActions.includes("irb-council.sign-certificate"), true);
+  assert.equal((await f.irb.getCouncil(oversightScoped, f.project.id)).allowedActions.includes("irb-council.sign-certificate"), false);
 
   // CV, TB, TP và PGĐ-TD (RESEARCH_OVERSIGHT_AUTHORITY) bị chặn 403 khi cố ký cấp Giấy chứng nhận
   for (const denied of [people.staff, people.board, people.head, people.oversight]) {
@@ -1337,15 +1509,38 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
       denied.displayName
     );
   }
-  // Thành viên đề tài và thành viên hội đồng bị chặn 403
+  // Thành viên đề tài và thành viên hội đồng bị chặn 403 (kèm capability CONFLICT_DENIED)
   const piLeadership = await db.approvedProjectMember.create({
     data: { projectId: f.project.id, userId: people.director.id, name: people.director.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
   });
+  const conflictedDirectorView = await f.irb.getCouncil(people.director, f.project.id);
+  assert.equal(conflictedDirectorView.blockedActions.find((b) => b.action === "irb-council.sign-certificate")?.code, "CONFLICT_DENIED");
   await assert.rejects(
     async () => f.irb.decideCertificate(people.director, f.project.id, "approve", { contextVersion: await f.ctx() }),
     coded(403, "APPROVAL_CONFLICT")
   );
   await db.approvedProjectMember.update({ where: { id: piLeadership.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });
+
+  await db.irbCouncilMember.update({ where: { id: roster.committee_member.memberId }, data: { userId: people.director.id } });
+  await assert.rejects(
+    async () => f.irb.decideCertificate(people.director, f.project.id, "approve", { contextVersion: await f.ctx() }),
+    coded(403, "APPROVAL_CONFLICT")
+  );
+  await db.irbCouncilMember.update({ where: { id: roster.committee_member.memberId }, data: { userId: roster.committee_member.user.id } });
+
+  // Kiểm tra endDate quá hạn tại bước ký bị chặn CERTIFICATE_VALID_UNTIL_INVALID
+  await db.approvedProject.update({
+    where: { id: f.project.id },
+    data: { startDate: new Date("2019-01-01T00:00:00.000Z"), endDate: new Date("2020-01-01T00:00:00.000Z") }
+  });
+  await assert.rejects(
+    async () => f.irb.decideCertificate(people.science, f.project.id, "approve", { contextVersion: await f.ctx() }),
+    coded(400, "CERTIFICATE_VALID_UNTIL_INVALID")
+  );
+  await db.approvedProject.update({
+    where: { id: f.project.id },
+    data: { startDate: new Date("2026-01-01T00:00:00.000Z"), endDate: projectEndDate }
+  });
 
   // PGĐ-KH ký cấp Giấy chứng nhận thành công
   const issuedView = await f.irb.decideCertificate(people.science, f.project.id, "approve", {
@@ -1355,7 +1550,7 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
   const cert = issuedView.certificate;
   assert.ok(cert);
   assert.match(cert.certificateNumber, /^IRB-[A-Z0-9]+-\d{4}-\d{3}$/);
-  assert.equal(cert.conclusionId, rev3Draft.id);
+  assert.equal(cert.conclusionId, rev4Draft.id);
   assert.equal(cert.signerTitle, "Phó Giám đốc phụ trách Khoa học");
   assert.equal(cert.validFrom, cert.issuedAt);
   assert.equal(cert.validUntil, projectEndDate.toISOString());
@@ -1366,19 +1561,25 @@ test("Story 22.5: tờ trình IRB_CERTIFICATE 4 bước, chặn thiếu endDate,
   assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "irb-certificate.issue", toStatus: "issued" } }));
 
   for (const recipient of [people.pi, secretary, people.staff]) {
+    const inbox = await notifications.list(recipient, 50);
     assert.ok(
-      await db.userNotification.findFirst({
-        where: { userId: recipient.id, sourceType: "irb_certificate", type: "irb-certificate.issued", sourceId: f.project.id }
-      }),
-      `Thông báo cấp giấy cho ${recipient.displayName}`
+      inbox.notifications.some((item) => item.type === "irb-certificate.issued" && item.link === `/projects/${f.project.id}/irb-council`),
+      `Thông báo cấp giấy hiển thị qua NotificationsService.list cho ${recipient.displayName}`
     );
   }
+  assert.equal((await notifications.list(outsiderUser, 50)).notifications.length, 0);
 
   // Người có quyền đọc đề tài (PI) và thành viên IRB đã nhận lời đều xem được Giấy chứng nhận
   assert.equal((await f.irb.getCouncil(people.pi, f.project.id)).certificate?.certificateNumber, cert.certificateNumber);
   assert.equal((await f.irb.getCouncil(roster.council_chair.user, f.project.id)).certificate?.certificateNumber, cert.certificateNumber);
 
-  // Không trình lại hoặc ký lại khi đã cấp giấy
+  // Không trình lại hoặc ký lại khi đã cấp giấy (kiểm tra trên vai trò trình & ký)
+  const staffAfterIssue = await f.irb.getCouncil(people.staff, f.project.id);
+  assert.equal(staffAfterIssue.allowedActions.includes("irb-council.submit-certificate"), false);
+  await assert.rejects(
+    async () => f.irb.submitCertificate(people.staff, f.project.id, { contextVersion: await f.ctx() }),
+    coded(400, "WORKFLOW_STATE_DENIED")
+  );
   assert.equal(issuedView.allowedActions.includes("irb-council.submit-certificate"), false);
   assert.equal(issuedView.allowedActions.includes("irb-council.sign-certificate"), false);
 });

@@ -350,5 +350,11 @@ export const EN_TEXT: Record<string, string> = {
   "Kết luận": "Conclusion",
   "Ý kiến kết luận": "Conclusion summary",
   "Trả lại tờ trình Giấy chứng nhận IRB": "Return IRB certificate submission",
-  "Cấp Giấy chứng nhận đạo đức (IRB)": "Issue IRB ethics certificate"
+  "Cấp Giấy chứng nhận đạo đức (IRB)": "Issue IRB ethics certificate",
+  "Giấy chứng nhận đạo đức trong nghiên cứu Y sinh học (IRB)": "IRB Ethics Approval Certificate",
+  "Lý do trả lại": "Return reason",
+  "Giám đốc": "Director",
+  "Phó Giám đốc phụ trách Khoa học": "Deputy Director for Science",
+  "Ngày kết thúc đề tài đã qua; cần gia hạn hoặc cập nhật hạn hiệu lực trước khi trình/ký cấp Giấy chứng nhận đạo đức.": "The project end date has passed; extend or update the validity end date before submitting or signing the ethics certificate.",
+  "Điều kiện / ghi chú kèm theo": "Additional conditions / notes"
 };

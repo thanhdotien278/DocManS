@@ -94,7 +94,9 @@ export const projectRequestPipe: PipeTransform<unknown, ProjectRequestDto> = { t
   };
 } };
 
-export const projectDecisionPipe: PipeTransform<unknown, ProjectDecisionDto> = { transform(value) { const input = record(value ?? {}); return { reason: readOptionalText(input.reason, "reason", 2000), note: readOptionalText(input.note, "note", 2000), decisionNumber: readOptionalText(input.decisionNumber, "decisionNumber", 80), responseDeadline: readOptionalDate(input.responseDeadline, "responseDeadline"), contextVersion: context(input) }; } };
+const blankToUndef = (value: unknown) => (typeof value === "string" && !value.trim() ? undefined : value);
+
+export const projectDecisionPipe: PipeTransform<unknown, ProjectDecisionDto> = { transform(value) { const input = record(value ?? {}); return { reason: readOptionalText(blankToUndef(input.reason), "reason", 2000), note: readOptionalText(blankToUndef(input.note), "note", 2000), decisionNumber: readOptionalText(blankToUndef(input.decisionNumber), "decisionNumber", 80), responseDeadline: readOptionalDate(input.responseDeadline, "responseDeadline"), contextVersion: context(input) }; } };
 
 export const projectWithdrawPipe: PipeTransform<unknown, ProjectDecisionDto> = { transform(value) { const input = record(value ?? {}); return { reason: readText(input.reason, "reason", 2000), contextVersion: context(input) }; } };
 

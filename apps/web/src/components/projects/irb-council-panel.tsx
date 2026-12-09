@@ -597,15 +597,6 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           </div>
         ) : null}
 
-        {pending && view.readsProject && approval ? (
-          <p className="state-message warning" role="status">
-            {tf(
-              "Danh sách bị khóa khi trình ký ({stage}). Trưởng ban, Trưởng phòng chuyển bước ở mục \"Tờ trình qua Phòng KHQS\" bên dưới.",
-              { stage: t(approval.stageLabel) }
-            )}
-          </p>
-        ) : null}
-
         {canInvite ? (
           <form className="admin-form compact-form" onSubmit={saveDraft} aria-label={t("Thông tin nháp hội đồng IRB")}>
             <div className="section-mini-heading">{t("Thông tin nháp hội đồng")}</div>
@@ -703,7 +694,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           />
         )}
 
-        {pending && view.readsProject && approval ? (
+        {pending && view.readsApproval && approval ? (
           <p className="state-message warning" role="status">
             {tf(
               "Danh sách bị khóa khi trình ký ({stage}). Trưởng ban, Trưởng phòng chuyển bước ở mục \"Tờ trình qua Phòng KHQS\" bên dưới.",
@@ -844,7 +835,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           </div>
         ) : null}
 
-        {approval?.lastNote && !view.establishedAt ? (
+        {view.readsApproval && approval?.lastNote && !view.establishedAt ? (
           <p className="record-meta">
             {tf("Ghi chú gần nhất ({stage} · {status}): {note}", {
               stage: t(approval.stageLabel),
@@ -908,6 +899,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
             projectId={projectId}
             view={view}
             busy={busy}
+            onRefresh={() => void refresh()}
             onUpdated={(next, nextMessage) => {
               setError("");
               setDetails([]);
@@ -923,6 +915,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
         <RoutingStatus
           subjectType="project"
           subjectId={projectId}
+          kinds={["IRB_COUNCIL", "IRB_CERTIFICATE"]}
           refreshKey={`${approval?.id ?? ""}:${approval?.stage ?? ""}:${approval?.status ?? ""}:${view.certificateApproval?.id ?? ""}:${view.certificateApproval?.stage ?? ""}:${view.certificateApproval?.status ?? ""}`}
           onChanged={() => void refresh()}
         />

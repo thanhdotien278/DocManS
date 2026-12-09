@@ -58,7 +58,7 @@ describe("Automatic document numbering", () => {
           findFirst: async ({ where }) => (takenDecisions.has(where.decisionNumber) ? { id: "d1" } : null)
         },
         approvalSubmission: {
-          findFirst: async () => null
+          findFirst: async ({ where }) => (where?.decisionNumber === "IRB-DOCMANS-2026-002" ? { id: "a1" } : null)
         },
         projectLiquidation: {
           findFirst: async ({ where }) => (takenLiquidations.has(where.liquidationNumber) ? { id: "l1" } : null)
@@ -85,7 +85,7 @@ describe("Automatic document numbering", () => {
 
       assert.equal(await allocateLiquidationNumber(tx, 2026), "1/BBTL-DOCMANS/2026");
       assert.equal(formatIrbCertificateNumber(2026, 3), "IRB-DOCMANS-2026-003");
-      assert.equal(await allocateIrbCertificateNumber(tx, 2026), "IRB-DOCMANS-2026-002");
+      assert.equal(await allocateIrbCertificateNumber(tx, 2026), "IRB-DOCMANS-2026-003");
       assert.equal(
         formatAcademicTitleFromProfile({
           academicRankCatalogItem: { code: "associate-professor", name: "PGS" },
@@ -264,6 +264,42 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
     assert.match(irbCertHtml, /Từ ngày .* đến ngày/);
     assert.doesNotMatch(irbCertHtml, /<img/);
     assert.match(irbCertHtml, /&lt;img/);
+
+    const irbCouncilHtml = docMod.buildDecisionHtml(
+      tplMod.irbCouncilDecisionDocument({
+        project: {
+          code: "2026-KHTH-005",
+          title: "Thử nghiệm <script>alert(2)</script> lâm sàng",
+          piName: "TS. Lê Văn A",
+          unitName: "Khoa Nội",
+          startDate: "2026-01-01",
+          endDate: "2027-12-31"
+        },
+        decisionNumber: "007/QĐ-DOCMANS/2026",
+        decidedAt: "2026-12-10T03:00:00.000Z",
+        decidedByName: "Thiếu tướng, PGS. TS. Lê Quang Khải",
+        decidedByRole: "SCIENCE_DEPUTY_DIRECTOR",
+        plannedMeetingDate: "2026-12-28",
+        members: [
+          { displayName: "ThS. Thư ký", councilRole: "council_secretary", unit: "Phòng KHQS" },
+          { displayName: "TS. Phản biện 1", councilRole: "reviewer", unit: "Khoa A" },
+          { displayName: "GS. Chủ tịch", councilRole: "council_chair", unit: "Khoa B" },
+          { displayName: "TS. Ủy viên", councilRole: "committee_member", unit: "Khoa C" }
+        ]
+      })
+    );
+    assert.match(irbCouncilHtml, /007\/QĐ-DOCMANS\/2026/);
+    assert.match(irbCouncilHtml, /Hội đồng Đạo đức trong nghiên cứu Y sinh học/);
+    assert.match(irbCouncilHtml, /KT\. GIÁM ĐỐC/);
+    assert.match(irbCouncilHtml, /PHÓ GIÁM ĐỐC/);
+    assert.match(irbCouncilHtml, /Ngày họp dự kiến: 28\/12\/2026/);
+    assert.doesNotMatch(irbCouncilHtml, /<script>/);
+    assert.match(irbCouncilHtml, /&lt;script&gt;/);
+    const chairPos = irbCouncilHtml.indexOf("Chủ tịch Hội đồng");
+    const revPos = irbCouncilHtml.indexOf("Ủy viên phản biện");
+    const memPos = irbCouncilHtml.indexOf(">Ủy viên<");
+    const secPos = irbCouncilHtml.indexOf("Ủy viên, Thư ký");
+    assert.ok(chairPos > 0 && chairPos < revPos && revPos < memPos && memPos < secPos);
   });
 
   it("generated decisions contain no legacy academy names with default settings", async () => {
@@ -325,6 +361,15 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
         decidedByName: "Trung tướng Nguyễn Văn Bảo",
         decidedByRole: "LEADERSHIP_APPROVAL_AUTHORITY",
         members: [{ displayName: "PGS. TS. Hoàng D", councilRole: "council_chair", unit: "Bộ môn Ngoại" }]
+      }),
+      tplMod.irbCouncilDecisionDocument({
+        project: { code: "2026-KHTH-005", title: "Đề tài IRB", piName: "TS. Lê A", unitName: "Khoa Nội", startDate: "2026-01-01", endDate: "2027-12-31" },
+        decisionNumber: "007/QĐ-DOCMANS/2026",
+        decidedAt: "2026-12-10T00:00:00Z",
+        decidedByName: "Trung tướng Nguyễn Văn Bảo",
+        decidedByRole: "LEADERSHIP_APPROVAL_AUTHORITY",
+        plannedMeetingDate: "2026-12-28",
+        members: [{ displayName: "GS. TS. Trần A", councilRole: "council_chair", unit: "Bộ môn Nội" }]
       })
     ].map((doc) => docMod.buildDecisionHtml(doc));
     documents.push(

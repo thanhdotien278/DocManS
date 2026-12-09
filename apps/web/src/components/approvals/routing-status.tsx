@@ -11,7 +11,7 @@ const ACTION_LABELS: Record<string, string> = { SUBMIT: "Trình", FORWARD: "Trư
  * Trạng thái và lịch sử tờ trình của hồ sơ theo scope người xem. Nút chuyển tiếp/trả lại chỉ hiện khi backend
  * trả `actions`; người không được xem tờ trình nội bộ (403) thì không hiện gì.
  */
-export function RoutingStatus({ subjectType, subjectId, refreshKey, onChanged }: { subjectType: "proposal" | "project"; subjectId: string; refreshKey?: string; onChanged?: () => void }) {
+export function RoutingStatus({ subjectType, subjectId, kinds, refreshKey, onChanged }: { subjectType: "proposal" | "project"; subjectId: string; kinds?: string[]; refreshKey?: string; onChanged?: () => void }) {
   const { t, tf } = useI18n();
   const [submissions, setSubmissions] = useState<ApprovalSubmission[] | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -25,13 +25,15 @@ export function RoutingStatus({ subjectType, subjectId, refreshKey, onChanged }:
     if (message && document.activeElement === document.body) statusRef.current?.focus();
   }, [message, submissions]);
 
+  const kindFilter = kinds?.join(",") ?? "";
   const reload = useCallback(async () => {
     try {
-      setSubmissions((await loadSubjectSubmissions(subjectType, subjectId)).submissions);
+      const list = (await loadSubjectSubmissions(subjectType, subjectId)).submissions;
+      setSubmissions(kindFilter ? list.filter((item) => kinds!.includes(item.kind)) : list);
     } catch {
       setSubmissions(null);
     }
-  }, [subjectType, subjectId]);
+  }, [subjectType, subjectId, kindFilter]);
 
   useEffect(() => { void reload(); }, [reload, refreshKey]);
 
