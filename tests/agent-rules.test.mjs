@@ -1,4 +1,4 @@
-// Các quy ước trước đây chỉ ghi trong CLAUDE.md, nay được kiểm tra tự động.
+// Các quy ước của repo, được kiểm tra tự động.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
