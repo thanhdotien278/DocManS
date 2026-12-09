@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
@@ -12,7 +13,72 @@ import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.servi
 import { ethicsCapabilityError as capabilityError } from "./ethics-dossiers.service.js";
 import { projectContextVersion } from "./project-capability-v1.js";
 
-type AnyRecord = Record<string, any>;
+type IrbResearcherProfileSummary = {
+  fullName?: string | null;
+  militaryRank?: string | null;
+  position?: string | null;
+  profileType?: string | null;
+  externalAffiliation?: string | null;
+  academicRankCatalogItem?: { code?: string | null; name?: string | null } | null;
+  academicDegreeCatalogItem?: { code?: string | null; name?: string | null } | null;
+};
+
+type IrbMemberRow = {
+  id: string;
+  userId: string;
+  councilRole: string;
+  invitationStatus: string;
+  declineReason?: string | null;
+  revokeReason?: string | null;
+  invitedById: string;
+  invitedAt: Date;
+  respondedAt?: Date | null;
+  revokedAt?: Date | null;
+  councilEstablishedAt?: Date | null;
+  user?: {
+    displayName?: string | null;
+    username?: string | null;
+    unit?: string | null;
+    researcherProfile?: IrbResearcherProfileSummary | null;
+  } | null;
+  invitedBy?: { displayName?: string | null } | null;
+};
+
+type IrbCouncilRecord = {
+  id: string;
+  roundNumber: number;
+  status: string;
+  plannedMeetingDate?: Date | null;
+  establishedAt?: Date | null;
+  establishmentDecisionNumber?: string | null;
+  members?: IrbMemberRow[];
+};
+
+type IrbProjectMemberRow = {
+  userId?: string | null;
+  name?: string | null;
+  participationRole?: string | null;
+  status?: string | null;
+  effectiveFrom?: Date | null;
+  effectiveUntil?: Date | null;
+  user?: { displayName?: string | null } | null;
+};
+
+type IrbProjectRecord = {
+  id: string;
+  title: string;
+  code?: string | null;
+  status: string;
+  hostOrganizationUnitId: string;
+  hostOrganizationUnit?: { name?: string | null } | null;
+  proposal?: { code?: string | null } | null;
+  ethicsDossier?: { status?: string | null; version?: number | null } | null;
+  members?: IrbProjectMemberRow[];
+  irbCouncils?: IrbCouncilRecord[];
+  aggregateVersion?: number;
+  relationshipVersion?: number;
+  authorizationContextUpdatedAt?: Date | null;
+};
 
 export const IRB_COUNCIL_ROLES = ["council_chair", "council_secretary", "reviewer", "committee_member"] as const;
 export type IrbCouncilRole = (typeof IRB_COUNCIL_ROLES)[number];
@@ -27,21 +93,21 @@ export const IRB_ROLE_LABELS: Record<IrbCouncilRole, string> = {
 /** Ghế còn hiệu lực (đang mời hoặc đã nhận lời); hàng đã từ chối chỉ chờ thu hồi. */
 export const IRB_SEAT_STATUSES = ["invited", "accepted"];
 
-export function currentIrbCouncil(project: AnyRecord): AnyRecord | null {
-  const list = [...(project.irbCouncils ?? [])].filter((item: AnyRecord) => item.status !== "superseded");
-  list.sort((a: AnyRecord, b: AnyRecord) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0));
+export function currentIrbCouncil(project: IrbProjectRecord): IrbCouncilRecord | null {
+  const list = [...(project.irbCouncils ?? [])].filter((item) => item.status !== "superseded");
+  list.sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0));
   return list[0] ?? null;
 }
 
-const liveRows = (council: AnyRecord | null): AnyRecord[] => (council?.members ?? []).filter((row: AnyRecord) => row.invitationStatus !== "revoked");
-const projectMember = (project: AnyRecord, userId: string) => (project.members ?? []).some((member: AnyRecord) => member.userId === userId && isRelationshipActiveAt(member, new Date()));
+const liveRows = (council: IrbCouncilRecord | null): IrbMemberRow[] => (council?.members ?? []).filter((row) => row.invitationStatus !== "revoked");
+const projectMember = (project: IrbProjectRecord, userId: string) => (project.members ?? []).some((member) => member.userId === userId && isRelationshipActiveAt(member, new Date()));
 
-function memberDisplayName(row: AnyRecord) {
+function memberDisplayName(row: IrbMemberRow) {
   return row.user?.researcherProfile?.fullName || row.user?.displayName || row.userId;
 }
 
 /** Danh sách điều kiện còn thiếu so với cơ cấu D-IRB-1 và tình trạng nhận lời. */
-export function irbCouncilBlockers(rows: AnyRecord[], memberCount: number) {
+export function irbCouncilBlockers(rows: IrbMemberRow[], memberCount: number) {
   const structure = IRB_COUNCIL_STRUCTURE(memberCount);
   const blockers: string[] = [];
   for (const role of IRB_COUNCIL_ROLES) {
@@ -67,9 +133,20 @@ export class IrbCouncilService {
     return this.view(this.prisma, actor, projectId);
   }
 
+  private mutateProject<T>(
+    actor: SafeUserContext,
+    projectId: string,
+    expected: unknown | typeof SKIP_CONTEXT,
+    work: (tx: Prisma.TransactionClient, current: SafeUserContext, project: IrbProjectRecord) => Promise<T>
+  ): Promise<T> {
+    return this.projects.mutate(actor, projectId, expected, (tx, current, project) =>
+      work(tx, current, project as IrbProjectRecord)
+    );
+  }
+
   /** Lưu bản nháp ngày họp dự kiến (cho phép lưu kể cả khi chưa mời ai hoặc chưa đủ người). */
   async saveDraft(actor: SafeUserContext, projectId: string, input: { plannedMeetingDate: Date | null; contextVersion?: unknown }) {
-    return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.assertFormation(tx, current, project, "irb-council.invite", "save-irb-council-draft");
       const existing = currentIrbCouncil(project);
       const council = await this.ensureDraftCouncil(tx, current, project);
@@ -97,13 +174,13 @@ export class IrbCouncilService {
     const denial = capabilityError(capability, "irb-council.invite");
     if (denial) throw denial;
     const council = currentIrbCouncil(project);
-    const taken = [
-      ...(project.members ?? []).filter((member: AnyRecord) => member.userId && isRelationshipActiveAt(member, new Date())).map((member: AnyRecord) => member.userId),
+    const taken: string[] = [
+      ...(project.members ?? []).flatMap((member: IrbProjectMemberRow) => (member.userId && isRelationshipActiveAt(member, new Date()) ? [member.userId] : [])),
       ...liveRows(council).map((row) => row.userId),
       actor.id
     ];
     const q = query.trim().slice(0, 100);
-    return (this.prisma as any).user.findMany({
+    return this.prisma.user.findMany({
       where: {
         status: "active",
         systemRole: { notIn: ["SYSTEM_ADMIN", "STUDENT_USER"] },
@@ -117,8 +194,8 @@ export class IrbCouncilService {
     });
   }
 
-  async invite(actor: SafeUserContext, projectId: string, input: AnyRecord) {
-    return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
+  async invite(actor: SafeUserContext, projectId: string, input: { userId: string; councilRole: IrbCouncilRole | string; contextVersion?: unknown }) {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
       const config = await this.assertFormation(tx, current, project, "irb-council.invite", "invite-irb-council-member");
       const role = input.councilRole as IrbCouncilRole;
       if (!IRB_COUNCIL_ROLES.includes(role)) throw new BadRequestException({ message: "Chọn vị trí trong hội đồng IRB." });
@@ -179,10 +256,10 @@ export class IrbCouncilService {
   }
 
   /** Thu hồi bắt buộc lý do; giữ lại bản ghi (`revoked`) làm lịch sử và giải phóng ghế. */
-  async revoke(actor: SafeUserContext, projectId: string, memberId: string, input: AnyRecord) {
+  async revoke(actor: SafeUserContext, projectId: string, memberId: string, input: { reason?: string | null; contextVersion?: unknown }) {
     const reason = typeof input.reason === "string" ? input.reason.trim() : "";
     if (!reason) throw new BadRequestException({ code: "REVOKE_REASON_REQUIRED", message: "Nhập lý do thu hồi lời mời." });
-    return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
+    return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.assertFormation(tx, current, project, "irb-council.revoke", "revoke-irb-council-member");
       const council = currentIrbCouncil(project);
       const row = liveRows(council).find((item) => item.id === memberId);
@@ -207,11 +284,11 @@ export class IrbCouncilService {
   }
 
   /** Người được mời trả lời accept/decline (từ chối bắt buộc lý do); mỗi lời mời chỉ trả lời một lần. */
-  async respond(actor: SafeUserContext, projectId: string, memberId: string, input: AnyRecord) {
+  async respond(actor: SafeUserContext, projectId: string, memberId: string, input: { decision: "accept" | "decline" | string; reason?: string | null }) {
     const accepting = input.decision === "accept";
     const reason = typeof input.reason === "string" ? input.reason.trim() : "";
     if (!accepting && !reason) throw new BadRequestException({ code: "DECLINE_REASON_REQUIRED", message: "Nhập lý do từ chối lời mời." });
-    return this.projects.mutate(actor, projectId, SKIP_CONTEXT, async (tx, current, project) => {
+    return this.mutateProject(actor, projectId, SKIP_CONTEXT, async (tx, current, project) => {
       const council = currentIrbCouncil(project);
       const row = liveRows(council).find((item) => item.id === memberId && item.userId === current.id);
       if (!row) throw new NotFoundException({ message: "Không tìm thấy lời mời." });
@@ -255,7 +332,7 @@ export class IrbCouncilService {
     });
   }
 
-  private async ensureDraftCouncil(tx: any, actor: SafeUserContext, project: AnyRecord) {
+  private async ensureDraftCouncil(tx: Prisma.TransactionClient, actor: SafeUserContext, project: IrbProjectRecord) {
     const existing = currentIrbCouncil(project);
     if (existing) {
       if (existing.status !== "draft") {
@@ -277,28 +354,28 @@ export class IrbCouncilService {
     });
   }
 
-  private async assertFormation(tx: any, actor: SafeUserContext, project: AnyRecord, action: string, operation: string) {
+  private async assertFormation(tx: Prisma.TransactionClient, actor: SafeUserContext, project: IrbProjectRecord, action: string, operation: string) {
     const config = await readCouncilFormationConfig(tx, "IRB");
     const officer = await this.projects.currentOfficer(tx, project.id);
-    const decision = canFormCouncil(actor, config, project as { hostOrganizationUnitId: string }, officer?.officerUserId === actor.id);
+    const decision = canFormCouncil(actor, config, project, officer?.officerUserId === actor.id);
     if (!decision.allowed) throw new ForbiddenException({ code: decision.code, message: decision.reason });
     await this.authorize(tx, actor, project.id, action);
     if (projectMember(project, actor.id)) await recordParticipantWaiver(tx, actor, { entity: "approved-project", id: project.id }, operation);
     return config;
   }
 
-  private async authorize(tx: any, actor: SafeUserContext, projectId: string, action: string) {
+  private async authorize(tx: Prisma.TransactionClient, actor: SafeUserContext, projectId: string, action: string) {
     const { capability } = await this.projects.loadAuthorized(tx, actor, projectId, { irbCouncilSeat: true });
     const denial = capabilityError(capability, action);
     if (denial) throw denial;
   }
 
   private async record(
-    tx: any,
+    tx: Prisma.TransactionClient,
     actor: SafeUserContext,
-    project: AnyRecord,
+    project: IrbProjectRecord,
     now: Date,
-    step: { action: string; fromStatus?: string; toStatus: string; reason?: string | null; facts: AnyRecord; audit: string; targetId: string; relationship?: boolean }
+    step: { action: string; fromStatus?: string; toStatus: string; reason?: string | null; facts: Prisma.InputJsonObject; audit: string; targetId: string; relationship?: boolean }
   ) {
     await tx.approvedProject.update({
       where: { id: project.id },
@@ -319,7 +396,7 @@ export class IrbCouncilService {
         afterFacts: step.facts
       }
     });
-    await new AuditLogService(tx).record({
+    await new AuditLogService(this.prisma).record({
       action: step.audit,
       result: "success",
       actorId: actor.id,
@@ -328,22 +405,22 @@ export class IrbCouncilService {
       username: actor.username,
       reason: step.reason ?? undefined,
       afterFacts: { projectId: project.id, ...step.facts }
-    });
+    }, tx);
   }
 
   /**
    * Người có `project.read` thấy đầy đủ thành phần/cơ cấu/blockers.
    * Người chỉ có ghế IRB (khi chưa ký thành lập) chỉ thấy tên đề tài, mã, `plannedMeetingDate` và ghế của chính mình.
    */
-  private async view(tx: any, actor: SafeUserContext, projectId: string) {
+  private async view(tx: Prisma.TransactionClient, actor: SafeUserContext, projectId: string) {
     const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { irbCouncilSeat: true });
     const readsProject = capability.allowedActions.includes("project.read");
-    const own = (list: Array<AnyRecord | string>) => list.filter((item) => (typeof item === "string" ? item : item.action).startsWith("irb-council."));
+    const own = <T extends string | { action: string }>(list: readonly T[]): T[] => list.filter((item) => (typeof item === "string" ? item : item.action).startsWith("irb-council."));
     const config = await readCouncilFormationConfig(tx, "IRB");
     const council = currentIrbCouncil(project);
-    const rows: AnyRecord[] = council?.members ?? [];
+    const rows: IrbMemberRow[] = council?.members ?? [];
     const live = liveRows(council);
-    const piMember = (project.members ?? []).find((member: AnyRecord) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt(member, new Date()));
+    const piMember = (project.members ?? []).find((member: IrbProjectMemberRow) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt(member, new Date()));
     const visibleMembers = readsProject
       ? rows
       : rows.filter((row) => row.userId === actor.id && IRB_SEAT_STATUSES.includes(row.invitationStatus));
