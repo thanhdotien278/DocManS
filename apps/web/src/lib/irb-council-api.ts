@@ -1,6 +1,80 @@
 import { apiRequest, type ApiError } from "@/lib/api-client";
 
 export type IrbCouncilRole = "council_chair" | "council_secretary" | "reviewer" | "committee_member";
+export type IrbRecommendation = "approved" | "approved_with_conditions" | "rejected";
+export type IrbRiskLevel = "minimal" | "low" | "moderate" | "high";
+
+export const IRB_RECOMMENDATIONS: IrbRecommendation[] = ["approved", "approved_with_conditions", "rejected"];
+export const IRB_RECOMMENDATION_LABELS: Record<IrbRecommendation, string> = {
+  approved: "Đồng ý thông qua",
+  approved_with_conditions: "Thông qua với điều kiện chỉnh sửa",
+  rejected: "Không thông qua"
+};
+
+export const IRB_RISK_LEVELS: IrbRiskLevel[] = ["minimal", "low", "moderate", "high"];
+export const IRB_RISK_LEVEL_LABELS: Record<IrbRiskLevel, string> = {
+  minimal: "Tối thiểu",
+  low: "Thấp",
+  moderate: "Trung bình",
+  high: "Cao"
+};
+
+export type IrbEthicsDossierSummary = {
+  id: string;
+  version: number;
+  status: string;
+  submittedAt: string | null;
+  applicantName: string | null;
+  subjectTypes: string[];
+  sampleSize: number | null;
+  subjectDescription: string;
+  consentMode: string | null;
+  fileCount: number;
+};
+
+export type IrbReviewItem = {
+  memberId: string;
+  userId: string;
+  displayName: string;
+  councilRole: IrbCouncilRole;
+  councilRoleLabel: string;
+  status: "pending" | "draft" | "submitted";
+  recommendation: IrbRecommendation | null;
+  recommendationLabel: string | null;
+  comment: string | null;
+  submittedAt: string | null;
+};
+
+export type IrbMyReview = {
+  memberId: string;
+  councilRole: IrbCouncilRole;
+  status: "pending" | "draft" | "submitted";
+  recommendation: IrbRecommendation | null;
+  comment: string;
+  submittedAt: string | null;
+};
+
+export type IrbConclusionView = {
+  id: string;
+  revision: number;
+  dossierVersion: number;
+  decision: IrbRecommendation;
+  decisionLabel: string;
+  riskLevel: IrbRiskLevel;
+  riskLevelLabel: string;
+  researchSubjects: string;
+  meetingDate: string;
+  summaryComment: string;
+  conditionsOrRequirements: string | null;
+  supplementDeadline: string | null;
+  returnReason: string | null;
+  status: "draft" | "finalized";
+  createdById: string;
+  createdByName: string;
+  finalizedById: string | null;
+  finalizedByName: string | null;
+  finalizedAt: string | null;
+};
 
 export type IrbCouncilMember = {
   id: string;
@@ -48,6 +122,8 @@ export type IrbCouncilView = {
   ethicsDossierStatus: string | null;
   ethicsDossierVersion: number | null;
   readsProject: boolean;
+  readsEthicsDossier: boolean;
+  readsReviewEvidence: boolean;
   readsApproval: boolean;
   councilId: string | null;
   roundNumber: number;
@@ -61,6 +137,12 @@ export type IrbCouncilView = {
   approval: IrbCouncilApproval | null;
   config: null | { memberCount: number; structure: Record<IrbCouncilRole, number> };
   blockers: string[];
+  ethicsDossierSummary: IrbEthicsDossierSummary | null;
+  myReview: IrbMyReview | null;
+  reviewProgress: IrbReviewItem[];
+  missingReviewerNames: string[];
+  concluded: boolean;
+  latestConclusion: IrbConclusionView | null;
   members: IrbCouncilMember[];
   allowedActions: string[];
   blockedActions: Array<{ action: string; code?: string; reason: string }>;
@@ -74,7 +156,12 @@ export type IrbCandidate = {
   systemRole: string;
 };
 
-export type IrbApiError = ApiError & { code?: string; blockers?: string[]; pendingMemberNames?: string[] };
+export type IrbApiError = ApiError & {
+  code?: string;
+  blockers?: string[];
+  pendingMemberNames?: string[];
+  missingReviewerNames?: string[];
+};
 
 export const IRB_COUNCIL_ROLES: IrbCouncilRole[] = ["council_chair", "council_secretary", "reviewer", "committee_member"];
 export const IRB_COUNCIL_ROLE_LABELS: Record<IrbCouncilRole, string> = {
@@ -161,6 +248,63 @@ export async function decideIrbCouncil(
     await apiRequest<{ irbCouncil: IrbCouncilView }>(
       `${basePath(projectId)}/${decision}`,
       { method: "POST", body: JSON.stringify({ reason, decisionNumber, contextVersion }) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function saveIrbReviewDraft(
+  projectId: string,
+  input: { recommendation: IrbRecommendation | null; comment: string; contextVersion?: unknown }
+): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/review`,
+      { method: "PATCH", body: JSON.stringify(input) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function submitIrbReview(
+  projectId: string,
+  input: { recommendation: IrbRecommendation | null; comment: string; contextVersion?: unknown }
+): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/review/submit`,
+      { method: "POST", body: JSON.stringify(input) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export type IrbConclusionInput = {
+  decision: IrbRecommendation;
+  riskLevel: IrbRiskLevel;
+  researchSubjects: string;
+  meetingDate: string;
+  summaryComment: string;
+  conditionsOrRequirements: string | null;
+  supplementDeadline: string | null;
+  contextVersion: unknown;
+};
+
+export async function saveIrbConclusionDraft(projectId: string, input: IrbConclusionInput): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/conclusion`,
+      { method: "PATCH", body: JSON.stringify(input) },
+      fallback
+    )
+  ).irbCouncil;
+}
+
+export async function finalizeIrbConclusion(projectId: string, input: IrbConclusionInput): Promise<IrbCouncilView> {
+  return (
+    await apiRequest<{ irbCouncil: IrbCouncilView }>(
+      `${basePath(projectId)}/conclusion/finalize`,
+      { method: "POST", body: JSON.stringify(input) },
       fallback
     )
   ).irbCouncil;

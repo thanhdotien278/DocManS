@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
-import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
+import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
 import { ApprovedProjectsService } from "./approved-projects.service.js";
 import { AcceptanceCouncilService } from "./acceptance-council.service.js";
 import { AcceptanceDossiersService } from "./acceptance-dossiers.service.js";
@@ -146,6 +146,18 @@ export class ApprovedProjectsController {
 
   @Post(":id/irb-council/reject")
   async rejectIrbCouncil(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(projectDecisionPipe) body: ProjectDecisionDto) { return { irbCouncil: await this.irbCouncil.decide(req.currentUser!, id, "reject", body) }; }
+
+  @Patch(":id/irb-council/review")
+  async saveIrbReviewDraft(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbReviewPipe) body: IrbReviewDto) { return { irbCouncil: await this.irbCouncil.saveReviewDraft(req.currentUser!, id, body) }; }
+
+  @Post(":id/irb-council/review/submit")
+  async submitIrbReview(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbReviewPipe) body: IrbReviewDto) { return { irbCouncil: await this.irbCouncil.submitReview(req.currentUser!, id, body) }; }
+
+  @Patch(":id/irb-council/conclusion")
+  async saveIrbConclusionDraft(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbConclusionPipe) body: IrbConclusionDto) { return { irbCouncil: await this.irbCouncil.saveConclusionDraft(req.currentUser!, id, body) }; }
+
+  @Post(":id/irb-council/conclusion/finalize")
+  async finalizeIrbConclusion(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(irbConclusionPipe) body: IrbConclusionDto) { return { irbCouncil: await this.irbCouncil.finalizeConclusion(req.currentUser!, id, body) }; }
 
   @Get(":id/acceptance-dossier")
   async acceptanceDossier(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return { acceptanceDossier: await this.acceptance.getDossier(req.currentUser!, id) }; }

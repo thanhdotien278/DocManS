@@ -10,7 +10,7 @@ import { ApprovedProjectsService } from "../dist/apps/api/approved-projects/appr
 import { EthicsDossiersService } from "../dist/apps/api/approved-projects/ethics-dossiers.service.js";
 import { IrbCouncilService } from "../dist/apps/api/approved-projects/irb-council.service.js";
 import { projectContextVersion } from "../dist/apps/api/approved-projects/project-capability-v1.js";
-import { irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, projectDecisionPipe, projectWithdrawPipe } from "../dist/apps/api/approved-projects/approved-projects.dto.js";
+import { irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectWithdrawPipe } from "../dist/apps/api/approved-projects/approved-projects.dto.js";
 import { advanceApprovalSubmission, returnApprovalSubmission } from "../dist/apps/api/proposals-shared/approval-routing.js";
 import { FilesService } from "../dist/apps/api/modules/files/files.service.js";
 import { ProposalParticipationService } from "../dist/apps/api/research-proposals/proposal-participation.service.js";
@@ -847,4 +847,228 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
   // Ký lại hoặc trả lại sau khi đã thành lập -> 400 APPROVAL_NOT_READY
   await assert.rejects(() => f.decide(people.director, "approve"), coded(400, "APPROVAL_NOT_READY"));
   assert.equal(projectDecisionPipe.transform({ reason: "ok" }).reason, "ok");
+});
+
+test("Story 22.4: pipes validate irbReviewPipe và irbConclusionPipe", () => {
+  assert.equal(irbReviewPipe.transform({ recommendation: "approved", comment: "Đạt" }).recommendation, "approved");
+  assert.equal(irbReviewPipe.transform({ recommendation: null, comment: "" }).recommendation, null);
+  assert.throws(() => irbReviewPipe.transform({ recommendation: "invalid_rec" }), coded(400));
+  assert.throws(() => irbReviewPipe.transform({ comment: 123 }), coded(400));
+
+  const parsedConclusion = irbConclusionPipe.transform({
+    decision: "approved_with_conditions",
+    riskLevel: "moderate",
+    researchSubjects: "Bệnh nhân",
+    meetingDate: "2026-12-28",
+    summaryComment: "Cần sửa phiếu chấp thuận",
+    conditionsOrRequirements: "Bổ sung mục 4",
+    supplementDeadline: "2027-01-15"
+  });
+  assert.equal(parsedConclusion.decision, "approved_with_conditions");
+  assert.equal(parsedConclusion.riskLevel, "moderate");
+  assert.equal(parsedConclusion.meetingDate.toISOString(), "2026-12-28T00:00:00.000Z");
+  assert.throws(() => irbConclusionPipe.transform({ decision: "bad" }), coded(400));
+  assert.throws(() => irbConclusionPipe.transform({ riskLevel: "extreme" }), coded(400));
+  assert.throws(() => irbConclusionPipe.transform({ meetingDate: "2026-02-30" }), coded(400));
+});
+
+test("Story 22.4: đọc hồ sơ y đức chỉ đọc sau thành lập, nhận xét thành viên (chặn Thư ký) và kết luận Thư ký khoá bất biến", async () => {
+  const f = await seedIrbFixture("22-4");
+  const { people } = f;
+
+  const chair = await f.candidate("PGS Chủ tịch 22.4");
+  const secretary = await f.candidate("TS Thư ký 22.4");
+  const rev1 = await f.candidate("PGS Phản biện Một 22.4");
+  const rev2 = await f.candidate("TS Phản biện Hai 22.4");
+  const comm = await f.candidate("BS Ủy viên 22.4");
+  const revokedUser = await f.candidate("TS Đã Thu Hồi 22.4");
+  const declinedUser = await f.candidate("TS Đã Từ Chối 22.4");
+
+  const revokedSeatId = await f.invite(people.head, revokedUser, "committee_member");
+  await f.revoke(people.head, revokedSeatId, "Đổi nhân sự");
+
+  const declinedSeatId = await f.invite(people.head, declinedUser, "reviewer");
+  await f.respond(declinedUser, declinedSeatId, "decline", "Bận công tác");
+  await f.revoke(people.head, declinedSeatId, "Thu hồi ghế đã từ chối");
+
+  const chairSeatId = await f.invite(people.head, chair, "council_chair");
+  const secSeatId = await f.invite(people.head, secretary, "council_secretary");
+  const rev1SeatId = await f.invite(people.head, rev1, "reviewer");
+  const rev2SeatId = await f.invite(people.head, rev2, "reviewer");
+  const commSeatId = await f.invite(people.head, comm, "committee_member");
+
+  await f.respond(chair, chairSeatId, "accept");
+  await f.respond(secSeatId ? secretary : secretary, secSeatId, "accept");
+  await f.respond(rev1, rev1SeatId, "accept");
+  await f.respond(comm, commSeatId, "accept");
+  // rev2 đang ở trạng thái invited: không đọc được hồ sơ hay tệp
+  await assert.rejects(() => f.ethics.getDossier(rev2, f.project.id), coded(403));
+  await assert.rejects(() => f.files.downloadFile(rev2, f.dossierFile.id), coded(404));
+  // Hội đồng chưa thành lập: thành viên đã accept vẫn chưa đọc được hồ sơ, chưa gửi được nhận xét
+  await assert.rejects(() => f.ethics.getDossier(rev1, f.project.id), coded(403));
+  await assert.rejects(() => f.irb.saveReviewDraft(rev1, f.project.id, { comment: "Thử sớm" }), coded(400, "WORKFLOW_STATE_DENIED"));
+
+  await f.respond(rev2, rev2SeatId, "accept");
+  await f.submit(people.head, "Trình thành lập hội đồng IRB 22.4");
+  await f.advance(people.board);
+  await f.decide(people.director, "approve");
+
+  // AC 1: Sau khi thành lập, mọi thành viên accepted đọc được 6 mục (readOnly=true) và tải được tệp; bị chặn sửa/xóa
+  for (const member of [chair, secretary, rev1, rev2, comm]) {
+    const dossierView = await f.ethics.getDossier(member, f.project.id);
+    assert.equal(dossierView.dossier.readOnly, true);
+    assert.equal(dossierView.dossier.sections.methods, "Mô tả");
+    assert.equal(dossierView.dossier.files.length, 1);
+    assert.equal(dossierView.allowedActions.includes("ethics-dossier.read"), true);
+    assert.equal(dossierView.allowedActions.includes("ethics-dossier.edit"), false);
+    const downloaded = await f.files.downloadFile(member, f.dossierFile.id);
+    assert.equal(downloaded.content.toString(), "%PDF");
+    assert.equal(downloaded.canDelete, false);
+    await assert.rejects(
+      () => f.ethics.updateSection(member, f.project.id, { section: "methods", value: "Sửa lén", contextVersion: dossierView.contextVersion }),
+      coded(403)
+    );
+    await assert.rejects(() => f.files.deleteFile(member, f.dossierFile.id, dossierView.contextVersion), coded(403));
+  }
+  // Ghế đã thu hồi hoặc từ chối vẫn bị chặn sau thành lập; PGĐ-TD ngoài phạm vi bị 403, PGĐ-TD trong phạm vi vẫn không xem được hồ sơ y đức hay nhận xét/kết luận
+  for (const outsider of [revokedUser, declinedUser, people.oversight]) {
+    await assert.rejects(() => f.ethics.getDossier(outsider, f.project.id), coded(403));
+    await assert.rejects(() => f.files.downloadFile(outsider, f.dossierFile.id), coded(404));
+    await assert.rejects(() => f.irb.getCouncil(outsider, f.project.id), coded(403));
+  }
+  const scopedOversight = await f.candidate("PGĐ Thẩm định phạm vi", { scoped: true });
+  await db.user.update({ where: { id: scopedOversight.id }, data: { systemRole: "RESEARCH_OVERSIGHT_AUTHORITY" } });
+  const oversightActor = { ...scopedOversight, systemRole: "RESEARCH_OVERSIGHT_AUTHORITY", organizationScopes: people.head.organizationScopes };
+  const oversightView = await f.irb.getCouncil(oversightActor, f.project.id);
+  assert.equal(oversightView.readsProject, true);
+  assert.equal(oversightView.readsEthicsDossier, false);
+  assert.equal(oversightView.readsReviewEvidence, false);
+  assert.equal(oversightView.ethicsDossierSummary, null);
+  assert.equal(oversightView.reviewProgress.length, 0);
+  assert.equal(oversightView.latestConclusion, null);
+
+  // AC 2: Thư ký bị chặn 403 khi cố lưu nháp hoặc gửi nhận xét
+  await assert.rejects(
+    () => f.irb.saveReviewDraft(secretary, f.project.id, { recommendation: "approved", comment: "Thư ký thử lưu" }),
+    coded(403, "ACTION_NOT_GRANTED")
+  );
+  await assert.rejects(
+    () => f.irb.submitReview(secretary, f.project.id, { recommendation: "approved", comment: "Thư ký thử gửi" }),
+    coded(403, "ACTION_NOT_GRANTED")
+  );
+
+  // Thành viên lưu nháp và sửa nháp; người khác không thấy nội dung nháp của người khác
+  await f.irb.saveReviewDraft(rev1, f.project.id, { recommendation: "approved_with_conditions", comment: "Nháp lần 1" });
+  const afterDraft1 = await f.irb.saveReviewDraft(rev1, f.project.id, { comment: "Nháp lần 2 đã sửa" });
+  assert.equal(afterDraft1.myReview?.status, "draft");
+  assert.equal(afterDraft1.myReview?.comment, "Nháp lần 2 đã sửa");
+  const secViewDuringDraft = await f.irb.getCouncil(secretary, f.project.id);
+  const rev1InProgress = secViewDuringDraft.reviewProgress.find((r) => r.userId === rev1.id);
+  assert.equal(rev1InProgress?.status, "draft");
+  assert.equal(rev1InProgress?.comment, null, "Không lộ nội dung nháp nhận xét cho thành viên khác");
+
+  // Chủ tịch và Ủy viên lưu nháp; Chủ tịch gửi nhận xét
+  await f.irb.saveReviewDraft(comm, f.project.id, { recommendation: "approved", comment: "Nháp ủy viên chưa gửi" });
+  await f.irb.submitReview(chair, f.project.id, { recommendation: "approved", comment: "Nhất trí thông qua đề cương." });
+
+  // Phản biện 1 gửi nhận xét -> cố sửa/gửi lại bị chặn ở service và trigger DB
+  await assert.rejects(() => f.irb.submitReview(rev1, f.project.id, { recommendation: "approved", comment: "   " }), coded(400, "REVIEW_INCOMPLETE"));
+  const rev1Submitted = await f.irb.submitReview(rev1, f.project.id, { recommendation: "approved_with_conditions", comment: "Cần làm rõ phiếu chấp thuận." });
+  assert.equal(rev1Submitted.myReview?.status, "submitted");
+  assert.equal(rev1Submitted.allowedActions.includes("irb-council.review"), false);
+  await assert.rejects(() => f.irb.saveReviewDraft(rev1, f.project.id, { comment: "Sửa sau gửi" }), coded(400, "REVIEW_IMMUTABLE"));
+  await assert.rejects(() => f.irb.submitReview(rev1, f.project.id, { recommendation: "approved", comment: "Gửi lại" }), coded(400, "REVIEW_IMMUTABLE"));
+
+  const rev1Row = await db.irbReview.findUnique({ where: { councilId_memberId: { councilId: rev1Submitted.councilId, memberId: rev1SeatId } } });
+  await assert.rejects(() => db.irbReview.update({ where: { id: rev1Row.id }, data: { comment: "Sửa trực tiếp DB" } }), /submitted irb reviews are immutable/);
+  await assert.rejects(() => db.irbReview.delete({ where: { id: rev1Row.id } }), /submitted irb reviews are immutable/);
+  assert.ok(await db.auditLog.findFirst({ where: { action: "submit-irb-review", targetEntityId: rev1Row.id } }));
+  assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "irb-council.review.submit" } }));
+  assert.ok(await db.userNotification.findFirst({ where: { userId: secretary.id, type: "irb-council.review-submitted" } }));
+
+  // AC 3: Chủ tịch/Phản biện/Ủy viên/TP bị chặn 403 khi cố lưu hoặc chốt kết luận
+  for (const nonSecretary of [chair, rev1, comm, people.head]) {
+    await assert.rejects(
+      async () => f.irb.saveConclusionDraft(nonSecretary, f.project.id, {
+        decision: "approved",
+        riskLevel: "minimal",
+        researchSubjects: "Bệnh nhân",
+        meetingDate: new Date("2026-12-26T00:00:00.000Z"),
+        summaryComment: "Thử lưu kết luận",
+        contextVersion: await f.ctx()
+      }),
+      coded(403, "ACTION_NOT_GRANTED")
+    );
+  }
+
+  // Thư ký lưu nháp kết luận, nhưng chốt khi mới có 1/2 Phản biện gửi -> chặn 400 REVIEWERS_INCOMPLETE nêu tên rev2
+  await f.irb.saveConclusionDraft(secretary, f.project.id, {
+    decision: "approved_with_conditions",
+    riskLevel: "moderate",
+    researchSubjects: "Bệnh nhân nội trú",
+    meetingDate: new Date("2026-12-26T00:00:00.000Z"),
+    summaryComment: "Đề nghị bổ sung mẫu chấp thuận",
+    conditionsOrRequirements: "",
+    contextVersion: await f.ctx()
+  });
+  const incompleteErr = await f.irb.finalizeConclusion(secretary, f.project.id, { contextVersion: await f.ctx() }).catch((e) => e);
+  assert.equal(incompleteErr.getStatus?.(), 400);
+  assert.equal(incompleteErr.response?.code, "REVIEWERS_INCOMPLETE");
+  assert.ok(incompleteErr.response?.message.includes("TS Phản biện Hai 22.4"));
+  assert.deepEqual(incompleteErr.response?.missingReviewerNames, ["TS Phản biện Hai 22.4"]);
+
+  // Phản biện 2 gửi nhận xét (đủ 2/2 Phản biện; Ủy viên vẫn còn nháp) -> kiểm tra validation điều kiện & hạn bổ sung rồi chốt
+  await f.irb.submitReview(rev2, f.project.id, { recommendation: "approved_with_conditions", comment: "Đồng ý nếu sửa phiếu chấp thuận." });
+  await assert.rejects(
+    async () => f.irb.finalizeConclusion(secretary, f.project.id, {
+      decision: "approved_with_conditions",
+      conditionsOrRequirements: "   ",
+      contextVersion: await f.ctx()
+    }),
+    coded(400, "CONCLUSION_INCOMPLETE")
+  );
+  await assert.rejects(
+    async () => f.irb.finalizeConclusion(secretary, f.project.id, {
+      decision: "approved_with_conditions",
+      conditionsOrRequirements: "Chỉnh sửa mục 4",
+      supplementDeadline: new Date("2020-01-01T00:00:00.000Z"),
+      contextVersion: await f.ctx()
+    }),
+    coded(400, "DEADLINE_INVALID")
+  );
+
+  const finalizedView = await f.irb.finalizeConclusion(secretary, f.project.id, {
+    decision: "approved_with_conditions",
+    riskLevel: "moderate",
+    researchSubjects: "Bệnh nhân nội trú (50 ca)",
+    meetingDate: new Date("2026-12-26T00:00:00.000Z"),
+    summaryComment: "Hội đồng nhất trí thông qua với điều kiện chỉnh sửa phiếu cung cấp thông tin.",
+    conditionsOrRequirements: "Cập nhật mục 4: bổ sung thông tin liên hệ ban điều hành.",
+    supplementDeadline: new Date("2027-02-15T00:00:00.000Z"),
+    contextVersion: await f.ctx()
+  });
+  assert.equal(finalizedView.concluded, true);
+  assert.equal(finalizedView.latestConclusion?.status, "finalized");
+  assert.equal(finalizedView.latestConclusion?.decision, "approved_with_conditions");
+  assert.equal(finalizedView.allowedActions.includes("irb-council.conclude"), false);
+
+  // Sau khi chốt: Ủy viên bị khóa bản nháp nhận xét; Thư ký bị chặn sửa/chốt lại; trigger DB bảo vệ irb_conclusions
+  await assert.rejects(() => f.irb.saveReviewDraft(comm, f.project.id, { comment: "Cố sửa sau chốt" }), coded(400, "WORKFLOW_STATE_DENIED"));
+  await assert.rejects(() => f.irb.submitReview(comm, f.project.id, { recommendation: "approved", comment: "Cố gửi sau chốt" }), coded(400, "WORKFLOW_STATE_DENIED"));
+  await assert.rejects(
+    () => f.irb.saveConclusionDraft(secretary, f.project.id, { summaryComment: "Sửa sau chốt", contextVersion: finalizedView.contextVersion }),
+    coded(400, "CONCLUSION_IMMUTABLE")
+  );
+  await assert.rejects(
+    () => f.irb.finalizeConclusion(secretary, f.project.id, { contextVersion: finalizedView.contextVersion }),
+    coded(400, "CONCLUSION_IMMUTABLE")
+  );
+
+  const conclusionId = finalizedView.latestConclusion.id;
+  await assert.rejects(() => db.irbConclusion.update({ where: { id: conclusionId }, data: { summaryComment: "Sửa trực tiếp DB" } }), /finalized irb conclusions are immutable/);
+  await assert.rejects(() => db.irbConclusion.delete({ where: { id: conclusionId } }), /finalized irb conclusions are immutable/);
+  assert.ok(await db.auditLog.findFirst({ where: { action: "finalize-irb-conclusion", targetEntityId: conclusionId } }));
+  assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "irb-council.conclude", toStatus: "finalized" } }));
+  assert.ok(await db.userNotification.findFirst({ where: { userId: people.staff.id, type: "irb-council.concluded" } }));
+  assert.ok(await db.userNotification.findFirst({ where: { userId: people.head.id, type: "irb-council.concluded" } }));
 });

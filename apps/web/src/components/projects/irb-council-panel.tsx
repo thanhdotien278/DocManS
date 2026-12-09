@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Calendar, FileText, Send, UserMinus, UserPlus } from "lucide-react";
 import { RoutingStatus } from "@/components/approvals/routing-status";
 import { useSession } from "@/components/auth/session-provider";
+import { IrbCouncilReviewSection } from "@/components/projects/irb-council-review-section";
 import { OfficialDocumentDialog } from "@/components/research-proposals/official-document-dialog";
 import { ReasonDialog } from "@/components/research-proposals/proposal-council-panel";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -487,7 +488,7 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
             {t("Quay lại đề tài")}
           </Link>
         ) : null}
-        {view.readsProject ? (
+        {view.readsProject || view.readsEthicsDossier ? (
           <Link className="button" href={`/projects/${projectId}/ethics-dossier`}>
             {t("Mở hồ sơ đạo đức")}
           </Link>
@@ -884,6 +885,22 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
           </>
         ) : null}
       </SectionCard>
+
+      {view.establishedAt ? (
+        <IrbCouncilReviewSection
+          projectId={projectId}
+          view={view}
+          ownSeat={ownSeat}
+          busy={busy}
+          onUpdated={(next, nextMessage) => {
+            setError("");
+            setDetails([]);
+            setStale(false);
+            setView(next);
+            setMessage(nextMessage);
+          }}
+        />
+      ) : null}
 
       {approval && view.readsApproval ? (
         <RoutingStatus

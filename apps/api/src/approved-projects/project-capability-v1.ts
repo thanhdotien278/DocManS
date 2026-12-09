@@ -69,6 +69,8 @@ export type ProjectCapabilityInput = {
     projectMember: boolean;
     concluded: boolean;
     conclusionDecision: string | null;
+    reviewsLocked?: boolean;
+    ownReviewSubmitted?: boolean;
   };
 };
 
@@ -177,7 +179,8 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
 // Story 10.3 (D-042): PI hoặc CV phụ trách tạo/nộp; thư ký đề tài chỉ soạn nháp; PP và PGĐ-TD không xem nội dung.
 const ETHICS_DOSSIER_PROJECT_STATUSES: string[] = [PROJECT_STATUSES.preparing, PROJECT_STATUSES.executing, PROJECT_STATUSES.paused];
 function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canOperate: boolean }) {
-  if (action === "ethics-dossier.read") return input.canRead && !isOversight(input.actor) && input.actor.systemRole !== "RESEARCH_MANAGEMENT_DEPUTY_HEAD" ? null : blocked("ACTION_NOT_GRANTED");
+  const irbReader = input.irbCouncil?.established === true && input.irbCouncil.seat?.invitationStatus === "accepted" && !input.irbCouncil.projectMember;
+  if (action === "ethics-dossier.read") return (input.canRead && !isOversight(input.actor) && input.actor.systemRole !== "RESEARCH_MANAGEMENT_DEPUTY_HEAD") || irbReader ? null : blocked("ACTION_NOT_GRANTED");
   if (action === "ethics-dossier.request-supplement") return blocked("ACTION_NOT_GRANTED");
   const secretary = input.scoped && input.participantActive && input.participant?.role === "TOPIC_SECRETARY";
   const granted = input.isPi || input.canOperate || (action === "ethics-dossier.edit" && secretary);
@@ -223,6 +226,19 @@ function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityIn
     if (!seat) return blocked("ACTION_NOT_GRANTED");
     if (council?.projectMember) return blocked("CONFLICT_DENIED");
     return irbForming(input) && seat.invitationStatus === "invited" ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
+  if (action === "irb-council.review") {
+    const seatRole = seat?.invitationStatus === "accepted" ? seat.councilRole : null;
+    if (!seatRole || seatRole === "council_secretary") return blocked("ACTION_NOT_GRANTED");
+    if (council?.projectMember) return blocked("CONFLICT_DENIED");
+    const locked = council?.reviewsLocked ?? council?.concluded ?? false;
+    return council?.established && !locked && !council?.ownReviewSubmitted ? null : blocked("WORKFLOW_STATE_DENIED");
+  }
+  if (action === "irb-council.conclude") {
+    const seatRole = seat?.invitationStatus === "accepted" ? seat.councilRole : null;
+    if (seatRole !== "council_secretary") return blocked("ACTION_NOT_GRANTED");
+    if (council?.projectMember) return blocked("CONFLICT_DENIED");
+    return council?.established && !council?.concluded ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   return blocked("ACTION_NOT_GRANTED");
 }
