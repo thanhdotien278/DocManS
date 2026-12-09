@@ -19,6 +19,18 @@ export type DashboardFilters = {
 export type DashboardStatsResponse = {
   generatedAt: string;
   fundingRestricted: boolean;
+  irb?: {
+    totalDossiers: number;
+    pendingEthics: number;
+    supplementRequested: number;
+    inApproval: number;
+    established: number;
+    certified: number;
+    rejected: number;
+    myPendingInvitations: number;
+    myPendingReviews: number;
+    myPendingConclusions: number;
+  };
   projects: {
     total: number;
     preparing: number;

@@ -16,6 +16,17 @@ export type ProjectRecord = {
   requests: Array<{ id: string; requestType: "adjustment" | "extension"; status: string; revision?: number; requesterId?: string; reason?: string; proposedValues?: Record<string, unknown>; decisionNote?: string; responseDeadline?: string; approval?: { stage: string; stageLabel: string; withdrawNote: string } | null; evidence?: Array<{ id: string; fileRecordId: string; file?: { originalFileName: string } }>; allowedActions: PermissionActionV1[] }>;
   history: Array<{ id: string; action: string; reason?: string; createdAt: string }>;
   ethicsDossier?: { id: string; status: string; version?: number; submittedAt: string | null; supplementDeadline?: string | null } | null;
+  irbSummary?: {
+    councilId: string;
+    roundNumber: number;
+    status: string;
+    plannedMeetingDate: string | null;
+    establishedAt: string | null;
+    establishmentDecisionNumber: string | null;
+    finalizedConclusion: { revision: number; decision: string; finalizedAt: string | null } | null;
+    certificate: { id: string; certificateNumber: string; issuedAt: string | null; validFrom: string | null; validUntil: string | null } | null;
+    pendingApproval: { kind: string; stage: string; stageLabel: string } | null;
+  } | null;
   irbRejection?: { conclusionId: string; roundNumber: number; dossierVersion: number; reason: string; supplementDeadline: string | null; finalizedAt: string | null } | null;
   acceptanceDossier?: { id: string; status: string; submittedAt: string | null } | null;
   liquidation?: LiquidationView | null;

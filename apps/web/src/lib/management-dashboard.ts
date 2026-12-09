@@ -17,7 +17,7 @@ export const PROPOSAL_PHASES = [
 ] as const;
 
 export type ReviewProgressRow = { id: string; title: string; submitted: number; pending: number; overdue: number; readyForSynthesis: boolean };
-export type ProjectTaskRow = { key: string; projectId: string; title: string; waiting: string; due: string | null; overdue: boolean };
+export type ProjectTaskRow = { key: string; projectId: string; title: string; waiting: string; due: string | null; overdue: boolean; href?: string; action?: string };
 export type IntakeRow = { id: string; title: string; status: ProposalIntakePeriod["status"]; startsAt: string; endsAt: string; elapsed: number; daysLeft: number; proposals: number; canOpen: boolean };
 
 export function summarizeManagement(input: {
@@ -81,7 +81,33 @@ export function summarizeManagement(input: {
         waiting: "Xem xét báo cáo tiến độ",
         due: report.responseDeadline ?? null,
         overdue: !!report.responseOverdue
-      }))
+      })),
+    ...(project.ethicsDossier?.status === "submitted" &&
+    (!project.irbSummary || project.irbSummary.status === "draft") &&
+    project.viewerAuthorization?.allowedActions?.includes("irb-council.invite")
+      ? [{
+          key: `irb-form-${project.id}`,
+          projectId: project.id,
+          title: project.title,
+          waiting: "Lập thành phần hội đồng IRB",
+          due: project.irbSummary?.plannedMeetingDate ?? null,
+          overdue: false,
+          href: `/projects/${project.id}/irb-council`,
+          action: "Mở hội đồng IRB"
+        }]
+      : []),
+    ...(project.viewerAuthorization?.allowedActions?.includes("irb-council.submit-certificate")
+      ? [{
+          key: `irb-cert-${project.id}`,
+          projectId: project.id,
+          title: project.title,
+          waiting: "Trình cấp Giấy chứng nhận IRB",
+          due: null,
+          overdue: false,
+          href: `/projects/${project.id}/irb-council`,
+          action: "Mở hội đồng IRB"
+        }]
+      : [])
   ]);
 
   const proposalsByPeriod = new Map<string, number>();
@@ -130,6 +156,12 @@ export function summarizeManagement(input: {
         .filter((project) => project.nearestDeadline)
         .sort((left, right) => Date.parse(left.nearestDeadline!) - Date.parse(right.nearestDeadline!))
         .slice(0, 5)
+    },
+    irb: {
+      pendingFormation: projects.filter((project) => project.ethicsDossier?.status === "submitted" && (!project.irbSummary || project.irbSummary.status === "draft")).length,
+      inProgress: projects.filter((project) => project.irbSummary && (project.irbSummary.status === "in_approval" || (project.irbSummary.status === "established" && !project.irbSummary.certificate))).length,
+      certified: projects.filter((project) => Boolean(project.irbSummary?.certificate)).length,
+      supplementRequested: projects.filter((project) => project.ethicsDossier?.status === "supplement_requested").length
     },
     intakes,
     openIntakes: intakes.filter((row) => row.status === "open")

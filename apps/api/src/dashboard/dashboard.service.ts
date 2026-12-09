@@ -102,6 +102,8 @@ export type DashboardProjectItem = {
     overdue: boolean;
   }>;
   canReadAcceptanceDossier: boolean;
+  ethicsStatus: string | null;
+  irbStatus: "none" | "pending_formation" | "in_approval" | "established" | "certified" | "rejected";
   canViewRowFunding: boolean;
   rowFunding: ProjectFundingSummary | null;
   aggregateFunding: ProjectFundingSummary;
@@ -375,6 +377,19 @@ export class DashboardService {
         ? (oversightFundingMap.get(project.id) ?? { approvedBudget: 0, totalDisbursed: 0, totalSettled: 0 })
         : (rowFunding ?? { approvedBudget: 0, totalDisbursed: 0, totalSettled: 0 });
       const allowedActions: string[] = project.viewerAuthorization?.allowedActions ?? [];
+      const ethicsStatus: string | null = project.ethicsDossier?.status ?? null;
+      const irbSummary = project.irbSummary ?? null;
+      const irbStatus: DashboardProjectItem["irbStatus"] = project.irbRejection
+        ? "rejected"
+        : irbSummary?.certificate
+          ? "certified"
+          : irbSummary?.status === "established"
+            ? "established"
+            : irbSummary?.status === "in_approval"
+              ? "in_approval"
+              : ethicsStatus === "submitted"
+                ? "pending_formation"
+                : "none";
 
       return {
         id: project.id,
@@ -413,6 +428,8 @@ export class DashboardService {
           overdue: Boolean(ms.overdue)
         })),
         canReadAcceptanceDossier: allowedActions.includes("acceptance-dossier.read"),
+        ethicsStatus,
+        irbStatus,
         canViewRowFunding: rowFunding !== null,
         rowFunding,
         aggregateFunding
@@ -495,6 +512,8 @@ export class DashboardService {
           scopeLabel: catalogs.scopes.get(scopeCode) ?? DEFAULT_SCOPE_LABELS[scopeCode] ?? scopeCode,
           milestones: [],
           canReadAcceptanceDossier: true,
+          ethicsStatus: null,
+          irbStatus: "none",
           canViewRowFunding: false,
           rowFunding: null,
           aggregateFunding: { approvedBudget: 0, totalDisbursed: 0, totalSettled: 0 }
@@ -631,9 +650,59 @@ export class DashboardService {
       yearSet.add(item.year);
     }
 
+    const irbSeats = await ((this.prisma as any).irbCouncilMember?.findMany?.({
+      where: {
+        userId: actor.id,
+        invitationStatus: { in: ["invited", "accepted"] },
+        council: { status: { not: "superseded" } }
+      },
+      select: {
+        councilRole: true,
+        invitationStatus: true,
+        council: {
+          select: {
+            status: true,
+            reviews: { where: { reviewerUserId: actor.id }, select: { status: true } },
+            conclusions: { orderBy: { revision: "desc" }, take: 1, select: { status: true } }
+          }
+        }
+      }
+    }) ?? Promise.resolve([]));
+    let myPendingInvitations = 0;
+    let myPendingReviews = 0;
+    let myPendingConclusions = 0;
+    for (const seat of irbSeats as Array<{
+      councilRole: string;
+      invitationStatus: string;
+      council: { status: string; reviews?: Array<{ status: string }>; conclusions?: Array<{ status: string }> };
+    }>) {
+      if (seat.invitationStatus === "invited") {
+        myPendingInvitations += 1;
+        continue;
+      }
+      if (seat.invitationStatus === "accepted" && seat.council.status === "established") {
+        const latestFinalized = seat.council.conclusions?.[0]?.status === "finalized";
+        if (latestFinalized) continue;
+        if (seat.councilRole === "council_secretary") myPendingConclusions += 1;
+        else if (seat.council.reviews?.[0]?.status !== "submitted") myPendingReviews += 1;
+      }
+    }
+
     return {
       generatedAt: now.toISOString(),
       fundingRestricted: isResearchOversightAuthority(actor),
+      irb: {
+        totalDossiers: projects.filter((p) => p.ethicsStatus !== null).length,
+        pendingEthics: projects.filter((p) => p.ethicsStatus === "submitted" && p.irbStatus === "pending_formation").length,
+        supplementRequested: projects.filter((p) => p.ethicsStatus === "supplement_requested").length,
+        inApproval: projects.filter((p) => p.irbStatus === "in_approval").length,
+        established: projects.filter((p) => p.irbStatus === "established").length,
+        certified: projects.filter((p) => p.irbStatus === "certified").length,
+        rejected: projects.filter((p) => p.irbStatus === "rejected").length,
+        myPendingInvitations,
+        myPendingReviews,
+        myPendingConclusions
+      },
       projects: {
         total: count,
         preparing: projects.filter((p) => p.status === "preparing").length,

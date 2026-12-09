@@ -15,6 +15,7 @@ import {
   APPROVAL_SIGNER_LABELS,
   APPROVAL_STAGE_LABELS,
   APPROVAL_STATUS_LABELS,
+  approvalSubjectHref,
   canViewApproval,
   resolveApprovalActions,
   returnApprovalSubmission,
@@ -63,7 +64,7 @@ export class ApprovalRoutingService {
     const mine = [];
     for (const row of rows) {
       const actions = await resolveApprovalActions(this.prisma, actor, row);
-      if (actions.advance || actions.return) mine.push(this.toResponse(row, actions));
+      if (actions.advance || actions.return || actions.sign) mine.push(this.toResponse(row, actions));
     }
     const pendingByStage: Record<string, number> = {};
     for (const row of rows) if (canViewApproval(actor, row)) pendingByStage[row.stage] = (pendingByStage[row.stage] ?? 0) + 1;
@@ -102,13 +103,15 @@ export class ApprovalRoutingService {
     return this.toResponse(row, await resolveApprovalActions(this.prisma, actor, row));
   }
 
-  private toResponse(row: SubmissionWithRelations, actions: { advance: boolean; return: boolean }) {
+  private toResponse(row: SubmissionWithRelations, actions: { advance: boolean; return: boolean; sign?: boolean }) {
     return {
       id: row.id,
       kind: row.kind,
       kindLabel: APPROVAL_KIND_LABELS[row.kind] ?? row.kind,
       subjectType: row.subjectType,
       subjectId: row.subjectId,
+      subjectRef: row.subjectRef,
+      actionHref: approvalSubjectHref(row),
       title: row.title,
       stage: row.stage,
       stageLabel: APPROVAL_STAGE_LABELS[row.stage] ?? row.stage,

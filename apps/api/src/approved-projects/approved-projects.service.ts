@@ -307,6 +307,49 @@ export class ApprovedProjectsService {
     };
   }
 
+  /** Story 22.7: Tóm tắt trạng thái hội đồng IRB vòng hiện hành cho `/projects/[id]` và Dashboard (không lộ kết luận nháp). */
+  private buildIrbSummary(project: AnyRecord, includeRouting: boolean) {
+    const council = [...(project.irbCouncils ?? [])]
+      .filter((item) => item.status !== "superseded")
+      .sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0))[0] ?? null;
+    if (!council) return null;
+    const conclusions = [...(council.conclusions ?? [])].sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0));
+    const finalized = conclusions.find((item) => item.status === "finalized") ?? null;
+    const cert = council.certificates?.[0] ?? null;
+    const pendingList = (project.pendingApprovals ?? []) as AnyRecord[];
+    const pendingRow = includeRouting
+      ? (pendingList.find((row) => row.kind === "IRB_COUNCIL" && (!row.subjectRef || row.subjectRef === council.id)) ??
+        (finalized ? pendingList.find((row) => row.kind === "IRB_CERTIFICATE" && row.subjectRef === finalized.id) : undefined))
+      : undefined;
+    return {
+      councilId: council.id,
+      roundNumber: council.roundNumber ?? 1,
+      status: council.status,
+      plannedMeetingDate: council.plannedMeetingDate?.toISOString?.() ?? null,
+      establishedAt: council.establishedAt?.toISOString?.() ?? null,
+      establishmentDecisionNumber: council.establishmentDecisionNumber ?? null,
+      finalizedConclusion: finalized
+        ? { revision: finalized.revision, decision: finalized.decision, finalizedAt: finalized.finalizedAt?.toISOString?.() ?? null }
+        : null,
+      certificate: cert
+        ? {
+            id: cert.id,
+            certificateNumber: cert.certificateNumber,
+            issuedAt: cert.issuedAt?.toISOString?.() ?? null,
+            validFrom: cert.validFrom?.toISOString?.() ?? null,
+            validUntil: cert.validUntil?.toISOString?.() ?? null
+          }
+        : null,
+      pendingApproval: pendingRow
+        ? {
+            kind: pendingRow.kind,
+            stage: pendingRow.stage,
+            stageLabel: APPROVAL_STAGE_LABELS[pendingRow.stage as keyof typeof APPROVAL_STAGE_LABELS] ?? pendingRow.stage
+          }
+        : null
+    };
+  }
+
   async listProjects(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; skipUnresolved?: boolean } = {}) {
     const scopeIds = getOrganizationScopeIds(actor);
     const where = isAcademyWide(actor) ? {} : scopeIds.length ? { OR: [{ hostOrganizationUnitId: { in: scopeIds } }, { members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] } : { OR: [{ members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] };
@@ -411,6 +454,7 @@ export class ApprovedProjectsService {
       history: (project.history ?? []).map((item: AnyRecord) => ({ id: item.id, action: item.action, fromStatus: item.fromStatus, toStatus: item.toStatus, reason: requestDetail ? item.reason : undefined, createdAt: item.createdAt?.toISOString?.() ?? null, beforeFacts: isOfficer || isHead || isRouter || isSigner ? item.beforeFacts : undefined, afterFacts: isOfficer || isHead || isRouter || isSigner ? item.afterFacts : undefined })),
       liquidation: actor ? this.liquidationView(project, actor, officer) : null,
       ethicsDossier: project.ethicsDossier && capability.allowedActions?.includes("ethics-dossier.read") ? { id: project.ethicsDossier.id, status: project.ethicsDossier.status, version: project.ethicsDossier.version, submittedAt: project.ethicsDossier.submittedAt?.toISOString?.() ?? null, supplementDeadline: project.ethicsDossier.supplementDeadline?.toISOString?.() ?? null } : null,
+      irbSummary: capability.allowedActions?.includes("irb-council.read") ? this.buildIrbSummary(project, isOfficer || isRouter || isSigner) : null,
       irbRejection: capability.allowedActions?.includes("ethics-dossier.read") ? (project.irbRejection ?? null) : null,
       acceptanceDossier: project.acceptanceDossier && capability.allowedActions?.includes("acceptance-dossier.read") ? { id: project.acceptanceDossier.id, status: project.acceptanceDossier.status, submittedAt: project.acceptanceDossier.submittedAt?.toISOString?.() ?? null } : null,
       overdue,

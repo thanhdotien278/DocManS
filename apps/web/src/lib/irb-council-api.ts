@@ -376,6 +376,36 @@ export async function submitIrbCertificate(projectId: string, note: string, cont
   ).irbCouncil;
 }
 
+export type IrbCouncilSeat = {
+  memberId: string;
+  councilId: string;
+  roundNumber: number;
+  councilStatus: "draft" | "in_approval" | "established" | string;
+  projectId: string;
+  projectCode: string | null;
+  projectTitle: string;
+  projectStatus: string;
+  councilRole: IrbCouncilRole;
+  councilRoleLabel: string;
+  invitationStatus: "invited" | "accepted";
+  invitedAt: string;
+  plannedMeetingDate: string | null;
+  establishedAt: string | null;
+  myReviewStatus: "pending" | "draft" | "submitted" | null;
+  latestConclusionStatus: "draft" | "finalized" | null;
+  hasCertificate: boolean;
+};
+
+export const IRB_COUNCIL_STATUS_LABELS: Record<string, string> = {
+  draft: "Đang lập thành phần",
+  in_approval: "Đang trình thành lập",
+  established: "Đã thành lập"
+};
+
+export async function listMyIrbSeats(): Promise<IrbCouncilSeat[]> {
+  return (await apiRequest<{ seats: IrbCouncilSeat[] }>("/projects/irb-council/my-seats", undefined, fallback)).seats;
+}
+
 export async function decideIrbCertificate(
   projectId: string,
   decision: "approve" | "return",

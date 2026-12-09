@@ -8,6 +8,8 @@ export type ApprovalSubmission = {
   kindLabel: string;
   subjectType: "proposal" | "project";
   subjectId: string;
+  subjectRef?: string;
+  actionHref?: string;
   title: string;
   stage: "BOARD_REVIEW" | "HEAD_REVIEW" | "LEADERSHIP" | "CLOSED";
   stageLabel: string;
@@ -18,9 +20,21 @@ export type ApprovalSubmission = {
   lastNote: string;
   createdAt: string;
   updatedAt: string;
-  actions: { advance: boolean; return: boolean };
+  actions: { advance: boolean; return: boolean; sign?: boolean };
   steps: Array<{ stage: string; action: string; actorName: string; note: string; createdAt: string }>;
 };
+
+export function approvalSubmissionHref(
+  item: Pick<ApprovalSubmission, "kind" | "subjectType" | "subjectId" | "actionHref">
+): string {
+  if (item.actionHref) return item.actionHref;
+  if (item.subjectType === "project") {
+    if (item.kind === "ACCEPTANCE_COUNCIL") return `/projects/${item.subjectId}/acceptance-council`;
+    if (item.kind === "IRB_COUNCIL" || item.kind === "IRB_CERTIFICATE") return `/projects/${item.subjectId}/irb-council`;
+    return `/projects/${item.subjectId}`;
+  }
+  return `/proposals/${item.subjectId}`;
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
