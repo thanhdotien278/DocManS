@@ -94,6 +94,14 @@ model User {
   acceptanceDossierSubmissions AcceptanceDossierSubmission[] @relation("AcceptanceDossierSubmissionActor")
   acceptanceCouncilSeats   AcceptanceCouncilMember[] @relation("AcceptanceCouncilMemberUser")
   acceptanceCouncilInvites AcceptanceCouncilMember[] @relation("AcceptanceCouncilMemberInviter")
+  createdIrbCouncils       IrbCouncil[]              @relation("IrbCouncilCreator")
+  irbCouncilSeats          IrbCouncilMember[]        @relation("IrbCouncilMemberUser")
+  irbCouncilInvites        IrbCouncilMember[]        @relation("IrbCouncilMemberInviter")
+  irbReviews               IrbReview[]               @relation("IrbReviewReviewer")
+  createdIrbConclusions    IrbConclusion[]           @relation("IrbConclusionCreator")
+  finalizedIrbConclusions  IrbConclusion[]           @relation("IrbConclusionFinalizer")
+  issuedIrbCertificates    IrbCertificate[]          @relation("IrbCertificateIssuer")
+  ethicsSupplementRequests EthicsDossierSupplementRequest[] @relation("EthicsSupplementRequester")
   unitPositions            UnitPosition[] @relation("UnitPositionHolder")
   assignedUnitPositions    UnitPosition[] @relation("UnitPositionAssigner")
   updatedKhqsPeriodicReports KhqsPeriodicReport[] @relation("KhqsPeriodicReportUpdater")
@@ -926,6 +934,9 @@ model ApprovedProject {
   ethicsDossier             EthicsDossier?
   acceptanceDossier         AcceptanceDossier?
   acceptanceCouncilMembers  AcceptanceCouncilMember[]
+  irbCouncils               IrbCouncil[]
+  irbCertificates           IrbCertificate[]
+  ethicsSupplementRequests  EthicsDossierSupplementRequest[]
   healthSnapshots           ProjectHealthSnapshot[]
 
   @@index([hostOrganizationUnitId, status])
@@ -1326,9 +1337,11 @@ model EthicsDossier {
   submittedAt            DateTime? @map("submitted_at")
   submittedById          String?  @map("submitted_by_id")
   submittedBy            User?    @relation("EthicsDossierSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  supplementDeadline     DateTime? @map("supplement_deadline")
   createdAt              DateTime @default(now()) @map("created_at")
   updatedAt              DateTime @updatedAt @map("updated_at")
   submissions            EthicsDossierSubmission[]
+  supplementRequests     EthicsDossierSupplementRequest[]
 
   @@map("ethics_dossiers")
 }
@@ -1412,6 +1425,171 @@ model AcceptanceCouncilMember {
   @@index([projectId])
   @@index([userId])
   @@map("acceptance_council_members")
+}
+
+/// Story 22.1 & 22.6: yêu cầu bổ sung hồ sơ y đức (từ rà soát cán bộ hoặc kết luận IRB có điều kiện / không thông qua).
+model EthicsDossierSupplementRequest {
+  id              String          @id @default(uuid())
+  dossierId       String          @map("dossier_id")
+  dossier         EthicsDossier   @relation(fields: [dossierId], references: [id], onDelete: Restrict)
+  projectId       String          @map("project_id")
+  project         ApprovedProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  version         Int
+  /// staff_check | irb_conditional | irb_rejected
+  source          String
+  conclusionId    String?         @map("conclusion_id")
+  requestedById   String          @map("requested_by_id")
+  requestedBy     User            @relation("EthicsSupplementRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reason          String
+  deadline        DateTime
+  resolvedAt      DateTime?       @map("resolved_at")
+  resolvedVersion Int?            @map("resolved_version")
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  @@index([dossierId])
+  @@index([projectId])
+  @@map("ethics_dossier_supplement_requests")
+}
+
+/// Story 22.1: Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB) theo đề tài đã duyệt và vòng xét.
+model IrbCouncil {
+  id                          String             @id @default(uuid())
+  projectId                   String             @map("project_id")
+  project                     ApprovedProject    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  roundNumber                 Int                @default(1) @map("round_number")
+  dossierVersion              Int                @default(1) @map("dossier_version")
+  /// draft | in_approval | established | superseded
+  status                      String             @default("draft")
+  plannedMeetingDate          DateTime?          @db.Date @map("planned_meeting_date")
+  establishedAt               DateTime?          @map("established_at")
+  establishmentDecisionNumber String?            @map("establishment_decision_number")
+  createdById                 String             @map("created_by_id")
+  createdBy                   User               @relation("IrbCouncilCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt                   DateTime           @default(now()) @map("created_at")
+  updatedAt                   DateTime           @updatedAt @map("updated_at")
+  members                     IrbCouncilMember[]
+  reviews                     IrbReview[]
+  conclusions                 IrbConclusion[]
+  certificates                IrbCertificate[]
+
+  @@unique([projectId, roundNumber])
+  @@index([projectId, status])
+  @@map("irb_councils")
+}
+
+/// Thành viên hội đồng IRB; hàng thu hồi giữ lại làm lịch sử.
+model IrbCouncilMember {
+  id                   String      @id @default(uuid())
+  councilId            String      @map("council_id")
+  council              IrbCouncil  @relation(fields: [councilId], references: [id], onDelete: Restrict)
+  projectId            String      @map("project_id")
+  userId               String      @map("user_id")
+  user                 User        @relation("IrbCouncilMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+  /// council_chair | council_secretary | reviewer | committee_member
+  councilRole          String      @map("council_role")
+  /// invited | accepted | declined | revoked
+  invitationStatus     String      @default("invited") @map("invitation_status")
+  declineReason        String?     @map("decline_reason")
+  revokeReason         String?     @map("revoke_reason")
+  invitedById          String      @map("invited_by_id")
+  invitedBy            User        @relation("IrbCouncilMemberInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  invitedAt            DateTime    @default(now()) @map("invited_at")
+  respondedAt          DateTime?   @map("responded_at")
+  revokedAt            DateTime?   @map("revoked_at")
+  councilEstablishedAt DateTime?   @map("council_established_at")
+  createdAt            DateTime    @default(now()) @map("created_at")
+  updatedAt            DateTime    @updatedAt @map("updated_at")
+  reviews              IrbReview[]
+
+  @@index([councilId])
+  @@index([projectId])
+  @@index([userId])
+  @@map("irb_council_members")
+}
+
+/// Nhận xét chuyên môn của thành viên hội đồng IRB (không chấm điểm theo D-IRB-2); bất biến sau khi submitted (trigger DB).
+model IrbReview {
+  id             String           @id @default(uuid())
+  councilId      String           @map("council_id")
+  council        IrbCouncil       @relation(fields: [councilId], references: [id], onDelete: Restrict)
+  memberId       String           @map("member_id")
+  member         IrbCouncilMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  projectId      String           @map("project_id")
+  reviewerUserId String           @map("reviewer_user_id")
+  reviewer       User             @relation("IrbReviewReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  dossierVersion Int              @default(1) @map("dossier_version")
+  /// approved | approved_with_conditions | rejected
+  recommendation String?
+  comment        String           @default("")
+  /// draft | submitted
+  status         String           @default("draft")
+  submittedAt    DateTime?        @map("submitted_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  @@unique([councilId, memberId])
+  @@index([councilId])
+  @@index([projectId])
+  @@map("irb_reviews")
+}
+
+/// Kết luận hội đồng IRB do Thư ký lập và chốt; bất biến sau khi finalized (trigger DB). Trả lại/bổ sung tạo revision mới.
+model IrbConclusion {
+  id                       String          @id @default(uuid())
+  councilId                String          @map("council_id")
+  council                  IrbCouncil      @relation(fields: [councilId], references: [id], onDelete: Restrict)
+  projectId                String          @map("project_id")
+  revision                 Int             @default(1)
+  dossierVersion           Int             @default(1) @map("dossier_version")
+  /// approved | approved_with_conditions | rejected
+  decision                 String
+  /// minimal | low | moderate | high
+  riskLevel                String          @map("risk_level")
+  researchSubjects         String          @map("research_subjects")
+  meetingDate              DateTime        @db.Date @map("meeting_date")
+  summaryComment           String          @map("summary_comment")
+  conditionsOrRequirements String?         @map("conditions_or_requirements")
+  supplementDeadline       DateTime?       @map("supplement_deadline")
+  returnReason             String?         @map("return_reason")
+  /// draft | finalized
+  status                   String          @default("draft")
+  createdById              String          @map("created_by_id")
+  createdBy                User            @relation("IrbConclusionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  finalizedById            String?         @map("finalized_by_id")
+  finalizedBy              User?           @relation("IrbConclusionFinalizer", fields: [finalizedById], references: [id], onDelete: Restrict)
+  finalizedAt              DateTime?       @map("finalized_at")
+  createdAt                DateTime        @default(now()) @map("created_at")
+  updatedAt                DateTime        @updatedAt @map("updated_at")
+  certificate              IrbCertificate?
+
+  @@unique([councilId, revision])
+  @@index([projectId])
+  @@map("irb_conclusions")
+}
+
+/// Giấy chứng nhận đạo đức trong nghiên cứu y sinh học do GĐ hoặc PGĐ-KH ký cấp.
+model IrbCertificate {
+  id                   String          @id @default(uuid())
+  certificateNumber    String          @unique @map("certificate_number")
+  projectId            String          @map("project_id")
+  project              ApprovedProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  councilId            String          @map("council_id")
+  council              IrbCouncil      @relation(fields: [councilId], references: [id], onDelete: Restrict)
+  conclusionId         String          @unique @map("conclusion_id")
+  conclusion           IrbConclusion   @relation(fields: [conclusionId], references: [id], onDelete: Restrict)
+  approvalSubmissionId String?         @map("approval_submission_id")
+  dossierVersion       Int             @default(1) @map("dossier_version")
+  issuedById           String          @map("issued_by_id")
+  issuedBy             User            @relation("IrbCertificateIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+  signerTitle          String          @map("signer_title")
+  issuedAt             DateTime        @map("issued_at")
+  validFrom            DateTime        @map("valid_from")
+  validUntil           DateTime        @map("valid_until")
+  snapshot             Json
+  createdAt            DateTime        @default(now()) @map("created_at")
+
+  @@index([projectId])
+  @@map("irb_certificates")
 }
 
 /// Sinh viên NCKH: hồ sơ cơ bản của tài khoản Sinh viên (không có lý lịch khoa học).

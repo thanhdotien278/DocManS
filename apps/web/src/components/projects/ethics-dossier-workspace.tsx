@@ -109,6 +109,7 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     <SectionCard title="Hồ sơ đạo đức" subtitle={tf("Trạng thái: {status} · phiên bản {version}", { status: t(ethicsDossierStatusLabel(dossier.status)), version: dossier.version })}>
       <p>{tf("Chủ nhiệm: {name} · Đơn vị: {unit}", { name: dossier.applicant?.displayName ?? t("Chưa có"), unit: dossier.hostOrganizationUnit?.name ?? t("Chưa có") })}</p>
       {dossier.submittedAt ? <p>{tf("Ngày nộp: {date}", { date: date(dossier.submittedAt) })}{dossier.submittedBy ? tf(" · Người nộp: {name}", { name: dossier.submittedBy.displayName }) : ""}</p> : null}
+      {dossier.status === "submitted" ? <div className="button-row"><Link className="button" href={`/projects/${projectId}/irb-council`}>{t("Hội đồng đạo đức (IRB)")}</Link></div> : null}
       {dossier.readOnly && dossier.status === "draft" ? <p>{t("Bạn chỉ được xem hồ sơ này.")} {ethicsDenial(view, "ethics-dossier.edit")}</p> : null}
     </SectionCard>
 

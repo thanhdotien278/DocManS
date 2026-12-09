@@ -7,6 +7,7 @@ import { ApprovedProjectsService } from "./approved-projects.service.js";
 import { AcceptanceCouncilService } from "./acceptance-council.service.js";
 import { AcceptanceDossiersService } from "./acceptance-dossiers.service.js";
 import { EthicsDossiersService } from "./ethics-dossiers.service.js";
+import { IrbCouncilService } from "./irb-council.service.js";
 
-@Module({ imports: [AuthModule], controllers: [ApprovedProjectsController], providers: [ApprovedProjectsService, EthicsDossiersService, AcceptanceDossiersService, AcceptanceCouncilService, AuditLogService, PrismaService], exports: [ApprovedProjectsService, EthicsDossiersService, AcceptanceDossiersService, AcceptanceCouncilService] })
+@Module({ imports: [AuthModule], controllers: [ApprovedProjectsController], providers: [ApprovedProjectsService, EthicsDossiersService, AcceptanceDossiersService, AcceptanceCouncilService, IrbCouncilService, AuditLogService, PrismaService], exports: [ApprovedProjectsService, EthicsDossiersService, AcceptanceDossiersService, AcceptanceCouncilService, IrbCouncilService] })
 export class ApprovedProjectsModule {}

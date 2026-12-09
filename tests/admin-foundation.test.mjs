@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ForbiddenException } from "@nestjs/common";
+import { ForbiddenException, ServiceUnavailableException } from "@nestjs/common";
 import { AdminCatalogsController } from "../dist/apps/api/admin/admin-catalogs.controller.js";
 import { AdminCatalogsService } from "../dist/apps/api/admin/admin-catalogs.service.js";
 import { AdminConfigController } from "../dist/apps/api/admin/admin-config.controller.js";
@@ -9,6 +9,7 @@ import { adminRequestPipe } from "../dist/apps/api/admin/admin-request.pipe.js";
 import { AdminRolesController, AdminUsersController } from "../dist/apps/api/admin/admin-users.controller.js";
 import { AdminUsersService } from "../dist/apps/api/admin/admin-users.service.js";
 import { evaluatePermission } from "../dist/apps/api/permissions/permission-policy.js";
+import { readCouncilFormationConfig } from "../dist/apps/api/proposals-shared/council-formation.js";
 
 const adminUser = {
   id: "user-admin",
@@ -729,9 +730,24 @@ describe("admin foundation API behavior", () => {
 
     const initial = await controller.listCouncilFormation({ currentUser: adminUser });
     const evaluation = initial.configs.find((config) => config.councilType === "EVALUATION");
+    const acceptance = initial.configs.find((config) => config.councilType === "ACCEPTANCE");
+    const irb = initial.configs.find((config) => config.councilType === "IRB");
     assert.deepEqual(evaluation.allowedRoles, ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"]);
     assert.equal(evaluation.memberCount, 7);
     assert.equal(evaluation.isDefault, true);
+    assert.equal(evaluation.enforced, true);
+    assert.equal(acceptance.enforced, true);
+    assert.equal(irb.enforced, true);
+    assert.equal(irb.minMemberCount, 5);
+    assert.equal(irb.maxMemberCount, 15);
+    assert.equal(irb.memberCount, 5);
+
+    for (const memberCount of [4, 16]) {
+      await assert.rejects(
+        () => controller.updateCouncilFormation({ currentUser: adminUser }, "IRB", { allowedRoles: ["RESEARCH_BOARD_HEAD"], memberCount }),
+        (error) => error.getResponse().code === "COUNCIL_CONFIG_INVALID"
+      );
+    }
 
     for (const body of [
       { allowedRoles: ["SYSTEM_ADMIN"], memberCount: 7 },
@@ -766,6 +782,28 @@ describe("admin foundation API behavior", () => {
       () => controller.updateSystemParameter({ currentUser: adminUser }, { key: "council_formation.IRB", value: '{"allowedRoles":[],"memberCount":5}', label: "x" }),
       (error) => error.getResponse().code === "COUNCIL_CONFIG_INVALID"
     );
+
+    const savedIrb = await controller.updateCouncilFormation(
+      { currentUser: adminUser },
+      "IRB",
+      { allowedRoles: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD"], memberCount: 7 }
+    );
+    assert.equal(savedIrb.config.enforced, true);
+    assert.equal(savedIrb.config.isDefault, false);
+    assert.equal(savedIrb.config.corrupt, false);
+    assert.equal(savedIrb.config.memberCount, 7);
+
+    // I-01: bản ghi DB cũ có memberCount < 5 bị fail-closed ở runtime và gắn cờ corrupt ở view quản trị
+    const irbParam = prisma.store.systemParameters.find((item) => item.key === "council_formation.IRB");
+    irbParam.value = JSON.stringify({ allowedRoles: ["RESEARCH_MANAGEMENT_HEAD"], memberCount: 3 });
+    await assert.rejects(
+      () => readCouncilFormationConfig(prisma, "IRB"),
+      (error) => error instanceof ServiceUnavailableException && error.getResponse().code === "COUNCIL_CONFIG_UNREADABLE"
+    );
+    const listedWithLegacyIrb = await controller.listCouncilFormation({ currentUser: adminUser });
+    const legacyIrbView = listedWithLegacyIrb.configs.find((config) => config.councilType === "IRB");
+    assert.equal(legacyIrbView.corrupt, true);
+    assert.equal(legacyIrbView.memberCount, 5);
   });
 
   it("Story 1.6: config APIs reject unsupported parameters/templates/placeholders without partial persistence", async () => {

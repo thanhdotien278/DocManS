@@ -27,6 +27,8 @@ requirements.md
 # Archify: sơ đồ sinh ra
 .archify/
 .playwright-mcp/
+.playwright-cli/
+.playwright/
 outputs/
 .stitch/
 .superpowers/
@@ -36,3 +38,8 @@ outputs/
 
 # Bằng chứng kiểm tra trực quan (/verify-ui)
 verify-evidence/
+
+# Cấu hình agent/kế hoạch: chỉ giữ cục bộ
+CLAUDE.md
+docs/agents/
+docs/superpowers/

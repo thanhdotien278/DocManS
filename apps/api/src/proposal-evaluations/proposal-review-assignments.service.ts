@@ -98,7 +98,7 @@ export class ProposalReviewAssignmentsService {
     const actedIds = await this.routingActorIds(proposalId, submissionEvidence.eventId);
     const soleHolderIds = await this.routingSoleHolderIds(proposal);
     const search = query.trim().slice(0, 100);
-    // ponytail: scans matching accounts for 50 eligible results; paginate if the directory grows large.
+    // shortcut: scans matching accounts for 50 eligible results; paginate if the directory grows large.
     const accounts = await this.prisma.user.findMany({
       where: {
         status: "active",
