@@ -179,6 +179,27 @@ async function assertStageActor(tx: Prisma.TransactionClient, actor: SafeUserCon
   if (await actorConflicted(tx, actor, row, operation)) throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Bạn có xung đột lợi ích với hồ sơ này." });
 }
 
+/** Thành viên đề tài hoặc từng phản biện đề xuất nguồn bị chặn ký mọi tờ trình của đề tài ở bước LEADERSHIP (không áp ngoại lệ D-041). */
+async function hasProjectLeadershipConflict(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow) {
+  if (row.subjectType !== "project") return false;
+  const now = new Date();
+  const activeMember = await tx.approvedProjectMember.findFirst({
+    where: {
+      projectId: row.subjectId,
+      userId: actor.id,
+      status: "ACTIVE",
+      effectiveFrom: { lte: now },
+      OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }]
+    },
+    select: { id: true }
+  });
+  if (activeMember) return true;
+  const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true } });
+  if (!project?.proposalId) return false;
+  const reviewConflict = await new ProposalReviewAccessService(tx as unknown as PrismaService).resolveConflictForProposal(actor.id, project.proposalId, now);
+  return reviewConflict.unresolved || reviewConflict.isAssignedReviewer || reviewConflict.hasPersistedReview;
+}
+
 /** Hành động backend cho phép trên tờ trình này (UI chỉ hiển thị, không suy diễn quyền). */
 export async function resolveApprovalActions(
   tx: Prisma.TransactionClient,
@@ -190,7 +211,8 @@ export async function resolveApprovalActions(
     const canSign =
       row.submittedById !== actor.id &&
       canSignApproval(actor, row.signer) &&
-      !(await actorConflicted(tx, actor, row));
+      !(await actorConflicted(tx, actor, row)) &&
+      !(await hasProjectLeadershipConflict(tx, actor, row));
     return canSign ? { advance: false, return: false, sign: true } : { advance: false, return: false };
   }
   const allowed = await assertStageActor(tx, actor, row).then(() => true, () => false);

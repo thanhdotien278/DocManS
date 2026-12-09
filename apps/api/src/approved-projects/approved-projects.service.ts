@@ -307,8 +307,8 @@ export class ApprovedProjectsService {
     };
   }
 
-  /** Story 22.7: Tóm tắt trạng thái hội đồng IRB vòng hiện hành cho `/projects/[id]` và Dashboard (không lộ kết luận nháp). */
-  private buildIrbSummary(project: AnyRecord, includeRouting: boolean) {
+  /** Story 22.7: Tóm tắt trạng thái hội đồng IRB vòng hiện hành cho `/projects/[id]` và Dashboard (không lộ kết luận nháp hoặc kết luận ngoài quyền `ethics-dossier.read`). */
+  private buildIrbSummary(project: AnyRecord, includeRouting: boolean, includeConclusion: boolean) {
     const council = [...(project.irbCouncils ?? [])]
       .filter((item) => item.status !== "superseded")
       .sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0))[0] ?? null;
@@ -328,7 +328,7 @@ export class ApprovedProjectsService {
       plannedMeetingDate: council.plannedMeetingDate?.toISOString?.() ?? null,
       establishedAt: council.establishedAt?.toISOString?.() ?? null,
       establishmentDecisionNumber: council.establishmentDecisionNumber ?? null,
-      finalizedConclusion: finalized
+      finalizedConclusion: includeConclusion && finalized
         ? { revision: finalized.revision, decision: finalized.decision, finalizedAt: finalized.finalizedAt?.toISOString?.() ?? null }
         : null,
       certificate: cert
@@ -454,7 +454,9 @@ export class ApprovedProjectsService {
       history: (project.history ?? []).map((item: AnyRecord) => ({ id: item.id, action: item.action, fromStatus: item.fromStatus, toStatus: item.toStatus, reason: requestDetail ? item.reason : undefined, createdAt: item.createdAt?.toISOString?.() ?? null, beforeFacts: isOfficer || isHead || isRouter || isSigner ? item.beforeFacts : undefined, afterFacts: isOfficer || isHead || isRouter || isSigner ? item.afterFacts : undefined })),
       liquidation: actor ? this.liquidationView(project, actor, officer) : null,
       ethicsDossier: project.ethicsDossier && capability.allowedActions?.includes("ethics-dossier.read") ? { id: project.ethicsDossier.id, status: project.ethicsDossier.status, version: project.ethicsDossier.version, submittedAt: project.ethicsDossier.submittedAt?.toISOString?.() ?? null, supplementDeadline: project.ethicsDossier.supplementDeadline?.toISOString?.() ?? null } : null,
-      irbSummary: capability.allowedActions?.includes("irb-council.read") ? this.buildIrbSummary(project, isOfficer || isRouter || isSigner) : null,
+      irbSummary: capability.allowedActions?.includes("irb-council.read")
+        ? this.buildIrbSummary(project, isOfficer || isRouter || isSigner, Boolean(capability.allowedActions?.includes("ethics-dossier.read")))
+        : null,
       irbRejection: capability.allowedActions?.includes("ethics-dossier.read") ? (project.irbRejection ?? null) : null,
       acceptanceDossier: project.acceptanceDossier && capability.allowedActions?.includes("acceptance-dossier.read") ? { id: project.acceptanceDossier.id, status: project.acceptanceDossier.status, submittedAt: project.acceptanceDossier.submittedAt?.toISOString?.() ?? null } : null,
       overdue,

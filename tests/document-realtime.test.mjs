@@ -2671,6 +2671,9 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
           uploadProjectFile: async () => ({})
         };
       }
+      if (specifier === "@/lib/irb-council-api") {
+        return { IRB_COUNCIL_STATUS_LABELS: {}, IRB_RECOMMENDATION_LABELS: {} };
+      }
       throw new Error(`Unexpected import: ${specifier}`);
     });
     const renderProj = () => {

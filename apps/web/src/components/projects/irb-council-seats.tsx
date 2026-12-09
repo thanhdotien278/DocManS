@@ -53,7 +53,7 @@ export function IrbCouncilSeats() {
                 <td>
                   <span className="record-title">{seat.projectTitle}</span>
                   <span className="record-meta">
-                    {[seat.projectCode, tf("Vòng {round}", { round: seat.roundNumber }), t(projectStatusLabel(seat.projectStatus))].filter(Boolean).join(" · ")}
+                    {[seat.projectCode, tf("Vòng {round}", { round: seat.roundNumber }), seat.projectStatus ? t(projectStatusLabel(seat.projectStatus)) : null].filter(Boolean).join(" · ")}
                   </span>
                 </td>
                 <td>{t(seat.councilRoleLabel)}</td>

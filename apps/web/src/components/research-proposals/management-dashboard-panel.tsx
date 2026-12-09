@@ -135,13 +135,14 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
   const nearestOpen = summary.openIntakes[0];
   const irbSeatTasks = data.irbSeats.flatMap((seat) => {
     if (seat.invitationStatus === "invited") {
+      if (seat.canRespond === false) return [];
       return [{ key: `irb-seat-${seat.memberId}`, projectId: seat.projectId, title: seat.projectTitle, role: seat.councilRoleLabel, waiting: "Trả lời lời mời hội đồng IRB", action: "Xem lời mời" }];
     }
     if (seat.councilStatus !== "established" || seat.latestConclusionStatus === "finalized") return [];
     if (seat.councilRole === "council_secretary") {
       return [{ key: `irb-seat-${seat.memberId}`, projectId: seat.projectId, title: seat.projectTitle, role: seat.councilRoleLabel, waiting: "Lập kết luận hội đồng IRB", action: "Lập kết luận" }];
     }
-    if (seat.myReviewStatus === "submitted") return [];
+    if (seat.reviewsLocked || seat.myReviewStatus === "submitted") return [];
     return [{ key: `irb-seat-${seat.memberId}`, projectId: seat.projectId, title: seat.projectTitle, role: seat.councilRoleLabel, waiting: "Gửi nhận xét hội đồng IRB", action: "Gửi nhận xét" }];
   });
   const actionCount = approvals.length + data.tasks.length + summary.projectTasks.length + irbSeatTasks.length + (data.registrations ? 1 : 0);
@@ -205,7 +206,7 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
             <div>
               <dt>{t("Hội đồng Đạo đức (IRB)")}</dt>
               <dd>{irbActiveTotal}</dd>
-              <p>{tf("{certified} đã cấp giấy · {forming} chờ lập · {supplement} cần bổ sung", { certified: summary.irb.certified, forming: summary.irb.pendingFormation, supplement: summary.irb.supplementRequested })}</p>
+              <p>{tf("{certified} đã cấp giấy · {forming} chờ lập · {inProgress} đang xét · {supplement} cần bổ sung", { certified: summary.irb.certified, forming: summary.irb.pendingFormation, inProgress: summary.irb.inProgress, supplement: summary.irb.supplementRequested })}</p>
             </div>
           ) : null}
         </dl>
@@ -224,11 +225,11 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                         {submission.title}
                       </Link>
                       <span className="record-meta">
-                        {tf("{kind} · lập bởi {name}", { kind: submission.kindLabel, name: submission.submittedByName || t("không rõ") })}
+                        {tf("{kind} · lập bởi {name}", { kind: t(submission.kindLabel), name: submission.submittedByName || t("không rõ") })}
                       </span>
                     </div>
                     <div className="ops-dash-queue-state">
-                      <span className="ops-dash-pill tone-pending">{submission.stageLabel}</span>
+                      <span className="ops-dash-pill tone-pending">{t(submission.stageLabel)}</span>
                       <span className="ops-dash-wait">{tf("Trình từ {date}", { date: fullDate.format(new Date(submission.updatedAt)) })}</span>
                     </div>
                     <div className="ops-dash-queue-next">

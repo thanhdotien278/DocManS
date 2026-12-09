@@ -140,34 +140,56 @@ export class NotificationsService {
       }
     }
 
-    // Story 22.2–22.7: sourceId là đề tài; hiện khi người xem còn ghế IRB (chưa thu hồi) ở vòng hiện hành hoặc còn xem được đề tài.
-    const irbSources = ["irb_council", "irb_certificate"] as const;
-    if (irbSources.some((type) => idsOf(type).length > 0)) {
+    // Story 22.2–22.7: sourceId là đề tài; hiện khi người xem còn ghế IRB (chưa thu hồi, không xung đột thành viên đề tài) hoặc còn quyền đọc hồ sơ y đức.
+    // Riêng `irb-council.invited` chỉ dành cho người có ghế hiện hành, không fallback theo quyền đọc đề tài.
+    const irbSources = new Set(["irb_council", "irb_certificate"]);
+    const allowedIrbRowIds = new Set<string>();
+    const irbRows = rows.filter((row) => irbSources.has(row.sourceType));
+    if (irbRows.length) {
+      const allIrbProjectIds = [...new Set(irbRows.map((row) => row.sourceId))];
       const projects = new ApprovedProjectsService(this.prisma, new AuditLogService(this.prisma));
-      const visibleProject = new Map<string, boolean>();
-      const canViewProject = async (projectId: string) => {
-        if (!visibleProject.has(projectId)) {
-          visibleProject.set(
-            projectId,
-            await projects.getProject(actor, projectId).then(() => true, (error) => {
-              if (error instanceof ForbiddenException || error instanceof NotFoundException || error instanceof ConflictException) return false;
-              throw error;
-            })
-          );
+      const seats = await this.prisma.irbCouncilMember.findMany({
+        where: {
+          projectId: { in: allIrbProjectIds },
+          userId: actor.id,
+          invitationStatus: { in: ["invited", "accepted"] },
+          council: {
+            status: { not: "superseded" },
+            project: {
+              members: {
+                none: {
+                  userId: actor.id,
+                  status: "ACTIVE",
+                  effectiveFrom: { lte: asOf },
+                  OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: asOf } }]
+                }
+              }
+            }
+          }
+        },
+        select: { projectId: true, invitationStatus: true, council: { select: { status: true } } }
+      });
+      const seatByProject = new Map(seats.map((seat) => [seat.projectId, seat]));
+      const ethicsReadable = new Map<string, boolean>();
+      const canReadEthicsProject = async (projectId: string) => {
+        if (!ethicsReadable.has(projectId)) {
+          const detail = await projects.getProject(actor, projectId).catch((error) => {
+            if (error instanceof ForbiddenException || error instanceof NotFoundException || error instanceof ConflictException) return null;
+            throw error;
+          });
+          ethicsReadable.set(projectId, Boolean(detail?.viewerAuthorization.allowedActions.includes("ethics-dossier.read")));
         }
-        return visibleProject.get(projectId)!;
+        return ethicsReadable.get(projectId)!;
       };
-      for (const sourceType of irbSources) {
-        const irbProjectIds = idsOf(sourceType);
-        if (!irbProjectIds.length) continue;
-        const allowedSeatStatuses = sourceType === "irb_certificate" ? ["accepted"] : ["invited", "accepted"];
-        const seats = await this.prisma.irbCouncilMember.findMany({
-          where: { projectId: { in: irbProjectIds }, council: { status: { not: "superseded" } }, userId: actor.id, invitationStatus: { in: allowedSeatStatuses } },
-          select: { projectId: true }
-        });
-        const seated = new Set(seats.map((seat) => seat.projectId));
-        for (const id of irbProjectIds) {
-          if (seated.has(id) || await canViewProject(id)) allowed.add(`${sourceType}:${id}`);
+      for (const row of irbRows) {
+        const seat = seatByProject.get(row.sourceId);
+        if (row.sourceType === "irb_certificate") {
+          const establishedAccepted = seat?.invitationStatus === "accepted" && seat.council.status === "established";
+          if (establishedAccepted || (await canReadEthicsProject(row.sourceId))) allowedIrbRowIds.add(row.id);
+        } else if (row.type === "irb-council.invited") {
+          if (seat) allowedIrbRowIds.add(row.id);
+        } else if (seat || (await canReadEthicsProject(row.sourceId))) {
+          allowedIrbRowIds.add(row.id);
         }
       }
     }
@@ -285,6 +307,6 @@ export class NotificationsService {
       }
     }
 
-    return rows.filter((row) => allowed.has(`${row.sourceType}:${row.sourceId}`));
+    return rows.filter((row) => (irbSources.has(row.sourceType) ? allowedIrbRowIds.has(row.id) : allowed.has(`${row.sourceType}:${row.sourceId}`)));
   }
 }

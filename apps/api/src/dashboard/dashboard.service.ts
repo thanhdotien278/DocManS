@@ -377,19 +377,24 @@ export class DashboardService {
         ? (oversightFundingMap.get(project.id) ?? { approvedBudget: 0, totalDisbursed: 0, totalSettled: 0 })
         : (rowFunding ?? { approvedBudget: 0, totalDisbursed: 0, totalSettled: 0 });
       const allowedActions: string[] = project.viewerAuthorization?.allowedActions ?? [];
-      const ethicsStatus: string | null = project.ethicsDossier?.status ?? null;
-      const irbSummary = project.irbSummary ?? null;
-      const irbStatus: DashboardProjectItem["irbStatus"] = project.irbRejection
-        ? "rejected"
-        : irbSummary?.certificate
-          ? "certified"
-          : irbSummary?.status === "established"
-            ? "established"
-            : irbSummary?.status === "in_approval"
-              ? "in_approval"
-              : ethicsStatus === "submitted"
-                ? "pending_formation"
-                : "none";
+      const canReadEthics = allowedActions.includes("ethics-dossier.read");
+      const ethicsStatus: string | null = canReadEthics ? (project.ethicsDossier?.status ?? null) : null;
+      const irbSummary = canReadEthics ? (project.irbSummary ?? null) : null;
+      const irbStatus: DashboardProjectItem["irbStatus"] = !canReadEthics
+        ? "none"
+        : project.irbRejection
+          ? "rejected"
+          : irbSummary?.certificate
+            ? "certified"
+            : ethicsStatus === "supplement_requested"
+              ? "none"
+              : irbSummary?.status === "established"
+                ? "established"
+                : irbSummary?.status === "in_approval"
+                  ? "in_approval"
+                  : ethicsStatus === "submitted"
+                    ? "pending_formation"
+                    : "none";
 
       return {
         id: project.id,
@@ -654,7 +659,19 @@ export class DashboardService {
       where: {
         userId: actor.id,
         invitationStatus: { in: ["invited", "accepted"] },
-        council: { status: { not: "superseded" } }
+        council: {
+          status: { not: "superseded" },
+          project: {
+            members: {
+              none: {
+                userId: actor.id,
+                status: "ACTIVE",
+                effectiveFrom: { lte: now },
+                OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }]
+              }
+            }
+          }
+        }
       },
       select: {
         councilRole: true,
@@ -662,8 +679,9 @@ export class DashboardService {
         council: {
           select: {
             status: true,
+            project: { select: { ethicsDossier: { select: { status: true } } } },
             reviews: { where: { reviewerUserId: actor.id }, select: { status: true } },
-            conclusions: { orderBy: { revision: "desc" }, take: 1, select: { status: true } }
+            conclusions: { orderBy: { revision: "desc" }, select: { status: true } }
           }
         }
       }
@@ -673,32 +691,40 @@ export class DashboardService {
     let myPendingConclusions = 0;
     for (const seat of irbSeats) {
       if (seat.invitationStatus === "invited") {
-        myPendingInvitations += 1;
+        if (seat.council.status === "draft" && seat.council.project?.ethicsDossier?.status === "submitted") {
+          myPendingInvitations += 1;
+        }
         continue;
       }
       if (seat.invitationStatus === "accepted" && seat.council.status === "established") {
-        const latestFinalized = seat.council.conclusions?.[0]?.status === "finalized";
+        const conclusions = seat.council.conclusions ?? [];
+        const latestFinalized = conclusions[0]?.status === "finalized";
         if (latestFinalized) continue;
+        const reviewsLocked = conclusions.some((c) => c.status === "finalized");
         if (seat.councilRole === "council_secretary") myPendingConclusions += 1;
-        else if (seat.council.reviews?.[0]?.status !== "submitted") myPendingReviews += 1;
+        else if (!reviewsLocked && seat.council.reviews?.[0]?.status !== "submitted") myPendingReviews += 1;
       }
     }
+    const ethicsRestricted = isResearchOversightAuthority(actor) || isResearchManagementDeputyHead(actor);
+    const hasOwnIrbTasks = myPendingInvitations + myPendingReviews + myPendingConclusions > 0;
 
     return {
       generatedAt: now.toISOString(),
       fundingRestricted: isResearchOversightAuthority(actor),
-      irb: {
-        totalDossiers: projects.filter((p) => p.ethicsStatus !== null).length,
-        pendingEthics: projects.filter((p) => p.ethicsStatus === "submitted" && p.irbStatus === "pending_formation").length,
-        supplementRequested: projects.filter((p) => p.ethicsStatus === "supplement_requested").length,
-        inApproval: projects.filter((p) => p.irbStatus === "in_approval").length,
-        established: projects.filter((p) => p.irbStatus === "established").length,
-        certified: projects.filter((p) => p.irbStatus === "certified").length,
-        rejected: projects.filter((p) => p.irbStatus === "rejected").length,
-        myPendingInvitations,
-        myPendingReviews,
-        myPendingConclusions
-      },
+      irb: ethicsRestricted && !hasOwnIrbTasks
+        ? null
+        : {
+            totalDossiers: projects.filter((p) => p.ethicsStatus !== null).length,
+            pendingEthics: projects.filter((p) => p.ethicsStatus === "submitted" && p.irbStatus === "pending_formation").length,
+            supplementRequested: projects.filter((p) => p.ethicsStatus === "supplement_requested" && p.irbStatus !== "rejected").length,
+            inApproval: projects.filter((p) => p.irbStatus === "in_approval").length,
+            established: projects.filter((p) => p.irbStatus === "established").length,
+            certified: projects.filter((p) => p.irbStatus === "certified").length,
+            rejected: projects.filter((p) => p.irbStatus === "rejected").length,
+            myPendingInvitations,
+            myPendingReviews,
+            myPendingConclusions
+          },
       projects: {
         total: count,
         preparing: projects.filter((p) => p.status === "preparing").length,

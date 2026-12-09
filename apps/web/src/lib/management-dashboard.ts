@@ -159,9 +159,9 @@ export function summarizeManagement(input: {
     },
     irb: {
       pendingFormation: projects.filter((project) => project.ethicsDossier?.status === "submitted" && (!project.irbSummary || project.irbSummary.status === "draft")).length,
-      inProgress: projects.filter((project) => project.irbSummary && (project.irbSummary.status === "in_approval" || (project.irbSummary.status === "established" && !project.irbSummary.certificate))).length,
+      inProgress: projects.filter((project) => project.ethicsDossier?.status !== "supplement_requested" && project.irbSummary && (project.irbSummary.status === "in_approval" || (project.irbSummary.status === "established" && !project.irbSummary.certificate))).length,
       certified: projects.filter((project) => Boolean(project.irbSummary?.certificate)).length,
-      supplementRequested: projects.filter((project) => project.ethicsDossier?.status === "supplement_requested").length
+      supplementRequested: projects.filter((project) => project.ethicsDossier?.status === "supplement_requested" && !project.irbSummary?.certificate).length
     },
     intakes,
     openIntakes: intakes.filter((row) => row.status === "open")

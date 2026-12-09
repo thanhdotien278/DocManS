@@ -529,6 +529,8 @@ export const EN: Record<string, string> = {
   "Lập thành phần hội đồng IRB": "Form IRB committee",
   "Trình cấp Giấy chứng nhận IRB": "Submit IRB certificate for approval",
   "{certified} đã cấp giấy · {forming} chờ lập · {supplement} cần bổ sung": "{certified} certified · {forming} awaiting formation · {supplement} supplement requested",
+  "{certified} đã cấp giấy · {forming} chờ lập · {inProgress} đang xét · {supplement} cần bổ sung": "{certified} certified · {forming} awaiting formation · {inProgress} under review · {supplement} supplement needed",
+  "Giấy chứng nhận đạo đức (IRB)": "IRB Ethics Certificates",
   "{active} đang xét/lập · {supplement} cần bổ sung · {rejected} không thông qua": "{active} active · {supplement} supplement requested · {rejected} rejected",
   "{count} việc IRB của tôi": "{count} my IRB tasks"
 };

@@ -30,7 +30,7 @@ export type DashboardStatsResponse = {
     myPendingInvitations: number;
     myPendingReviews: number;
     myPendingConclusions: number;
-  };
+  } | null;
   projects: {
     total: number;
     preparing: number;

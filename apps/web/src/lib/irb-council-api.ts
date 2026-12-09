@@ -384,15 +384,17 @@ export type IrbCouncilSeat = {
   projectId: string;
   projectCode: string | null;
   projectTitle: string;
-  projectStatus: string;
+  projectStatus: string | null;
   councilRole: IrbCouncilRole;
   councilRoleLabel: string;
   invitationStatus: "invited" | "accepted";
+  canRespond?: boolean;
   invitedAt: string;
   plannedMeetingDate: string | null;
   establishedAt: string | null;
   myReviewStatus: "pending" | "draft" | "submitted" | null;
   latestConclusionStatus: "draft" | "finalized" | null;
+  reviewsLocked?: boolean;
   hasCertificate: boolean;
 };
 
