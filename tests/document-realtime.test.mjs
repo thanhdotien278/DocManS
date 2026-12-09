@@ -1176,6 +1176,22 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         content: pdfFile().buffer
       });
 
+      await waitFor(
+        () =>
+          streams.get("pi").filter((e) => e.documentId === evFile.id).length >= 3 &&
+          streams.get("officer").filter((e) => e.documentId === evFile.id).length >= 3 &&
+          streams.get("pi").some((e) => e.documentId === fvFile.id) &&
+          streams.get("guest1").some((e) => e.entityType === "scientific_conference" && e.entityId === conf2.id && e.title === "Tham luận speaker 1") &&
+          streams.get("guest2").some((e) => e.entityType === "scientific_conference" && e.entityId === conf2.id && e.fileName === "ky-yeu-2.pdf") &&
+          streams.get("officer").some((e) => e.documentId === minutesFile.id) &&
+          streams.get("secretary").some((e) => e.documentId === minutesFile.id) &&
+          streams.get("pi").some((e) => e.documentId === ethicsFile.id) &&
+          streams.get("officer").some((e) => e.documentId === ethicsFile.id) &&
+          streams.get("pi").some((e) => e.documentId === acceptanceFile.id) &&
+          streams.get("officer").some((e) => e.documentId === acceptanceFile.id) &&
+          streams.get("councilMember").some((e) => e.documentId === acceptanceFile.id),
+        3000
+      );
       await new Promise((resolve) => setTimeout(resolve, 60));
 
       assert.deepEqual(
