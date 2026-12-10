@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
@@ -64,6 +65,7 @@ function requestContext(request: { ip?: string; socket?: { remoteAddress?: strin
 
 @Controller("api/v1/conferences")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Conferences")
 export class ConferencesController {
   constructor(
     private readonly conferences: ConferencesService,
@@ -150,6 +152,7 @@ export class ConferencesController {
 /** Chương trình chi tiết và kỷ yếu (Đợt 2). */
 @Controller("api/v1/conferences/:id")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Conference Program")
 export class ConferenceProgramController {
   constructor(private readonly program: ConferenceProgramService) {}
 
@@ -199,6 +202,7 @@ export class ConferenceProgramController {
 
 @Controller("api/v1/my-conferences")
 @UseGuards(SessionAuthGuard)
+@ApiTags("My Conferences")
 export class MyConferencesController {
   constructor(
     private readonly papers: ConferencePapersService,
@@ -214,6 +218,7 @@ export class MyConferencesController {
 
 @Controller("api/v1/conference-papers")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Conference Papers")
 export class ConferencePapersController {
   constructor(private readonly papers: ConferencePapersService) {}
 
@@ -245,6 +250,7 @@ export class ConferencePapersController {
  * trong thân yêu cầu API, nên không nằm trong nhật ký truy cập.
  */
 @Controller("api/v1/public/conference-invitations")
+@ApiTags("Conference Invitations (Public)")
 export class PublicConferenceInvitationsController {
   constructor(private readonly invitations: ConferenceInvitationsService) {}
 

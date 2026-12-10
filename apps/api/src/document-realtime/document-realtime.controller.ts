@@ -1,4 +1,5 @@
 import { Controller, Header, Req, Sse, UseGuards, type MessageEvent } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import type { Observable } from "rxjs";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { readSessionCookie } from "../auth/session-cookie.js";
@@ -7,6 +8,7 @@ import { DocumentRealtimeService } from "./document-realtime.service.js";
 
 @Controller("api/v1/documents")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Documents (Realtime)")
 export class DocumentRealtimeController {
   constructor(private readonly realtime: DocumentRealtimeService) {}
 

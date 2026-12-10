@@ -1,10 +1,12 @@
 import { Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import { NotificationsService } from "./notifications.service.js";
 
 @Controller("api/v1/notifications")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Notifications")
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 

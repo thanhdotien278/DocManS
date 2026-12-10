@@ -16,6 +16,7 @@ apps/web/.next/
 users.md
 _bmad/
 graphify-out/
+/openapi.json
 
 # Artefact lập kế hoạch/AI và tài liệu nội bộ: chỉ giữ cục bộ, không đưa lên repo
 _bmad-output/

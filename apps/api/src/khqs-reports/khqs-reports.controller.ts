@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Put, Req, Res, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
@@ -12,6 +13,7 @@ type DownloadResponse = {
 /** Báo cáo kết quả công tác KHQS theo kỳ: /api/v1/khqs-reports/:year/:period (period = H1 | FY). */
 @Controller("api/v1/khqs-reports")
 @UseGuards(SessionAuthGuard)
+@ApiTags("KHQS Reports")
 export class KhqsReportsController {
   constructor(private readonly service: KhqsReportsService) {}
 

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import { createResearcherProfilePipe, researcherAccountPipe, updateMyProfilePipe, type ResearcherAccountInput, researcherProfileMutationPipe, updateResearcherProfilePipe, type CreateResearcherProfileDto, type UpdateResearcherProfileDto } from "./researcher-profiles.dto.js";
@@ -6,6 +7,7 @@ import { ResearcherProfilesService } from "./researcher-profiles.service.js";
 
 @Controller("api/v1/researcher-profiles")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Researcher Profiles")
 export class ResearcherProfilesController {
   constructor(private readonly profilesService: ResearcherProfilesService) {}
 

@@ -1,10 +1,12 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import { approveRegistrationPipe, registerPipe, rejectRegistrationPipe, type ApproveRegistrationDto, type RegisterDto, type RejectRegistrationDto } from "./registration.dto.js";
 import { RegistrationService } from "./registration.service.js";
 
 @Controller("api/v1/registration")
+@ApiTags("Registration")
 export class RegistrationController {
   constructor(private readonly registration: RegistrationService) {}
 

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { assertSystemAdmin, type RequestWithCurrentUser } from "./admin-access.js";
 import { AdminDashboardService } from "./admin-dashboard.service.js";
@@ -39,6 +40,7 @@ const updateOrganizationUnitPipe = adminRequestPipe({
 
 @Controller("api/v1/users")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Admin - Users")
 export class AdminUsersController {
   constructor(private readonly usersService: AdminUsersService) {}
 
@@ -89,6 +91,7 @@ export class AdminUsersController {
 
 @Controller("api/v1/roles")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Admin - Roles")
 export class AdminRolesController {
   constructor(private readonly usersService: AdminUsersService) {}
 
@@ -102,6 +105,7 @@ export class AdminRolesController {
 
 @Controller("api/v1/organization-units")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Admin - Organization Units")
 export class AdminOrganizationUnitsController {
   constructor(private readonly usersService: AdminUsersService) {}
 
@@ -137,6 +141,7 @@ export class AdminOrganizationUnitsController {
 
 @Controller("api/v1/admin/dashboard")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Admin - Dashboard")
 export class AdminDashboardController {
   constructor(private readonly dashboardService: AdminDashboardService) {}
 

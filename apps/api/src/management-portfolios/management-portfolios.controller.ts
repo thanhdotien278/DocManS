@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import {
@@ -9,6 +10,7 @@ import { ManagementPortfoliosService } from "./management-portfolios.service.js"
 
 @Controller("api/v1/management-portfolios")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Management Portfolios")
 export class ManagementPortfoliosController {
   constructor(private readonly managementPortfoliosService: ManagementPortfoliosService) {}
 

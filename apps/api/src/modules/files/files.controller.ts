@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { SessionAuthGuard } from "../../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../../proposals-shared/proposal-types.js";
@@ -38,6 +39,7 @@ export function buildContentDisposition(fileName: string) {
 
 @Controller("api/v1/files")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Files")
 export class FilesController {
   constructor(private readonly filesService: FilesService) {}
 

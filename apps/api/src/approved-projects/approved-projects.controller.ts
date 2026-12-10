@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, ethicsSupplementPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type EthicsSupplementDto, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
@@ -15,6 +16,7 @@ function filters(value: Record<string, string>) {
 
 @Controller("api/v1/projects")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Projects")
 export class ApprovedProjectsController {
   constructor(private readonly projects: ApprovedProjectsService, private readonly ethics: EthicsDossiersService, private readonly acceptance: AcceptanceDossiersService, private readonly council: AcceptanceCouncilService, private readonly irbCouncil: IrbCouncilService) {}
 

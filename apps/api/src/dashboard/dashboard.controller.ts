@@ -1,4 +1,5 @@
 import { Controller, Get, Req, Res, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
@@ -20,6 +21,7 @@ type DownloadResponse = {
 
 @Controller("api/v1/dashboard")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Dashboard")
 export class DashboardController {
   constructor(
     private readonly dashboardService: DashboardService,

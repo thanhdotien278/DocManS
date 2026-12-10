@@ -4,6 +4,7 @@ import { sendObjectContent, type ObjectContentResponse } from "../modules/files/
 import { uploadInterceptorOptions } from "../modules/files/upload-limits.js";
 import type { IntakeTemplateUpload } from "./proposal-intake-periods.service.js";
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UploadedFiles, UseInterceptors, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import {
@@ -23,6 +24,7 @@ const TEMPLATE_UPLOAD_OPTIONS = uploadInterceptorOptions(50 * 1024 * 1024, MAX_T
 
 @Controller("api/v1/proposal-intake-periods")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Proposal Intake Periods")
 export class ProposalIntakePeriodsController {
   constructor(private readonly intakePeriodsService: ProposalIntakePeriodsService) {}
 

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Put, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { assertSystemAdmin, type RequestWithCurrentUser } from "./admin-access.js";
 import { adminRequestPipe } from "./admin-request.pipe.js";
@@ -17,6 +18,7 @@ const notificationTemplatePipe = adminRequestPipe({
 
 @Controller("api/v1/config")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Admin - Config")
 export class AdminConfigController {
   constructor(private readonly configService: AdminConfigService) {}
 
@@ -75,6 +77,7 @@ export class AdminConfigController {
 
 // Không gắn SessionAuthGuard: tên theme không nhạy cảm và trang đăng nhập cũng cần đọc.
 @Controller("api/v1/ui-theme")
+@ApiTags("Admin - UI Theme")
 export class UiThemeController {
   constructor(private readonly configService: AdminConfigService) {}
 
