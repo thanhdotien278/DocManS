@@ -224,7 +224,8 @@ export class RelatedDocumentsService {
     return participantPolicyFor(actor, await readParticipantPolicy(client)).manage;
   }
 
-  private async hasEvaluationConflict(client: PrismaService, userId: string, proposalId: string) {
+  private async hasEvaluationConflict(client: PrismaService, userId: string, proposalId: string | null | undefined) {
+    if (!proposalId) return false;
     const conflict = await new ProposalReviewAccessService(client).resolveConflictForProposal(userId, proposalId);
     return conflict.unresolved || conflict.isAssignedReviewer || conflict.hasPersistedReview;
   }

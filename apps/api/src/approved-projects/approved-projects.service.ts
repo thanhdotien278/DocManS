@@ -207,7 +207,8 @@ export class ApprovedProjectsService {
     return participantPolicyFor(actor, await readParticipantPolicy(tx)).manage;
   }
 
-  async assertNoEvaluationConflict(tx: any, userId: string, proposalId: string) {
+  async assertNoEvaluationConflict(tx: any, userId: string, proposalId: string | null | undefined) {
+    if (!proposalId) return;
     const conflict = await new ProposalReviewAccessService(tx).resolveConflictForProposal(userId, proposalId);
     if (conflict.unresolved) throw new ConflictException({ code: "CONTEXT_UNRESOLVED" });
     if (conflict.isAssignedReviewer || conflict.hasPersistedReview) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
@@ -350,7 +351,7 @@ export class ApprovedProjectsService {
     };
   }
 
-  async listProjects(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; skipUnresolved?: boolean } = {}) {
+  async listProjects(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; origin?: string; year?: number; skipUnresolved?: boolean } = {}) {
     const scopeIds = getOrganizationScopeIds(actor);
     const where = isAcademyWide(actor) ? {} : scopeIds.length ? { OR: [{ hostOrganizationUnitId: { in: scopeIds } }, { members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] } : { OR: [{ members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] };
     const records = await (this.prisma as any).approvedProject.findMany({ where, include: PROJECT_INCLUDE, orderBy: { createdAt: "desc" } });
@@ -361,6 +362,11 @@ export class ApprovedProjectsService {
         const response = this.toProjectResponse(loaded.project, loaded.capability, loaded.officer, actor, loaded.authorize);
         if (options.overdue !== undefined && response.overdue !== options.overdue) continue;
         if (options.approaching !== undefined && response.approaching !== options.approaching) continue;
+        if (options.origin && response.origin !== options.origin) continue;
+        if (options.year !== undefined) {
+          const itemYear = response.historicalYear ?? (response.startDate ? new Date(response.startDate).getUTCFullYear() : response.createdAt ? new Date(response.createdAt).getUTCFullYear() : null);
+          if (itemYear !== options.year) continue;
+        }
         visible.push(response);
       } catch (error) {
         if (error instanceof ForbiddenException) continue;
@@ -410,7 +416,10 @@ export class ApprovedProjectsService {
     return {
       id: project.id,
       code: project.code,
-      proposalId: project.proposalId,
+      origin: project.origin ?? "proposal",
+      historicalYear: project.historicalYear ?? null,
+      importBatchId: project.importBatchId ?? null,
+      proposalId: project.proposalId ?? null,
       title: project.title,
       status: project.status,
       hostOrganizationUnitId: project.hostOrganizationUnitId,
@@ -620,6 +629,9 @@ export class ApprovedProjectsService {
     const officerMayParticipate = await this.participantManage(this.prisma, { systemRole: "RESEARCH_MANAGEMENT_STAFF" });
     const users = await (this.prisma as any).user.findMany({ where: { status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF" }, include: { organizationScopes: { include: { organizationUnit: true } } }, orderBy: { displayName: "asc" } });
     const eligible = users.filter((user: any) => user.organizationScopes?.some((scope: any) => scope.organizationUnitId === loaded.project.hostOrganizationUnitId && scope.organizationUnit?.status === "active") && (officerMayParticipate || !(loaded.project.members ?? []).some((member: any) => member.userId === user.id && isRelationshipActiveAt(member, new Date()))));
+    if (!loaded.project.proposalId) {
+      return eligible.map((user: AnyRecord) => ({ id: user.id, username: user.username, displayName: user.displayName, unit: user.unit }));
+    }
     const reviewAccess = new ProposalReviewAccessService(this.prisma);
     const checks = await Promise.all(eligible.map((user: AnyRecord) => reviewAccess.resolveConflictForProposal(user.id, loaded.project.proposalId)));
     return eligible.filter((_: AnyRecord, index: number) => !checks[index].unresolved && !checks[index].isAssignedReviewer && !checks[index].hasPersistedReview).map((user: AnyRecord) => ({ id: user.id, username: user.username, displayName: user.displayName, unit: user.unit }));

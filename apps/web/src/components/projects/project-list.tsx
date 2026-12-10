@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
-import { createProject, listProjects, projectStatusLabel, type ProjectRecord } from "@/lib/projects-api";
+import { createProject, getHistoricalImportMeta, listProjects, projectStatusLabel, type ProjectRecord } from "@/lib/projects-api";
 import { loadResearchProposal, loadResearchProposals, type ResearchProposal } from "@/lib/research-proposals-api";
 
 const PERSONAL_RELATIONSHIPS = ["TOPIC_PI", "TOPIC_MEMBER", "TOPIC_SECRETARY"];
@@ -37,11 +37,14 @@ export function CreateProjectFromProposal({ proposal }: { proposal: ResearchProp
 }
 
 export function ProjectList({ mine = false }: { mine?: boolean }) {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const date = (value?: string | null) => formatDate(value) || t("Chưa có");
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [approved, setApproved] = useState<ResearchProposal[]>([]);
+  const [canImportHistorical, setCanImportHistorical] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [originFilter, setOriginFilter] = useState("all");
+  const [yearFilter, setYearFilter] = useState("all");
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -49,9 +52,14 @@ export function ProjectList({ mine = false }: { mine?: boolean }) {
   async function refresh() {
     setState("loading");
     try {
-      const [items, proposals] = await Promise.all([listProjects(), mine ? Promise.resolve([]) : loadResearchProposals().catch(() => [])]);
+      const [items, proposals, importAllowed] = await Promise.all([
+        listProjects(),
+        mine ? Promise.resolve([]) : loadResearchProposals().catch(() => []),
+        mine ? Promise.resolve(false) : getHistoricalImportMeta().then(() => true, () => false)
+      ]);
       setProjects(mine ? items.filter(isPersonal) : items);
       setApproved(proposals.filter((item) => item.status === "approved" && canCreateProject(item) && !items.some((project) => project.proposalId === item.id)));
+      setCanImportHistorical(importAllowed);
       setState("ready");
     } catch { setState("error"); }
   }
@@ -71,11 +79,24 @@ export function ProjectList({ mine = false }: { mine?: boolean }) {
     finally { setBusy(false); }
   }
 
-  const visible = projects.filter((project) => filter === "all" || (filter === "overdue" ? project.overdue : filter === "approaching" ? project.approaching : project.status === filter));
+  const projectYear = (project: ProjectRecord) => project.historicalYear ?? (project.startDate ? new Date(project.startDate).getUTCFullYear() : null);
+  const years = [...new Set(projects.map(projectYear).filter((year): year is number => year !== null))].sort((a, b) => b - a);
+  const visible = projects.filter((project) => {
+    const statusOk = filter === "all" || (filter === "overdue" ? project.overdue : filter === "approaching" ? project.approaching : project.status === filter);
+    const originOk = originFilter === "all" || (project.origin ?? "proposal") === originFilter;
+    const yearOk = yearFilter === "all" || String(projectYear(project) ?? "") === yearFilter;
+    return statusOk && originOk && yearOk;
+  });
   return <div className="form-section-inline">
     <SectionCard title={mine ? "Đề tài của tôi" : "Theo dõi đề tài"} subtitle="Dữ liệu theo quyền trên từng đề tài">
-      <div className="button-row"><label className="field"><span>{t("Lọc")}</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">{t("Tất cả")}</option><option value="preparing">{t("Chuẩn bị triển khai")}</option><option value="executing">{t("Đang thực hiện")}</option><option value="overdue">{t("Quá hạn")}</option><option value="approaching">{t("Sắp đến hạn")}</option></select></label><button className="button" type="button" onClick={() => void refresh()}>{t("Tải lại")}</button></div>
-      {state === "loading" ? <p>{t("Đang tải đề tài…")}</p> : state === "error" ? <p role="alert">{t("Không tải được đề tài. Vui lòng thử lại.")}</p> : visible.length === 0 ? <p>{t("Chưa có đề tài phù hợp.")}</p> : <div className="project-list">{visible.map((project) => <article className="list-card" key={project.id}><h3><Link href={`/projects/${project.id}`}>{project.title}</Link></h3><p>{t(projectStatusLabel(project.status))} · {project.hostOrganizationUnit?.name ?? ""}</p><p>{t("Hạn:")} {date(project.nearestDeadline)} {project.overdue ? t("· Quá hạn") : project.approaching ? t("· Sắp đến hạn") : ""}</p><Link className="button" href={`/projects/${project.id}`}>{t("Mở đề tài")}</Link></article>)}</div>}
+      <div className="button-row">
+        <label className="field"><span>{t("Lọc trạng thái")}</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">{t("Tất cả")}</option><option value="preparing">{t("Chuẩn bị triển khai")}</option><option value="executing">{t("Đang thực hiện")}</option><option value="paused">{t("Tạm dừng")}</option><option value="pending_acceptance">{t("Chờ nghiệm thu")}</option><option value="accepted">{t("Đã nghiệm thu")}</option><option value="failed">{t("Không đạt")}</option><option value="closed">{t("Đóng/lưu trữ")}</option><option value="overdue">{t("Quá hạn")}</option><option value="approaching">{t("Sắp đến hạn")}</option></select></label>
+        <label className="field"><span>{t("Nguồn đề tài")}</span><select value={originFilter} onChange={(event) => setOriginFilter(event.target.value)}><option value="all">{t("Tất cả")}</option><option value="proposal">{t("Từ đề xuất hệ thống")}</option><option value="historical_import">{t("Đề tài các năm trước")}</option></select></label>
+        <label className="field"><span>{t("Năm thực hiện")}</span><select value={yearFilter} onChange={(event) => setYearFilter(event.target.value)}><option value="all">{t("Tất cả các năm")}</option>{years.map((year) => <option key={year} value={String(year)}>{year}</option>)}</select></label>
+        <button className="button" type="button" onClick={() => void refresh()}>{t("Tải lại")}</button>
+        {!mine && canImportHistorical ? <Link className="button primary" href="/projects/import">{t("Nhập đề tài các năm trước")}</Link> : null}
+      </div>
+      {state === "loading" ? <p>{t("Đang tải đề tài…")}</p> : state === "error" ? <p role="alert">{t("Không tải được đề tài. Vui lòng thử lại.")}</p> : visible.length === 0 ? <p>{t("Chưa có đề tài phù hợp.")}</p> : <div className="project-list">{visible.map((project) => <article className="list-card" key={project.id}><h3><Link href={`/projects/${project.id}`}>{project.code ? `${project.code} · ` : ""}{project.title}</Link></h3><p>{t(projectStatusLabel(project.status))} · {project.hostOrganizationUnit?.name ?? ""}{project.origin === "historical_import" ? ` · ${tf("Đề tài các năm trước (năm {year})", { year: project.historicalYear ?? "—" })}` : ""}</p><p>{t("Hạn:")} {date(project.nearestDeadline)} {project.overdue ? t("· Quá hạn") : project.approaching ? t("· Sắp đến hạn") : ""}</p><Link className="button" href={`/projects/${project.id}`}>{t("Mở đề tài")}</Link></article>)}</div>}
       {message ? <p role="status">{message}</p> : null}
     </SectionCard>
     {!mine && approved.length > 0 ? <SectionCard title="Đề xuất đã phê duyệt" subtitle="Chuyên viên đề xuất được phân công có thể tạo đề tài"><div className="project-list">{approved.map((proposal) => <article className="list-card" key={proposal.id}><Link href={`/proposals/${proposal.id}`}>{proposal.title}</Link><button className="button" type="button" disabled={busy} onClick={() => void create(proposal.id)}>{t("Tạo đề tài")}</button></article>)}</div></SectionCard> : null}
