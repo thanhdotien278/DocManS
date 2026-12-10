@@ -150,7 +150,7 @@ export async function deleteProjectFile(project: ProjectRecord, fileId: string) 
 export async function getProjectFunding(id: string) { return (await json<{ funding: FundingView }>(`/projects/${id}/funding`)).funding; }
 
 export function projectFileUrl(fileId: string) { return `${getApiBaseUrl()}/files/${fileId}/download`; }
-export async function listProjectFiles(id: string) { return (await json<{ files: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; uploadedByName?: string | null; filePurpose: string; sizeBytes?: number; createdAt?: string; canMutate?: boolean }> }>(`/files?relatedEntityType=approved_project&relatedEntityId=${encodeURIComponent(id)}`)).files; }
+export async function listProjectFiles(id: string) { return (await json<{ files: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; uploadedByName?: string | null; filePurpose: string; sizeBytes?: number; createdAt?: string; canDelete?: boolean }> }>(`/files?relatedEntityType=approved_project&relatedEntityId=${encodeURIComponent(id)}`)).files; }
 
 export type HistoricalImportMeta = {
   canImport: boolean;

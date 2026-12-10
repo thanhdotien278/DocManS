@@ -23,7 +23,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [candidates, setCandidates] = useState<Array<{ id: string; displayName: string; username: string }>>([]);
-  const [files, setFiles] = useState<Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canMutate?: boolean }>>([]);
+  const [files, setFiles] = useState<Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canDelete?: boolean }>>([]);
   const [archiveDesc, setArchiveDesc] = useState("");
   const [officerUserId, setOfficerUserId] = useState("");
   const emptyReport = { checkpointId: "", progressResults: "", issuesRecommendations: "", reportingPeriodStart: "", reportingPeriodEnd: "" };
@@ -53,7 +53,7 @@ export function ProjectDetail({ id }: { id: string }) {
   activeProjectIdRef.current = id;
   const filesRequestIdRef = useRef(0);
 
-  function applyProjectFiles(next: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canMutate?: boolean }>) {
+  function applyProjectFiles(next: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canDelete?: boolean }>) {
     setFiles(next);
     const validIds = new Set(next.map((item) => item.id));
     setEvidence((current) => {
@@ -254,7 +254,7 @@ export function ProjectDetail({ id }: { id: string }) {
               <li key={file.id}>
                 <a href={projectFileUrl(file.id)}>{file.fileName}</a>
                 {file.description ? ` — ${file.description}` : ""}
-                {file.canMutate ? <> {" "} <button className="button" type="button" disabled={busy} onClick={() => void removeArchiveFile(file.id, file.fileName)}>{t("Xoá tệp")}</button></> : null}
+                {file.canDelete ? <> {" "} <button className="button" type="button" disabled={busy} onClick={() => void removeArchiveFile(file.id, file.fileName)}>{t("Xoá tệp")}</button></> : null}
               </li>
             ))}
           </ul>
