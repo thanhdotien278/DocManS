@@ -13,6 +13,7 @@ import {
   UseGuards,
   UseInterceptors
 } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
@@ -37,6 +38,7 @@ const uploadInterceptor = () => FileInterceptor("file", uploadInterceptorOptions
 
 @Controller("api/v1/related-documents")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Related Documents")
 export class RelatedDocumentsController {
   constructor(private readonly service: RelatedDocumentsService) {}
 

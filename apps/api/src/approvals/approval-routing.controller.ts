@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, UseGuards, type PipeTransform } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { ApprovalStage } from "../proposals-shared/approval-routing.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
@@ -20,6 +21,7 @@ export const approvalActionPipe: PipeTransform<unknown, ApprovalActionBody> = {
 /** Tờ trình qua Phòng KHQS theo hồ sơ nguồn. Hàng chờ/inbox thuộc Story 11.6. */
 @Controller("api/v1/approval-submissions")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Approvals")
 export class ApprovalRoutingController {
   constructor(private readonly routing: ApprovalRoutingService) {}
 

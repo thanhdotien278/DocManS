@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import {
@@ -19,6 +20,7 @@ import { ResearchProposalsService } from "./research-proposals.service.js";
 
 @Controller("api/v1/research-proposals")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Research Proposals")
 export class ResearchProposalsController {
   constructor(private readonly proposalsService: ResearchProposalsService) {}
 

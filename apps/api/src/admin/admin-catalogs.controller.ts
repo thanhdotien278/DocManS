@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { assertSystemAdmin, type RequestWithCurrentUser } from "./admin-access.js";
 import { adminRequestPipe } from "./admin-request.pipe.js";
@@ -21,6 +22,7 @@ const updateCatalogPipe = adminRequestPipe({
 
 @Controller("api/v1/catalogs")
 @UseGuards(SessionAuthGuard)
+@ApiTags("Admin - Catalogs")
 export class AdminCatalogsController {
   constructor(private readonly catalogsService: AdminCatalogsService) {}
 
