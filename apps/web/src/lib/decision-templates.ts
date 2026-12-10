@@ -54,7 +54,7 @@ export type CouncilDecisionInput = {
   } | null;
 };
 
-/** Vai trò trong Hội đồng xét duyệt và thứ tự ghi trong quyết định (mẫu QĐ 1273/QĐ-HVQY). */
+/** Vai trò trong Hội đồng xét duyệt và thứ tự ghi trong quyết định. */
 const COUNCIL_ROLE_TEXT: Record<string, string> = {
   chair: "Chủ tịch Hội đồng",
   council_chair: "Chủ tịch Hội đồng",
@@ -123,7 +123,7 @@ function councilMemberLine(member: CouncilMemberLike, reviewerNumber?: number) {
   return `${esc(name)}${affiliation ? `, ${esc(affiliation)}` : ""}: ${esc(role)}.`;
 }
 
-/** Quyết định thành lập Hội đồng xét duyệt thuyết minh nhiệm vụ KH&CN (mẫu QĐ 1273/QĐ-HVQY). */
+/** Quyết định thành lập Hội đồng xét duyệt thuyết minh nhiệm vụ KH&CN. */
 export function councilDecisionDocument(proposal: CouncilDecisionInput): DecisionDocument {
   const council = proposal.councilMetadata ?? {};
   const members = [...(Array.isArray(council.members) ? council.members : [])].sort((left, right) => {
@@ -182,7 +182,7 @@ export type ApprovalDecisionInput = {
   decisions?: Array<{ decision: string; decidedAt?: string | null; decisionNumber?: string | null; decidedByDisplayName?: string | null }> | null;
 };
 
-/** Quyết định phê duyệt đề tài và kinh phí thực hiện (mẫu QĐ 4626/QĐ-HVQY & Thông tư 14/2022/TT-BQP). */
+/** Quyết định phê duyệt đề tài và kinh phí thực hiện (Thông tư 14/2022/TT-BQP). */
 export function approvalDecisionDocument(proposal: ApprovalDecisionInput): DecisionDocument {
   const approved = proposal.decisions?.find((item) => item.decision === "approved");
   const amount = Number(proposal.budgetMetadata?.approvedAmount || proposal.budgetMetadata?.amount || 0);
@@ -220,7 +220,7 @@ export type ProductPanelDecisionInput = {
   location?: string | null;
 };
 
-/** Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN của đề tài (mẫu QĐ 4626/QĐ-HVQY). */
+/** Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN của đề tài. */
 export function productPanelDecisionDocument(input: ProductPanelDecisionInput): DecisionDocument {
   const { project } = input;
   const leaderFirst = [...input.members].sort((left, right) => (left.role === "LEADER" ? 0 : 1) - (right.role === "LEADER" ? 0 : 1));
@@ -298,7 +298,7 @@ const ACCEPTANCE_ROLE_LABELS: Record<string, string> = {
   council_secretary: "Ủy viên, Thư ký"
 };
 
-/** Quyết định thành lập Hội đồng đánh giá, nghiệm thu kết quả đề tài KH&CN (mẫu QĐ 4626/QĐ-HVQY). */
+/** Quyết định thành lập Hội đồng đánh giá, nghiệm thu kết quả đề tài KH&CN. */
 export function acceptanceCouncilDecisionDocument(input: AcceptanceCouncilDecisionInput): DecisionDocument {
   const { project } = input;
   const sortedMembers = [...input.members].sort((left, right) => {

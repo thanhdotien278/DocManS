@@ -101,7 +101,7 @@ const noProfilePiUser = { ...piUser, id: "user-no-profile", username: "khonghoso
 const externalPiUser = { ...piUser, id: "user-external", username: "nnb", systemRole: "EXTERNAL_RESEARCHER_USER" };
 const ACCOUNTS = [adminUser, staffUser, piUser, memberUser, secretaryUser, outsiderUser, legacyPiUser, headPiUser, noProfilePiUser, externalPiUser];
 
-const profileBase = { managementOrganizationUnit: { name: "Khoa Toán - Tin học" }, academicRankCatalogItem: null, academicDegreeCatalogItem: { name: "Tiến sĩ" }, contactEmail: "lan@hvqy.vn", contactEmailKey: "lan@hvqy.vn", contactPhone: "0900000000", externalAffiliation: null };
+const profileBase = { managementOrganizationUnit: { name: "Khoa Toán - Tin học" }, academicRankCatalogItem: null, academicDegreeCatalogItem: { name: "Tiến sĩ" }, contactEmail: "lan@docmans.test", contactEmailKey: "lan@docmans.test", contactPhone: "0900000000", externalAffiliation: null };
 const RESEARCHER_PROFILES = [
   { ...profileBase, id: "profile-lan", fullName: "Nguyễn Thị Lan", fullNameKey: "nguyen thi lan", profileType: "INTERNAL", linkedUserId: "user-member", status: "ACTIVE" },
   { ...profileBase, id: "profile-ext", fullName: "Nguyễn Văn Khách", fullNameKey: "nguyen van khach", profileType: "EXTERNAL", externalAffiliation: "Đại học Y Hà Nội", linkedUserId: null, status: "ACTIVE", contactEmail: "khach@example.com", contactEmailKey: "khach@example.com" },

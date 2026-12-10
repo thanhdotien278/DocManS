@@ -30,7 +30,7 @@ const contextVersion = (profile) => ({
   delegationVersion: 0
 });
 const mail = {
-  configuration: () => ({ host: "localhost", port: 1025, from: "noreply@hvqy.test", loginUrl: "http://localhost:3000", localHost: true }),
+  configuration: () => ({ host: "localhost", port: 1025, from: "noreply@docmans.test", loginUrl: "http://localhost:3000", localHost: true }),
   sendAccountActivation: async () => undefined
 };
 

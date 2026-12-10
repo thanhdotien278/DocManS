@@ -93,9 +93,9 @@ describe("Scientific conferences on real PostgreSQL", () => {
     orgA = await db.organizationUnit.create({ data: { code: unique("HN-A"), name: "Phòng KHQS" } });
     orgB = await db.organizationUnit.create({ data: { code: unique("HN-B"), name: "Khoa Nội" } });
     head = await createUser("RESEARCH_MANAGEMENT_HEAD", orgA);
-    officer = await createUser("RESEARCH_MANAGEMENT_STAFF", orgA, `${unique("officer")}@hvqy.test`);
+    officer = await createUser("RESEARCH_MANAGEMENT_STAFF", orgA, `${unique("officer")}@docmans.test`);
     otherStaff = await createUser("RESEARCH_MANAGEMENT_STAFF", orgA);
-    researcher = await createUser("RESEARCHER_INTERNAL_USER", orgB, `${unique("researcher")}@hvqy.test`);
+    researcher = await createUser("RESEARCHER_INTERNAL_USER", orgB, `${unique("researcher")}@docmans.test`);
     leader = await createUser("LEADERSHIP_APPROVAL_AUTHORITY", orgB);
   });
 
@@ -154,7 +154,7 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal((await conferences.detail(leader, created.id)).mode, "management");
 
     const externalEmail = `${unique("ext")}@benhvien.test`;
-    const internalEmail = `${unique("int")}@hvqy.test`;
+    const internalEmail = `${unique("int")}@docmans.test`;
     const delegateEmail = `${unique("del")}@benhvien.test`;
     await assert.rejects(invitations.addInvitations(head, created.id, [{ kind: "delegate", fullName: "x", email: "x@x.vn" }]), /chuyên viên phụ trách/);
     await assert.rejects(invitations.addInvitations(officer, created.id, [{ kind: "delegate", userId: officer.id }]), /Chuyên viên phụ trách không thể là khách mời/);
@@ -284,7 +284,7 @@ describe("Scientific conferences on real PostgreSQL", () => {
     const detail = (await conferences.detail(officer, created.id)).conference;
     assert.equal(detail.invitations[0].hasAccount, true, "email trùng tài khoản thì gắn luôn tài khoản");
     // Đã là khách mời thì không được giao làm chuyên viên phụ trách (chiều ngược lại).
-    const staffEmail = `${unique("staff-invited")}@hvqy.test`;
+    const staffEmail = `${unique("staff-invited")}@docmans.test`;
     const invitedStaff = await createUser("RESEARCH_MANAGEMENT_STAFF", orgA, staffEmail);
     await invitations.addInvitations(officer, created.id, [{ kind: "delegate", userId: invitedStaff.id }]);
     await assert.rejects(conferences.assignOfficer(head, created.id, { version: await version(head, created.id), userId: invitedStaff.id }), /đang là khách mời/);
@@ -477,10 +477,10 @@ describe("Scientific conferences on real PostgreSQL", () => {
   it("enforces inbox notification filter, token invalidation on email change, re-invite after revoke, paper withdraw, officer handover, and update guards", async () => {
     const created = await newConference();
     await conferences.assignOfficer(head, created.id, { version: created.version, userId: officer.id });
-    const guestEmail1 = `${unique("guest1")}@hvqy.test`;
-    const guestEmail2 = `${unique("guest2")}@hvqy.test`;
-    const reInviteEmail = `${unique("reinv")}@hvqy.test`;
-    const speaker = await createUser("RESEARCHER_INTERNAL_USER", orgB, `${unique("spk")}@hvqy.test`);
+    const guestEmail1 = `${unique("guest1")}@docmans.test`;
+    const guestEmail2 = `${unique("guest2")}@docmans.test`;
+    const reInviteEmail = `${unique("reinv")}@docmans.test`;
+    const speaker = await createUser("RESEARCHER_INTERNAL_USER", orgB, `${unique("spk")}@docmans.test`);
     await invitations.addInvitations(officer, created.id, [
       { kind: "speaker", userId: speaker.id },
       { kind: "delegate", fullName: "Khách email", email: guestEmail1, isInternal: false, externalOrganization: "BV A" },
@@ -546,10 +546,10 @@ describe("Scientific conferences on real PostgreSQL", () => {
   it("handles pending_activation invitees via email token and blocks responses after conference cancellation", async () => {
     const created = await newConference();
     await conferences.assignOfficer(head, created.id, { version: created.version, userId: officer.id });
-    const pendingEmail = `${unique("pend")}@hvqy.test`;
+    const pendingEmail = `${unique("pend")}@docmans.test`;
     const pendingUser = await createUser("RESEARCHER_INTERNAL_USER", orgB, pendingEmail);
     await db.user.update({ where: { id: pendingUser.id }, data: { status: "pending_activation" } });
-    const cancelAccount = await createUser("RESEARCHER_INTERNAL_USER", orgB, `${unique("acc")}@hvqy.test`);
+    const cancelAccount = await createUser("RESEARCHER_INTERNAL_USER", orgB, `${unique("acc")}@docmans.test`);
     const cancelEmail = `${unique("canc")}@benhvien.test`;
 
     await invitations.addInvitations(officer, created.id, [

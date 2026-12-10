@@ -14,7 +14,7 @@ let base;
 before(async () => {
   const app = express();
   app.post(CSP_REPORT_PATH, ...cspReportHandler());
-  app.use(csrfProtection(["https://docmans.hvqy.test"]));
+  app.use(csrfProtection(["https://docmans.example.test"]));
   app.all(/.*/, (_, response) => response.json({ ok: true }));
   await new Promise((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
   base = `http://127.0.0.1:${server.address().port}`;

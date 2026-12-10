@@ -8,7 +8,7 @@ import { StudentResearchService } from "../dist/apps/api/student-research/studen
 import { fileBytes } from "./helpers/file-bytes.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
-const user = (id, systemRole, extra = {}) => ({ id, username: id, usernameKey: id, displayName: id, status: "active", systemRole, unit: "", credentialEmail: `${id}@hvqy.vn`, organizationScopes: [], ...extra });
+const user = (id, systemRole, extra = {}) => ({ id, username: id, usernameKey: id, displayName: id, status: "active", systemRole, unit: "", credentialEmail: `${id}@docmans.test`, organizationScopes: [], ...extra });
 
 // Fake Prisma trong bộ nhớ, chỉ đủ cho các truy vấn của StudentResearchService.
 function createWorld() {
@@ -181,7 +181,7 @@ describe("Sinh viên NCKH", () => {
     await assert.rejects(() => service.addMember(as("sv2"), topicId, "sv3"), { status: 403 });
     await assert.rejects(() => service.addMember(as("sv1"), topicId, "nobody"), { status: 404 });
     await assert.rejects(() => service.addMember(as("sv1"), topicId, "ncv"), { status: 400 });
-    assert.deepEqual(await service.addMember(as("sv1"), topicId, "sv2@hvqy.vn").then((row) => row.invited), false);
+    assert.deepEqual(await service.addMember(as("sv1"), topicId, "sv2@docmans.test").then((row) => row.invited), false);
     await assert.rejects(() => service.addMember(as("sv1"), topicId, "sv2"), { status: 409 });
     assert.equal((await service.addMember(as("sv1"), topicId, "ban@gmail.com")).invited, true);
     assert.equal(db.sent[0].to, "ban@gmail.com");
