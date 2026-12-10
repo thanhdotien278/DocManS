@@ -90,8 +90,8 @@ export class NotificationsService {
         const subject = `${submission.subjectType}:${submission.subjectId}:${submission.kind}:${submission.subjectRef}:${submission.stage === "LEADERSHIP" ? "L" : "R"}`;
         if (!conflicts.has(subject)) {
           const conflicted =
-            (await actorConflicted(this.prisma as never, actor, submission)) ||
-            (submission.stage === "LEADERSHIP" && (await hasProjectLeadershipConflict(this.prisma as never, actor, submission)));
+            (await actorConflicted(this.prisma, actor, submission)) ||
+            (submission.stage === "LEADERSHIP" && (await hasProjectLeadershipConflict(this.prisma, actor, submission)));
           conflicts.set(subject, conflicted);
         }
         if (!conflicts.get(subject)) allowed.add(`approval:${submission.id}`);
