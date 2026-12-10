@@ -48,7 +48,7 @@ export class ApprovalRoutingService {
     if (!subjectId) throw new BadRequestException({ message: "Thiếu mã đối tượng." });
     const rows = (await this.prisma.approvalSubmission.findMany({ where: { subjectType, subjectId }, include: INCLUDE, orderBy: { createdAt: "desc" }, take: 50 })) as unknown as SubmissionWithRelations[];
     const byRole = rows.filter((row) => canViewApproval(actor, row));
-    if (!byRole.length || (subjectType === "proposal" && await actorConflicted(this.prisma as never, actor, { subjectType, subjectId }))) return { submissions: [] };
+    if (!byRole.length || (subjectType === "proposal" && await actorConflicted(this.prisma, actor, { subjectType, subjectId }))) return { submissions: [] };
     const readable = await this.canReadSubject(actor, subjectType, subjectId);
     const visible = byRole.filter((row) => readable || row.submittedById === actor.id);
     return { submissions: await Promise.all(visible.map(async (row) => this.toResponse(row, await resolveApprovalActions(this.prisma, actor, row)))) };

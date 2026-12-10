@@ -220,7 +220,7 @@ export class ResearchProposalsService {
       include: { owner: { select: { displayName: true, researcherProfile: { select: { fullName: true } } } }, intakePeriod: { select: { title: true } }, hostOrganizationUnit: { select: { name: true, code: true } } }
     })) as ResearchProposalRecord[];
     // Hồ sơ chờ phê duyệt chỉ vào hàng đợi của GĐ khi tờ trình đã qua TB và TP (5.7).
-    const stages = await pendingApprovalStages(this.prisma as never, "proposal", records.filter((r) => r.status === "ready_for_approval").map((r) => r.id));
+    const stages = await pendingApprovalStages(this.prisma, "proposal", records.filter((r) => r.status === "ready_for_approval").map((r) => r.id));
     return this.projectProposalList(actor, records.filter((r) => r.status !== "ready_for_approval" || stages.get(r.id)?.DECISION_PACKAGE?.stage === "LEADERSHIP"));
   }
 
@@ -1596,7 +1596,7 @@ export class ResearchProposalsService {
 
   /** Bước hiện tại của tờ trình DECISION_PACKAGE đang mở (undefined nếu không có). */
   private async findDecisionApprovalStage(proposalId: string) {
-    const stages = await pendingApprovalStages(this.prisma as never, "proposal", [proposalId]);
+    const stages = await pendingApprovalStages(this.prisma, "proposal", [proposalId]);
     return stages.get(proposalId)?.DECISION_PACKAGE?.stage ?? null;
   }
 

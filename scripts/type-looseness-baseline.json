@@ -1,8 +1,8 @@
 {
-  "any (chú thích kiểu)": 124,
+  "any (chú thích kiểu)": 121,
   "as any": 12,
-  "as never": 86,
+  "as never": 76,
   "as unknown as": 45,
-  "AnyRecord": 247,
+  "AnyRecord": 223,
   "@ts-ignore": 10
 }

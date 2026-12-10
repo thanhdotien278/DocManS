@@ -261,7 +261,7 @@ export class ProposalEvaluationCouncilService {
     const config = await readCouncilFormationConfig(this.prisma, "EVALUATION");
     const blockers = councilRosterBlockers(roster, config.memberCount);
     if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Chưa thể lập tờ trình hội đồng: ${blockers.join(" ")}`, blockers });
-    const submission = await openApprovalSubmission(this.prisma as never, actor, councilKey(proposalId, evidence.eventId), { title: `Hội đồng đánh giá: ${proposal.title}`, hostOrganizationUnitId: proposal.hostOrganizationUnitId, note: input.note });
+    const submission = await openApprovalSubmission(this.prisma, actor, councilKey(proposalId, evidence.eventId), { title: `Hội đồng đánh giá: ${proposal.title}`, hostOrganizationUnitId: proposal.hostOrganizationUnitId, note: input.note });
     return { submissionId: submission.id, stage: submission.stage };
   }
 
@@ -272,9 +272,9 @@ export class ProposalEvaluationCouncilService {
     assertProposalStatus(proposal, ["under_review"], "Chỉ hồ sơ đang đánh giá mới ký hội đồng.");
     const evidence = await findCurrentSubmissionEvidence(this.prisma, proposal);
     const key = councilKey(proposalId, evidence.eventId);
-    const pending = await assertReadyForLeadership(this.prisma as never, actor, key);
+    const pending = await assertReadyForLeadership(this.prisma, actor, key);
     if (input.decision === "return") {
-      await closeApprovalSubmission(this.prisma as never, actor, key, "RETURNED", input.note);
+      await closeApprovalSubmission(this.prisma, actor, key, "RETURNED", input.note);
       return { submissionId: pending.id, status: "RETURNED" };
     }
     // Danh sách và cấu hình có thể đã đổi giữa lúc lập và lúc ký: kiểm tra lại trong chính transaction ký.
@@ -283,8 +283,8 @@ export class ProposalEvaluationCouncilService {
     const blockers = councilRosterBlockers(roster, config.memberCount);
     if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Không thể ký: ${blockers.join(" ")}`, blockers });
     const establishedAt = await readTransactionClockV1(this.prisma);
-    const decisionNumber = await resolveDecisionNumber(this.prisma as never, { requested: input.decisionNumber, year: vietnamYear(establishedAt) });
-    await closeApprovalSubmission(this.prisma as never, actor, key, "APPROVED", input.note);
+    const decisionNumber = await resolveDecisionNumber(this.prisma, { requested: input.decisionNumber, year: vietnamYear(establishedAt) });
+    await closeApprovalSubmission(this.prisma, actor, key, "APPROVED", input.note);
     try {
       await this.prisma.approvalSubmission.updateMany({ where: { id: pending.id }, data: { decisionNumber } as never });
     } catch (error) {
