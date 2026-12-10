@@ -16,7 +16,7 @@ import { isInternalResearcherEligible } from "../../proposals-shared/proposal-ac
 import { ProposalManagementOfficerService } from "../../proposals-shared/proposal-management-officer.service.js";
 import { ProposalReviewAccessService } from "../../proposals-shared/proposal-review-access.service.js";
 import { ProposalParticipationService } from "../../research-proposals/proposal-participation.service.js";
-import { ACCEPTANCE_DOSSIER_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, EVALUATION_FILE_PURPOSES, FUNDING_VOUCHER_PURPOSE, RESEARCH_PROPOSAL_ENTITY_TYPE, SCIENTIFIC_CONFERENCE_ENTITY_TYPE } from "./files.dto.js";
+import { ACCEPTANCE_DOSSIER_ENTITY_TYPE, APPROVED_PROJECT_ENTITY_TYPE, ETHICS_DOSSIER_ENTITY_TYPE, EVALUATION_FILE_PURPOSES, FUNDING_VOUCHER_PURPOSE, HISTORICAL_ARCHIVE_PURPOSE, RESEARCH_PROPOSAL_ENTITY_TYPE, SCIENTIFIC_CONFERENCE_ENTITY_TYPE } from "./files.dto.js";
 import { canConference, canReadConferenceManagement, isConferenceParticipant } from "../../conferences/conference-access.js";
 import { CONFERENCE_INCLUDE, conferenceFacts } from "../../conferences/conference-support.js";
 import { assertValidUpload, defaultFileConfig, FILE_MAX_UPLOAD_PARAMETER_KEY, readMaxUploadBytes, readUploadFileName, type FileModuleConfig } from "./file-validation.js";
@@ -206,7 +206,7 @@ export class FilesService {
     if (input.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) {
       const project = await new ApprovedProjectsService(this.prisma, this.auditLog).getProject(actor, input.relatedEntityId);
       const isPi = project.viewerAuthorization.viewerRelationships.some((relationship: { type: string }) => relationship.type === "TOPIC_PI");
-      if (!isPi && input.filePurpose !== "PROJECT_CONTRIBUTION" && input.filePurpose !== FUNDING_VOUCHER_PURPOSE) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
+      if (!isPi && input.filePurpose !== "PROJECT_CONTRIBUTION" && input.filePurpose !== FUNDING_VOUCHER_PURPOSE && input.filePurpose !== HISTORICAL_ARCHIVE_PURPOSE) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
     }
     if (input.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE && !ETHICS_FILE_PURPOSES.includes(input.filePurpose)) throw new BadRequestException({ code: "FILE_PURPOSE_INVALID", message: "Loại tệp hồ sơ đạo đức không hợp lệ." });
     // Biên bản hội đồng (Story 6.9) xét quyền ở `assertCanUpload` (chủ tịch), không theo luật tệp nháp của PI.
@@ -274,7 +274,10 @@ export class FilesService {
       username: actor.username,
       reason: `${record.relatedEntityType}:${record.relatedEntityId} purpose=${record.filePurpose} relationship=${relationship ?? "none"}`
     });
-    if (record.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) await this.prisma.projectHistory.create({ data: { projectId: record.relatedEntityId, actorId: actor.id, action: record.filePurpose === "PROJECT_CONTRIBUTION" ? "project.evidence.contribute" : "project.evidence.upload", reason: record.originalFileName, afterFacts: { fileRecordId: record.id, purpose: record.filePurpose } } });
+    if (record.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) {
+      const action = record.filePurpose === HISTORICAL_ARCHIVE_PURPOSE ? "project.historical-archive.upload" : record.filePurpose === "PROJECT_CONTRIBUTION" ? "project.evidence.contribute" : "project.evidence.upload";
+      await this.prisma.projectHistory.create({ data: { projectId: record.relatedEntityId, actorId: actor.id, action, reason: record.originalFileName, afterFacts: { fileRecordId: record.id, purpose: record.filePurpose } } });
+    }
     await this.afterEthicsFileChange(actor, record);
     await this.afterAcceptanceFileChange(actor, record, "upload");
 
@@ -284,13 +287,14 @@ export class FilesService {
   async listFiles(actor: SafeUserContext, input: { relatedEntityType: string; relatedEntityId: string }) {
     this.assertSupportedEntity(input.relatedEntityType);
     if (input.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) {
-      // Story 6.13: chứng từ kinh phí theo quyền xem kinh phí; tệp khác giữ quy tắc cũ.
+      // Story 6.13: chứng từ kinh phí theo quyền xem kinh phí; Story 23.3: hồ sơ lưu trữ theo quyền xem đề tài lịch sử.
       const voucherRead = await this.canReadFundingVouchers(actor, input.relatedEntityId);
-      const generalRead = await this.assertCanRead(actor, input.relatedEntityType, input.relatedEntityId).then(() => true, (error) => { if (voucherRead) return false; throw error; });
+      const historicalRead = await this.canReadHistoricalArchive(actor, input.relatedEntityId);
+      const generalRead = await this.assertCanRead(actor, input.relatedEntityType, input.relatedEntityId).then(() => true, (error) => { if (voucherRead || historicalRead) return false; throw error; });
       const records = await this.prisma.fileRecord.findMany({ where: { relatedEntityType: input.relatedEntityType, relatedEntityId: input.relatedEntityId, status: "active", deletedAt: null }, include: { uploadedBy: { select: { displayName: true } } }, orderBy: { createdAt: "desc" } });
       const project = generalRead ? await new ApprovedProjectsService(this.prisma, this.auditLog).getProject(actor, input.relatedEntityId) : null;
       const fullAccess = !!project && (project.viewerAuthorization.viewerRelationships.some((relationship: { type: string }) => relationship.type === "TOPIC_PI") || ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_MANAGEMENT_HEAD"].includes(actor.systemRole));
-      return Promise.all(records.filter((record) => record.filePurpose === FUNDING_VOUCHER_PURPOSE ? voucherRead : generalRead && (fullAccess || record.uploadedById === actor.id)).map(async (record) => this.toFileResponse(record, { canMutate: await this.canMutateFile(actor, record) })));
+      return Promise.all(records.filter((record) => record.filePurpose === FUNDING_VOUCHER_PURPOSE ? voucherRead : record.filePurpose === HISTORICAL_ARCHIVE_PURPOSE ? historicalRead : generalRead && (fullAccess || record.uploadedById === actor.id)).map(async (record) => this.toFileResponse(record, { canMutate: await this.canMutateFile(actor, record) })));
     }
     if (input.relatedEntityType === ETHICS_DOSSIER_ENTITY_TYPE || input.relatedEntityType === ACCEPTANCE_DOSSIER_ENTITY_TYPE) {
       await this.assertCanRead(actor, input.relatedEntityType, input.relatedEntityId);
@@ -409,7 +413,7 @@ export class FilesService {
     }
     const record = await this.findReadableFile(actor, fileId);
     // Chỉ chứng từ kinh phí xét quyền theo mục đích; tệp hành chính đánh giá giữ cổng tải tệp hồ sơ (thư ký bị từ chối trước khi xét bất biến).
-    await this.assertCanUpload(actor, record.relatedEntityType, record.relatedEntityId, [FUNDING_VOUCHER_PURPOSE, ACCEPTANCE_MINUTES].includes(record.filePurpose) ? record.filePurpose : undefined);
+    await this.assertCanUpload(actor, record.relatedEntityType, record.relatedEntityId, [FUNDING_VOUCHER_PURPOSE, HISTORICAL_ARCHIVE_PURPOSE, ACCEPTANCE_MINUTES].includes(record.filePurpose) ? record.filePurpose : undefined);
     await this.assertProjectFileOwnership(actor, record, true);
     await this.assertUnsubmittedFile(record);
     const updated = (await this.prisma.fileRecord.update({
@@ -465,7 +469,7 @@ export class FilesService {
     }
     const record = await this.findReadableFile(actor, fileId);
     // Chỉ chứng từ kinh phí xét quyền theo mục đích; tệp hành chính đánh giá giữ cổng tải tệp hồ sơ (thư ký bị từ chối trước khi xét bất biến).
-    await this.assertCanUpload(actor, record.relatedEntityType, record.relatedEntityId, [FUNDING_VOUCHER_PURPOSE, ACCEPTANCE_MINUTES].includes(record.filePurpose) ? record.filePurpose : undefined);
+    await this.assertCanUpload(actor, record.relatedEntityType, record.relatedEntityId, [FUNDING_VOUCHER_PURPOSE, HISTORICAL_ARCHIVE_PURPOSE, ACCEPTANCE_MINUTES].includes(record.filePurpose) ? record.filePurpose : undefined);
     await this.assertProjectFileOwnership(actor, record, true);
     await this.assertUnsubmittedFile(record);
     const deleted = (await this.prisma.fileRecord.update({
@@ -490,7 +494,7 @@ export class FilesService {
       username: actor.username,
       reason: `${deleted.relatedEntityType}:${deleted.relatedEntityId}`
     });
-    if (deleted.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) await this.prisma.projectHistory.create({ data: { projectId: deleted.relatedEntityId, actorId: actor.id, action: "project.evidence.delete", afterFacts: { fileRecordId: deleted.id } } });
+    if (deleted.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) await this.prisma.projectHistory.create({ data: { projectId: deleted.relatedEntityId, actorId: actor.id, action: deleted.filePurpose === HISTORICAL_ARCHIVE_PURPOSE ? "project.historical-archive.delete" : "project.evidence.delete", afterFacts: { fileRecordId: deleted.id } } });
     await this.afterEthicsFileChange(actor, deleted);
     await this.afterAcceptanceFileChange(actor, deleted, "delete");
 
@@ -546,7 +550,18 @@ export class FilesService {
     }
     if (relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE) {
       const projects = new ApprovedProjectsService(this.prisma, this.auditLog);
-      // Story 6.13: chứng từ kinh phí do người được ghi kinh phí tải (GĐ, TP, TB, CV phụ trách), không phải PI/thành viên.
+      if (filePurpose === HISTORICAL_ARCHIVE_PURPOSE) {
+        const project = await this.prisma.approvedProject.findUnique({
+          where: { id: relatedEntityId },
+          select: { id: true, origin: true, hostOrganizationUnitId: true, proposalId: true, status: true, members: { select: { userId: true, status: true, effectiveFrom: true, effectiveUntil: true } } }
+        });
+        if (!project) throw new NotFoundException({ message: "Không tìm thấy đề tài." });
+        if (project.origin !== "historical_import") {
+          throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ đề tài nhập từ các năm trước mới cho phép tải hồ sơ lưu trữ tại mục này." });
+        }
+        await projects.assertOfficer(this.prisma, actor, project, this.transactional ? "historical-archive.file" : "");
+        return "PROJECT_MANAGEMENT_OFFICER";
+      }
       if (filePurpose === FUNDING_VOUCHER_PURPOSE) {
         const status = (await this.prisma.approvedProject.findUnique({ where: { id: relatedEntityId }, select: { status: true } }))?.status;
         if (status === "preparing" || status === "closed") throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề tài chưa thực hiện hoặc đã đóng." });
@@ -653,8 +668,8 @@ export class FilesService {
       if (mutate && record.filePurpose !== ACCEPTANCE_MINUTES && record.uploadedById !== actor.id && !isPiViewer((await this.acceptanceCapability(actor, record.relatedEntityId)).capability)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
       return;
     }
-    // Chứng từ kinh phí: quyền theo kinh phí (đọc: canReadFundingVouchers, sửa/xoá: assertCanUpload → canWrite), không theo người tải.
-    if (record.relatedEntityType !== APPROVED_PROJECT_ENTITY_TYPE || isFundingVoucher(record)) return;
+    // Chứng từ kinh phí & hồ sơ lưu trữ đề tài các năm trước: quyền theo logic riêng, không theo người tải.
+    if (record.relatedEntityType !== APPROVED_PROJECT_ENTITY_TYPE || isFundingVoucher(record) || isHistoricalArchive(record)) return;
     const project = await new ApprovedProjectsService(this.prisma, this.auditLog).getProject(actor, record.relatedEntityId);
     const isPi = project.viewerAuthorization.viewerRelationships.some((relationship: { type: string }) => relationship.type === "TOPIC_PI");
     const manager = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_MANAGEMENT_HEAD"].includes(actor.systemRole);
@@ -663,6 +678,10 @@ export class FilesService {
 
   private async canReadFundingVouchers(actor: SafeUserContext, projectId: string) {
     return new ApprovedProjectsService(this.prisma, this.auditLog).getFunding(actor, projectId).then((funding) => !funding.restricted, () => false);
+  }
+
+  private async canReadHistoricalArchive(actor: SafeUserContext, projectId: string) {
+    return new ApprovedProjectsService(this.prisma, this.auditLog).getProject(actor, projectId).then((project) => project.origin === "historical_import", () => false);
   }
 
   private async findEthicsDossier(dossierId: string) {
@@ -739,6 +758,10 @@ export class FilesService {
       await this.hideUnreadable("Không tìm thấy tệp.", async () => {
         if (isFundingVoucher(record)) {
           if (!await this.canReadFundingVouchers(actor, record.relatedEntityId)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
+          return;
+        }
+        if (isHistoricalArchive(record)) {
+          if (!await this.canReadHistoricalArchive(actor, record.relatedEntityId)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
           return;
         }
         await this.assertCanRead(actor, record.relatedEntityType, record.relatedEntityId);
@@ -837,6 +860,10 @@ export class FilesService {
 
 function isFundingVoucher(record: FileRecord) {
   return record.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE && record.filePurpose === FUNDING_VOUCHER_PURPOSE;
+}
+
+function isHistoricalArchive(record: FileRecord) {
+  return record.relatedEntityType === APPROVED_PROJECT_ENTITY_TYPE && record.filePurpose === HISTORICAL_ARCHIVE_PURPOSE;
 }
 
 export function streamToBuffer(stream: Readable | Buffer) {

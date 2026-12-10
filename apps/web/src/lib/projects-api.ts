@@ -3,7 +3,7 @@ import { getApiBaseUrl } from "@/lib/session";
 import { isViewerAuthorizationV1, type PermissionActionV1, type ViewerAuthorizationV1 } from "@rtms/permissions";
 
 export type ProjectRecord = {
-  id: string; code?: string | null; proposalId: string; title: string; status: string; startDate: string | null; endDate: string | null;
+  id: string; code?: string | null; origin?: "proposal" | "historical_import"; historicalYear?: number | null; importBatchId?: string | null; proposalId: string | null; title: string; status: string; startDate: string | null; endDate: string | null;
   proposalNatureCode?: string | null; researchFieldCode?: string | null; proposalTypeCode?: string | null;
   scope: Record<string, unknown>; plan: Record<string, unknown> | null;
   progress?: { plannedPercent: number; actualPercent: number; spi: number; health: "on_track" | "at_risk" | "delayed" | "completed"; totalMilestones: number; completedMilestones: number; overdueMilestones: number; maxDaysOverdue: number; lateReports: number } | null;
@@ -50,7 +50,7 @@ const ROLE_LABELS: Record<string, string> = { TOPIC_PI: "Chủ nhiệm đề tà
 const MEMBER_STATUS_LABELS: Record<string, string> = { ACTIVE: "Đang tham gia", ENDED: "Đã kết thúc" };
 const HISTORY_ACTION_LABELS: Record<string, string> = {
   "project.funding.record": "Ghi số liệu kinh phí", "project.funding-increase.submit": "Lập đề nghị nâng kinh phí", "project.funding-increase.return": "Trả lại đề nghị nâng kinh phí", "project.funding-increase.approve": "Ký đề nghị nâng kinh phí", "project.funding-increase.reject": "Từ chối đề nghị nâng kinh phí", "project.liquidation.submit": "Trình biên bản thanh lý", "project.liquidation.approve": "Ký biên bản thanh lý", "project.liquidation.reject": "Từ chối biên bản thanh lý",
-  "project.created": "Tạo đề tài", "project.officer.assign": "Phân công chuyên viên", "project.officer.revoke": "Thu hồi phân công chuyên viên",
+  "project.created": "Tạo đề tài", "project.historical.imported": "Nhập đề tài các năm trước", "project.historical-archive.upload": "Tải hồ sơ lưu trữ đề tài năm trước", "project.historical-archive.delete": "Xoá hồ sơ lưu trữ đề tài năm trước", "project.officer.assign": "Phân công chuyên viên", "project.officer.revoke": "Thu hồi phân công chuyên viên",
   "project.setup.configure": "Thiết lập mốc", "project.setup.confirm": "Xác nhận bắt đầu thực hiện", "project.plan.maintain": "Cập nhật mốc thường",
   "project.report.draft": "Tạo bản nháp báo cáo", "project.report.edit-draft": "Cập nhật báo cáo", "project.report.submit": "Nộp báo cáo",
   "project.report.review": "Bắt đầu xem xét báo cáo", "project.report.request-supplement": "Yêu cầu bổ sung báo cáo", "project.report.accept": "Chấp nhận báo cáo",
@@ -117,7 +117,7 @@ export async function createProject(proposalId: string, contextVersion: unknown)
 export async function projectOfficerCandidates(id: string) { return (await json<{ users: Array<{ id: string; displayName: string; username: string }> }>(`/projects/${id}/officer-candidates`)).users; }
 export async function projectAction(id: string, path: string, body: Record<string, unknown>, method = "POST") { return json<Record<string, unknown>>(`/projects/${id}/${path}`, { method, body: JSON.stringify(body) }); }
 
-export async function uploadProjectFile(project: ProjectRecord, file: File, purpose = "PROJECT_EVIDENCE") {
+export async function uploadProjectFile(project: ProjectRecord, file: File, purpose = "PROJECT_EVIDENCE", description?: string) {
   const capability = projectCapability(project);
   if (!capability) throw new Error("Ngữ cảnh quyền không hợp lệ. Vui lòng tải lại.");
   const form = new FormData();
@@ -125,6 +125,7 @@ export async function uploadProjectFile(project: ProjectRecord, file: File, purp
   form.set("relatedEntityType", "approved_project");
   form.set("relatedEntityId", project.id);
   form.set("filePurpose", purpose);
+  if (description?.trim()) form.set("description", description.trim());
   form.set("contextVersion", JSON.stringify(capability.contextVersion));
   const response = await apiFetch(`${getApiBaseUrl()}/files`, { method: "POST", credentials: "include", body: form });
   const body = await response.json().catch(() => ({}));
@@ -132,10 +133,107 @@ export async function uploadProjectFile(project: ProjectRecord, file: File, purp
   return body.file as { id: string; fileName: string };
 }
 
+export async function deleteProjectFile(project: ProjectRecord, fileId: string) {
+  const capability = projectCapability(project);
+  if (!capability) throw new Error("Ngữ cảnh quyền không hợp lệ. Vui lòng tải lại.");
+  const response = await apiFetch(`${getApiBaseUrl()}/files/${encodeURIComponent(fileId)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contextVersion: capability.contextVersion })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.message === "string" ? body.message : "Không thể xoá tệp.");
+  return body;
+}
+
 export async function getProjectFunding(id: string) { return (await json<{ funding: FundingView }>(`/projects/${id}/funding`)).funding; }
 
 export function projectFileUrl(fileId: string) { return `${getApiBaseUrl()}/files/${fileId}/download`; }
-export async function listProjectFiles(id: string) { return (await json<{ files: Array<{ id: string; fileName: string; uploadedById: string; filePurpose: string }> }>(`/files?relatedEntityType=approved_project&relatedEntityId=${encodeURIComponent(id)}`)).files; }
+export async function listProjectFiles(id: string) { return (await json<{ files: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; uploadedByName?: string | null; filePurpose: string; sizeBytes?: number; createdAt?: string; canMutate?: boolean }> }>(`/files?relatedEntityType=approved_project&relatedEntityId=${encodeURIComponent(id)}`)).files; }
+
+export type HistoricalImportMeta = {
+  canImport: boolean;
+  currentYear: number;
+  minYear: number;
+  allowedStatuses: Array<{ value: string; label: string }>;
+  organizationUnits: Array<{ id: string; code: string; name: string }>;
+  catalogs: {
+    proposalTypes: Array<{ code: string; name: string }>;
+    researchFields: Array<{ code: string; name: string }>;
+    proposalNatures: Array<{ code: string; name: string }>;
+  };
+  recentProjects: Array<{
+    id: string;
+    code: string | null;
+    title: string;
+    status: string;
+    historicalYear: number | null;
+    importBatchId: string | null;
+    createdAt: string | null;
+    hostOrganizationUnit?: { id: string; code: string; name: string } | null;
+  }>;
+};
+
+export type HistoricalExcelPreviewResponse = {
+  fileName: string;
+  totalRows: number;
+  validCount: number;
+  errorCount: number;
+  rows: Array<{
+    rowNumber: number;
+    status: "valid" | "error";
+    errors: string[];
+    parsed: {
+      code: string;
+      title: string;
+      historicalYear: number | null;
+      hostOrganizationUnitCode: string;
+      hostOrganizationUnitName: string;
+      status: string;
+      piName: string;
+      piUsername: string;
+      memberCount: number;
+      approvedBudget: number;
+      disbursedAmount: number;
+      settledAmount: number;
+    };
+  }>;
+};
+
+export type HistoricalExcelCommitResponse = {
+  importBatchId: string;
+  fileName: string;
+  mode: "all_or_nothing" | "skip_errors";
+  importedCount: number;
+  skippedCount: number;
+  projects: Array<{ id: string; code: string | null; title: string; status: string; historicalYear: number | null; hostOrganizationUnitName: string }>;
+  errors: HistoricalExcelPreviewResponse["rows"];
+};
+
+export async function getHistoricalImportMeta() { return json<HistoricalImportMeta>("/projects/historical/meta"); }
+export async function searchHistoricalResearchers(q: string) { return (await json<{ users: Array<{ id: string; username: string; displayName: string; unit: string | null }> }>(`/projects/historical/researchers?q=${encodeURIComponent(q)}`)).users; }
+export async function createHistoricalProject(payload: Record<string, unknown>) { return json<{ project: { id: string; code: string | null; title: string; status: string; historicalYear: number | null } }>("/projects/historical", { method: "POST", body: JSON.stringify(payload) }); }
+export function historicalExcelTemplateUrl() { return `${getApiBaseUrl()}/projects/historical/template`; }
+
+export async function previewHistoricalExcel(file: File) {
+  const form = new FormData();
+  form.set("file", file);
+  const response = await apiFetch(`${getApiBaseUrl()}/projects/historical/excel/preview`, { method: "POST", credentials: "include", body: form });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.message === "string" ? body.message : "Không thể kiểm tra tệp Excel.");
+  return body as HistoricalExcelPreviewResponse;
+}
+
+export async function commitHistoricalExcel(file: File, mode: "all_or_nothing" | "skip_errors") {
+  const form = new FormData();
+  form.set("file", file);
+  form.set("mode", mode);
+  const response = await apiFetch(`${getApiBaseUrl()}/projects/historical/excel/commit`, { method: "POST", credentials: "include", body: form });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(typeof body.message === "string" ? body.message : "Không thể nhập danh sách đề tài."), { code: body.code, body });
+  return body as HistoricalExcelCommitResponse;
+}
 
 // Story 10.3 — hồ sơ đạo đức (IRB). Capability của view chỉ gồm các action `ethics-dossier.*`.
 export type EthicsSections = {

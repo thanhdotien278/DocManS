@@ -70,6 +70,8 @@ export const PERMISSION_ACTION_IDS_V1 = [
     "project.extension.reject",
     "project.extension.withdraw",
     "project.history.read",
+    "project.historical.import",
+    "project.historical-archive.manage",
     "ethics-dossier.read",
     "ethics-dossier.create",
     "ethics-dossier.edit",

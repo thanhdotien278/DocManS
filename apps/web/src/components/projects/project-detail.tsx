@@ -9,7 +9,7 @@ import { ProjectPlanSection } from "@/components/projects/project-plan-section";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import { IRB_COUNCIL_STATUS_LABELS, IRB_RECOMMENDATION_LABELS } from "@/lib/irb-council-api";
-import { vnd, acceptanceDossierStatusLabel, canItem, canProject, ethicsDossierStatusLabel, getProject, historyActionLabel, memberStatusLabel, participationRoleLabel, projectStatusLabel, reportStatusLabel, requestStatusLabel, listProjectFiles, projectAction, projectCapability, projectDenial, projectFileUrl, projectOfficerCandidates, uploadProjectFile, type ProjectRecord } from "@/lib/projects-api";
+import { vnd, acceptanceDossierStatusLabel, canItem, canProject, deleteProjectFile, ethicsDossierStatusLabel, getProject, historyActionLabel, memberStatusLabel, participationRoleLabel, projectStatusLabel, reportStatusLabel, requestStatusLabel, listProjectFiles, projectAction, projectCapability, projectDenial, projectFileUrl, projectOfficerCandidates, uploadProjectFile, type ProjectRecord } from "@/lib/projects-api";
 
 function day(value?: string | null) { return value?.slice(0, 10) ?? ""; }
 function formatDate(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : ""; }
@@ -23,7 +23,8 @@ export function ProjectDetail({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [candidates, setCandidates] = useState<Array<{ id: string; displayName: string; username: string }>>([]);
-  const [files, setFiles] = useState<Array<{ id: string; fileName: string; uploadedById: string }>>([]);
+  const [files, setFiles] = useState<Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canMutate?: boolean }>>([]);
+  const [archiveDesc, setArchiveDesc] = useState("");
   const [officerUserId, setOfficerUserId] = useState("");
   const emptyReport = { checkpointId: "", progressResults: "", issuesRecommendations: "", reportingPeriodStart: "", reportingPeriodEnd: "" };
   const [report, setReport] = useState(emptyReport);
@@ -52,7 +53,7 @@ export function ProjectDetail({ id }: { id: string }) {
   activeProjectIdRef.current = id;
   const filesRequestIdRef = useRef(0);
 
-  function applyProjectFiles(next: Array<{ id: string; fileName: string; uploadedById: string }>) {
+  function applyProjectFiles(next: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canMutate?: boolean }>) {
     setFiles(next);
     const validIds = new Set(next.map((item) => item.id));
     setEvidence((current) => {
@@ -111,12 +112,13 @@ export function ProjectDetail({ id }: { id: string }) {
     finally { setBusy(false); }
   }
 
-  async function upload(file?: File, purpose = "PROJECT_EVIDENCE", targetId?: string) {
+  async function upload(file?: File, purpose = "PROJECT_EVIDENCE", targetId?: string, description?: string) {
     if (!project || !file) return;
     setBusy(true); setNotice("");
     try {
-      const saved = await uploadProjectFile(project, file, purpose);
+      const saved = await uploadProjectFile(project, file, purpose, description);
       if (targetId) setEvidence((current) => ({ ...current, [targetId]: [...(current[targetId] ?? []), saved.id] }));
+      if (purpose === "HISTORICAL_ARCHIVE") setArchiveDesc("");
       const filesReqId = ++filesRequestIdRef.current;
       const nextFiles = await listProjectFiles(id);
       if (filesRequestIdRef.current === filesReqId && activeProjectIdRef.current === id) {
@@ -126,6 +128,21 @@ export function ProjectDetail({ id }: { id: string }) {
     }
     catch (error) { setNotice(message(error)); }
     finally { setBusy(false); }
+  }
+
+  async function removeArchiveFile(fileId: string, fileName: string) {
+    if (!project) return;
+    if (!window.confirm(tf("Xoá tệp lưu trữ \"{name}\"?", { name: fileName }))) return;
+    setBusy(true); setNotice("");
+    try {
+      await deleteProjectFile(project, fileId);
+      await refresh();
+      setNotice(tf("Đã xoá tệp lưu trữ: {name}", { name: fileName }));
+    } catch (error) {
+      setNotice(message(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function adjustmentValues() {
@@ -195,7 +212,11 @@ export function ProjectDetail({ id }: { id: string }) {
           <div className="meta-grid">{fact("Mốc hoặc báo cáo gần nhất", `${date(project.nearestDeadline)}${project.overdue ? t(" · Quá hạn") : project.approaching ? t(" · Sắp đến hạn") : ""}`)}{fact("Hạn kết thúc đề tài", date(project.endDate))}</div>
         </>}
       </div>
-      <p>{t("Thời gian thực hiện:")} {date(project.startDate)} – {date(project.endDate)} · <a href={`/proposals/${project.proposalId}`}>{t("Mở hồ sơ đề xuất nguồn")}</a></p>
+      <p>
+        {t("Thời gian thực hiện:")} {date(project.startDate)} – {date(project.endDate)}
+        {project.proposalId ? <> · <a href={`/proposals/${project.proposalId}`}>{t("Mở hồ sơ đề xuất nguồn")}</a></> : project.origin === "historical_import" ? <> · <span>{tf("Đề tài các năm trước (năm {year})", { year: project.historicalYear ?? "—" })}</span></> : null}
+        {project.code ? <> · <span>{tf("Mã đề tài: {code}", { code: project.code })}</span></> : null}
+      </p>
       {project.irbRejection ? (
         <div role="alert" className="state-message error">
           <p>
@@ -213,8 +234,39 @@ export function ProjectDetail({ id }: { id: string }) {
         </div>
       ) : null}
       <h3>{t("Phạm vi đã duyệt")}</h3><p>{String(project.scope?.summary ?? t("Chưa có tóm tắt"))}</p>
+      {project.origin === "historical_import" && (project.scope?.approvalDecisionNumber || project.scope?.acceptanceResult || project.scope?.archiveNote) ? (
+        <div className="meta-grid">
+          {project.scope?.approvalDecisionNumber ? fact("Số quyết định", String(project.scope.approvalDecisionNumber)) : null}
+          {project.scope?.acceptanceResult ? fact("Kết quả nghiệm thu", String(project.scope.acceptanceResult)) : null}
+          {project.scope?.archiveNote ? fact("Ghi chú lưu trữ", String(project.scope.archiveNote)) : null}
+        </div>
+      ) : null}
       <h3>{t("Thành viên")}</h3><ul>{project.members.map((item) => <li key={item.id}>{item.name} · {t(participationRoleLabel(item.participationRole))} · {t(memberStatusLabel(item.status))}</li>)}</ul>
     </SectionCard>
+
+    {project.origin === "historical_import" ? (
+      <SectionCard title="Hồ sơ lưu trữ các năm trước" subtitle="Tài liệu gốc, quyết định giao đề tài, thuyết minh hoặc biên bản nghiệm thu">
+        {files.filter((file) => file.filePurpose === "HISTORICAL_ARCHIVE").length === 0 ? (
+          <p>{t("Chưa có tệp hồ sơ lưu trữ nào.")}</p>
+        ) : (
+          <ul>
+            {files.filter((file) => file.filePurpose === "HISTORICAL_ARCHIVE").map((file) => (
+              <li key={file.id}>
+                <a href={projectFileUrl(file.id)}>{file.fileName}</a>
+                {file.description ? ` — ${file.description}` : ""}
+                {file.canMutate ? <> {" "} <button className="button" type="button" disabled={busy} onClick={() => void removeArchiveFile(file.id, file.fileName)}>{t("Xoá tệp")}</button></> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {allowed("project.historical-archive.manage") ? (
+          <div className="form-grid two">
+            <label className="field"><span>{t("Mô tả tài liệu (tuỳ chọn)")}</span><input value={archiveDesc} maxLength={500} placeholder={t("VD: Quyết định giao đề tài, Biên bản nghiệm thu")} onChange={(event) => setArchiveDesc(event.target.value)} /></label>
+            <label className="field"><span>{t("Tải lên tệp hồ sơ lưu trữ (.pdf, .doc, .docx, .xls, .xlsx)")}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file, "HISTORICAL_ARCHIVE", undefined, archiveDesc); }} /></label>
+          </div>
+        ) : null}
+      </SectionCard>
+    ) : null}
 
     {(allowed("project.officer.assign") || allowed("project.officer.revoke")) ? <div id="officer-assign" className="anchor-target"><SectionCard title="Phân công chuyên viên đề tài"><div className="form-grid two"><label className="field"><span>{t("Chuyên viên thuộc phạm vi")}</span><select value={officerUserId} onChange={(event) => setOfficerUserId(event.target.value)}><option value="">{t("Chọn chuyên viên")}</option>{candidates.map((item) => <option key={item.id} value={item.id}>{item.displayName} ({item.username})</option>)}</select></label></div><div className="button-row"><button className="button primary" disabled={disabled("project.officer.assign") || !officerUserId} title={title("project.officer.assign")} onClick={() => void run("officer", { officerUserId }, t("Phân công chuyên viên này cho đề tài?"))}>{t("Phân công / thay thế")}</button></div>{allowed("project.officer.revoke") && project.officer ? <div className="form-grid two"><label className="field"><span>{t("Lý do thu hồi")}</span><input value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} /></label><button className="button" disabled={disabled("project.officer.revoke") || !revokeReason.trim()} title={title("project.officer.revoke")} onClick={() => void run("officer/revoke", { reason: revokeReason.trim() }, t("Thu hồi phân công hiện hành?"))}>{t("Thu hồi")}</button></div> : null}</SectionCard></div> : null}
 

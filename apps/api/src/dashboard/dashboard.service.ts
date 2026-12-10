@@ -68,7 +68,7 @@ const DEFAULT_SCOPE_LABELS: Record<string, string> = {
 export type DashboardProjectItem = {
   id: string;
   code: string | null;
-  proposalId: string;
+  proposalId: string | null;
   title: string;
   status: string;
   statusLabel: string;
@@ -399,7 +399,7 @@ export class DashboardService {
       return {
         id: project.id,
         code: project.code ?? null,
-        proposalId: project.proposalId,
+        proposalId: project.proposalId ?? null,
         title: project.title,
         status: project.status,
         statusLabel: PROJECT_STATUS_LABELS[project.status] ?? project.status,
@@ -411,7 +411,7 @@ export class DashboardService {
         startDate: project.startDate ?? null,
         endDate: project.endDate ?? null,
         createdAt: project.createdAt ?? null,
-        year: vietnamYear(project.startDate ?? project.createdAt, now),
+        year: project.historicalYear ?? vietnamYear(project.startDate ?? project.createdAt, now),
         unitId: project.hostOrganizationUnitId,
         unitCode: unit?.code ?? "",
         unitName: unit?.name ?? "Đơn vị chưa xác định",
@@ -490,7 +490,7 @@ export class DashboardService {
         projectMap.set(raw.id, {
           id: raw.id,
           code: raw.code ?? null,
-          proposalId: raw.proposalId,
+          proposalId: raw.proposalId ?? null,
           title: raw.title,
           status: raw.status,
           statusLabel: PROJECT_STATUS_LABELS[raw.status] ?? raw.status,
@@ -502,7 +502,7 @@ export class DashboardService {
           startDate: raw.startDate?.toISOString?.() ?? null,
           endDate: raw.endDate?.toISOString?.() ?? null,
           createdAt: raw.createdAt?.toISOString?.() ?? null,
-          year: vietnamYear(raw.startDate ?? raw.createdAt, now),
+          year: raw.historicalYear ?? vietnamYear(raw.startDate ?? raw.createdAt, now),
           unitId: raw.hostOrganizationUnitId,
           unitCode: unit?.code ?? "",
           unitName: unit?.name ?? "Đơn vị chưa xác định",

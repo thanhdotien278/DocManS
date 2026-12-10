@@ -140,7 +140,7 @@ type IrbProjectMemberRow = {
 
 type IrbProjectRecord = {
   id: string;
-  proposalId: string;
+  proposalId: string | null;
   title: string;
   code?: string | null;
   status: string;

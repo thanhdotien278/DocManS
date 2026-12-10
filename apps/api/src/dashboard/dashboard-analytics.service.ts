@@ -62,7 +62,7 @@ export type DrillDownProjectRow = {
   kind: "project";
   id: string;
   code: string | null;
-  proposalId: string;
+  proposalId: string | null;
   title: string;
   unitId: string;
   unitCode: string;

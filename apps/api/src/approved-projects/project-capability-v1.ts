@@ -10,6 +10,7 @@ export const PROJECT_ACTIONS: PermissionActionV1[] = [
   "project.adjustment.create", "project.adjustment.edit-draft", "project.adjustment.submit", "project.adjustment.review", "project.adjustment.request-supplement", "project.adjustment.approve", "project.adjustment.reject", "project.adjustment.withdraw",
   "project.extension.create", "project.extension.edit-draft", "project.extension.submit", "project.extension.validate", "project.extension.prepare", "project.extension.request-supplement", "project.extension.approve", "project.extension.reject", "project.extension.withdraw",
   "project.history.read",
+  "project.historical-archive.manage",
   "ethics-dossier.read", "ethics-dossier.create", "ethics-dossier.edit", "ethics-dossier.submit", "ethics-dossier.request-supplement",
   "irb-council.read", "irb-council.invite", "irb-council.revoke", "irb-council.respond", "irb-council.submit", "irb-council.sign", "irb-council.review", "irb-council.conclude", "irb-council.submit-certificate", "irb-council.sign-certificate",
   "acceptance-dossier.read", "acceptance-dossier.create", "acceptance-dossier.edit", "acceptance-dossier.contribute", "acceptance-dossier.submit", "acceptance-dossier.request-supplement",
@@ -42,6 +43,7 @@ export type ProjectCapabilityInput = {
     ownerId: string;
     hostOrganizationUnitId: string;
     status: string;
+    origin?: string;
     updatedAt: Date;
     aggregateVersion?: number;
     relationshipVersion?: number;
@@ -143,6 +145,10 @@ export function projectViewerAuthorizationV1(input: ProjectCapabilityInput): Vie
 
 function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; officer: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canMonitor: boolean; canOperate: boolean; canHeadDecide: boolean; canSign: boolean; canPi: boolean; inExecution: boolean; notInProject: boolean }): { code: AuthorizationDecisionCodeV1; reason: string } | null {
   if (action === "project.read" || action === "project.history.read") return input.canRead ? null : blocked("ACTION_NOT_GRANTED");
+  if (action === "project.historical-archive.manage") {
+    if (input.project.origin !== "historical_import") return blocked("WORKFLOW_STATE_DENIED");
+    return input.canOperate ? null : blocked("ACTION_NOT_GRANTED");
+  }
   if (action === "project.monitor") return input.canMonitor ? null : blocked("ACTION_NOT_GRANTED");
   if (action === "project.setup.configure" || action === "project.setup.confirm") return input.canOperate && input.project.status === PROJECT_STATUSES.preparing ? null : blocked(input.project.status === PROJECT_STATUSES.preparing ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");
   if (action === "project.plan.maintain") return input.canOperate && input.inExecution ? null : blocked(input.inExecution ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");

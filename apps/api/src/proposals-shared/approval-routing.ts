@@ -198,7 +198,8 @@ async function projectLeadershipConflictReason(
   });
   if (activeMember) return "member";
   const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true } });
-  if (!project?.proposalId) return "evaluation";
+  if (!project) return "evaluation";
+  if (!project.proposalId) return null;
   const reviewConflict = await new ProposalReviewAccessService(tx as unknown as PrismaService).resolveConflictForProposal(actor.id, project.proposalId, now);
   return reviewConflict.unresolved || reviewConflict.isAssignedReviewer || reviewConflict.hasPersistedReview ? "evaluation" : null;
 }
