@@ -6,24 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-10
+
 ### Added
 
-- Version tags (`v*`) publish pre-built `docmans-api` and `docmans-web` images to GHCR, and `docker-compose.ghcr.yml` runs a release from them (#84).
+- **IRB (Ethics) Council workflow:** data models and immutability triggers, council formation with pre-establishment data masking, member reviews, immutable secretary conclusion, certificate issuance and Word export, supplement requests and resubmission, plus leadership approval queue, dashboard, and notifications.
+- **Opt-in OpenAPI / Swagger documentation:** `/api/docs` (enabled only when `SWAGGER_ENABLED=true`, off by default) and DB-less `npm run openapi:export` (#85, #118).
+- **Management portfolios:** portfolio CRUD, auto-assignment, bulk assignment, and dedicated reviews tab.
+- **Scientific & related documents:** validity tracking, document versioning, centralized lookup tab for projects and conferences, and SSE real-time updates.
+- **Pre-built GHCR images:** version tags (`v*`) publish `docmans-api` and `docmans-web` images to GHCR, and `docker-compose.ghcr.yml` runs a release from them (#84, #105).
+
 ### Changed
 
-- **Breaking:** when `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME` and `INSTITUTION_OFFICE_NAME` are unset or empty, the API and web app now fall back to the neutral `DocManS Research Institute` / `DOCMANS` / `Research Management Office` instead of the original academy's names (#83).
+- **Breaking:** when `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME` and `INSTITUTION_OFFICE_NAME` are unset or empty, the API and web app now fall back to the neutral `DocManS Research Institute` / `DOCMANS` / `Research Management Office` instead of legacy built-in institution names (#83, #104).
+- Derived decision templates and modal titles from configured `INSTITUTION_*` settings (#103, #114).
+- Added the `clarity` institutional UI theme and refined role navigation and shell UX.
+- Neutralized remaining legacy institution placeholders, documentation examples, and test fixtures across UI, docs, and tests.
+
+### Fixed
+
+- Prioritized primary organization scope in auth user unit resolution, fixed missing module imports in `DocumentRealtimeModule`, hardened leadership conflict checks, stabilized SSE/DB tests, and cleaned up type-looseness casts.
+
+### Security
+
+- Patched transitive advisories via npm `overrides` (`minimatch` #116; `exceljs` `unzipper` and `archiver-utils` `glob` #117) and updated npm, GitHub Actions, and Docker dependencies (#100, #101, #102, #112).
+
+### Documentation & Maintenance
+
+- Added `ROADMAP.md`, `CITATION.cff`, `docs/openapi.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`, and updated README screenshots (#82).
 
 ### Upgrade notes
 
-- Deployments that relied on the old defaults must set all three `INSTITUTION_*` values in `.env` (the original values were `Học viện Quân y`, `HVQY`, `Phòng Khoa học quân sự`) and rebuild the web image. Otherwise new decision numbers use the `DOCMANS` suffix and titles, emails and exports show the placeholder name.
-
-### Documentation
-
-- Added `ROADMAP.md` (the README now links to it) and `CITATION.cff` for GitHub's "Cite this repository" button.
-
-### Maintenance
-
-- Added `.github/CODEOWNERS` so the maintainer is requested on every pull request, and `.github/dependabot.yml` for weekly npm, GitHub Actions, and Docker updates.
+- Run `npm run prisma:deploy` before starting the API (new migrations add management portfolios, scientific document versions, related documents, and the IRB council workflow).
+- Deployments that previously relied on the legacy built-in institution defaults must set all three `INSTITUTION_NAME`, `INSTITUTION_SHORT_NAME`, and `INSTITUTION_OFFICE_NAME` values in `.env` and rebuild the web image. Otherwise new decision numbers use the `DOCMANS` suffix and titles, emails, and exports show the placeholder names.
 
 ## [1.3.1] — 2026-11-29
 
@@ -98,7 +113,8 @@ First public release on GitHub. Versions 1.0.0 and 1.0.1 were internal deploymen
 - Hardened authentication, file handling, and nginx configuration.
 - File uploads are checked against allowed extensions, size limits, MIME type, and file signature.
 
-[Unreleased]: https://github.com/thanhdotien278/DocManS/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/thanhdotien278/DocManS/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/thanhdotien278/DocManS/compare/v1.3.1...v2.0.0
 [1.3.1]: https://github.com/thanhdotien278/DocManS/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/thanhdotien278/DocManS/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/thanhdotien278/DocManS/compare/v1.1.0...v1.2.0

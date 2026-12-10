@@ -6,7 +6,7 @@ import { createExpiredSessionCookie, createSessionCookie, readSessionCookie, ses
 
 // Chống giả mạo yêu cầu (apps/api/src/auth/csrf.ts): kiểu dữ liệu, nguồn gửi, mã CSRF gắn với phiên.
 
-const ORIGIN = "https://docmans.hvqy.test";
+const ORIGIN = "https://docmans.example.test";
 process.env.CSRF_SECRET = "kiem-thu-khoa-csrf-it-nhat-32-ky-tu-0123456789";
 process.env.NODE_ENV = "test";
 
@@ -45,7 +45,7 @@ test("nguồn gửi: thiếu, sai nguồn hoặc cross-site đều bị từ ch�
   assert.equal(missing.status, 403);
   assert.equal((await missing.json()).code, "CSRF_ORIGIN_REJECTED");
   assert.equal((await send("/api/v1/projects", { headers: { origin: "https://evil.example" } })).body.code, "CSRF_ORIGIN_REJECTED");
-  assert.equal((await send("/api/v1/projects", { headers: { origin: "https://docmans.hvqy.test.evil.example" } })).status, 403);
+  assert.equal((await send("/api/v1/projects", { headers: { origin: "https://docmans.example.test.evil.example" } })).status, 403);
   assert.equal((await send("/api/v1/projects", { headers: { origin: "null" } })).status, 403);
   assert.equal((await send("/api/v1/auth/login", { headers: { "sec-fetch-site": "cross-site" } })).body.code, "CSRF_ORIGIN_REJECTED");
   const viaReferer = await fetch(`${base}/api/v1/auth/login`, {

@@ -877,7 +877,7 @@ export function RelatedDocumentsSection({
                   <input
                     name="documentNumber"
                     maxLength={100}
-                    placeholder={t("VD: 1280/QĐ-HVQY")}
+                    placeholder={t("VD: 1280/QĐ-DOCMANS")}
                     value={documentNumber}
                     disabled={isSubmitting}
                     onChange={(event) => setDocumentNumber(event.target.value)}
@@ -903,7 +903,7 @@ export function RelatedDocumentsSection({
                   <input
                     name="issuingAuthority"
                     maxLength={255}
-                    placeholder={t("VD: Học viện Quân y, Ban tổ chức")}
+                    placeholder={t("VD: Cơ sở đào tạo, Ban tổ chức")}
                     value={issuingAuthority}
                     disabled={isSubmitting}
                     onChange={(event) => setIssuingAuthority(event.target.value)}

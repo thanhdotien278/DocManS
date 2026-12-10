@@ -678,8 +678,8 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
         entityId: approvedProject.id,
         documentKind: "DECISION",
         title: "Quyết định giao nhiệm vụ",
-        documentNumber: "1280/QĐ-HVQY",
-        issuingAuthority: "Học viện Quân y",
+        documentNumber: "1280/QĐ-DOCMANS",
+        issuingAuthority: "DocManS Research Institute",
         issuedDate: "2026-06-01"
       },
       projFile
@@ -1085,7 +1085,7 @@ function loadMergedEnDict() {
     const ctx = {
       exports: {},
       require(specifier) {
-        if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "Học viện Quân y" };
+        if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "DocManS Research Institute" };
         throw new Error(`Unexpected import in dict: ${specifier}`);
       }
     };
@@ -1443,14 +1443,14 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         documentKind: "PLAN",
         title: "Kế hoạch | 2026",
         documentNumber: "01/KH",
-        issuingAuthority: "Học viện Quân y",
+        issuingAuthority: "DocManS Research Institute",
         issuedDate: "2026-06-01T00:00:00.000Z",
         note: null,
         status: "ACTIVE",
         sourceMode: "SCIENTIFIC_DOCUMENT",
         scientificDocument: {
           id: "sd-1",
-          documentNumber: "01/KH-HVQY",
+          documentNumber: "01/KH-DOCMANS",
           title: "Kế hoạch tổng thể",
           category: "PLAN",
           status: "ACTIVE",
@@ -1498,7 +1498,7 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         documentKind: "DECISION",
         title: "Quyết định riêng",
         documentNumber: "1280/QĐ",
-        issuingAuthority: "Học viện Quân y",
+        issuingAuthority: "DocManS Research Institute",
         issuedDate: "2026-06-02T00:00:00.000Z",
         note: "Tệp nội bộ",
         status: "ACTIVE",
@@ -1679,7 +1679,7 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
               resolve([
                 {
                   id: "sd-plan-2026",
-                  documentNumber: "10/KH-HVQY",
+                  documentNumber: "10/KH-DOCMANS",
                   title: "Kế hoạch tổ chức HN 2026",
                   category: "PLAN",
                   issuingAuthority: "Phòng KHQS",
@@ -1695,7 +1695,7 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         return [
           {
             id: "sd-plan-2026",
-            documentNumber: "10/KH-HVQY",
+            documentNumber: "10/KH-DOCMANS",
             title: "Kế hoạch tổ chức HN 2026",
             category: "PLAN",
             issuingAuthority: "Phòng KHQS",
@@ -1879,7 +1879,7 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
       documentKind: "PLAN",
       title: "Kế hoạch tổ chức HN 2026",
       scientificDocumentId: "sd-plan-2026",
-      documentNumber: "10/KH-HVQY",
+      documentNumber: "10/KH-DOCMANS",
       issuingAuthority: "Phòng KHQS",
       issuedDate: "2026-04-15"
     });
@@ -2394,8 +2394,8 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
         entityLink: "/projects/proj-1",
         documentKind: "DECISION",
         title: "Quyết định giao nhiệm vụ",
-        documentNumber: "1280/QĐ-HVQY",
-        issuingAuthority: "Học viện Quân y",
+        documentNumber: "1280/QĐ-DOCMANS",
+        issuingAuthority: "DocManS Research Institute",
         issuedDate: "2026-06-01T00:00:00.000Z",
         note: null,
         status: "ACTIVE",
@@ -2425,7 +2425,7 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
         sourceMode: "SCIENTIFIC_DOCUMENT",
         scientificDocument: {
           id: "sd-1",
-          documentNumber: "02/KH-HVQY",
+          documentNumber: "02/KH-DOCMANS",
           title: "Kế hoạch KH&CN 2026",
           category: "PLAN",
           status: "ACTIVE",

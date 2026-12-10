@@ -516,7 +516,7 @@ describe("ScientificDocumentsService", () => {
     const created = await service.createDocument(
       staffActor,
       {
-        documentNumber: "12/KH-HVQY",
+        documentNumber: "12/KH-DOCMANS",
         title: "Kế hoạch KH&CN năm 2026",
         category: "PLAN",
         planYear: 2026,
@@ -1036,7 +1036,7 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
       await bfClient.query(
         `INSERT INTO "users" ("id", "username", "username_key", "display_name", "password_hash", "status", "system_role", "unit", "updated_at")
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
-        ["u-legacy", "legacy", "legacy", "Legacy Creator", "hash", "active", "SYSTEM_ADMIN", "HVQY"]
+        ["u-legacy", "legacy", "legacy", "Legacy Creator", "hash", "active", "SYSTEM_ADMIN", "DOCMANS"]
       );
       await bfClient.query(
         `INSERT INTO "scientific_documents" ("id", "document_number", "title", "category", "file_name", "file_size", "mime_type", "storage_object_key", "created_by_id")
@@ -1107,7 +1107,7 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
         documentNumber: "KH-2026-01",
         title: "Kế hoạch NCKH 2026",
         category: "PLAN",
-        issuingAuthority: "Học viện Quân y",
+        issuingAuthority: "DocManS Research Institute",
         planYear: 2026,
         expiryDate: "2026-12-31",
         organizationUnitId: unit.id,
@@ -1145,7 +1145,7 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
     const listRes = await service.listDocuments(resActor, {
       category: "PLAN",
       planYear: 2026,
-      issuingAuthority: "Quân y",
+      issuingAuthority: "Research Institute",
       organizationUnitId: unit.id
     });
     assert.equal(listRes.length, 1);
@@ -1225,7 +1225,7 @@ function loadDictFile(relativePath) {
   const context = {
     exports: {},
     require(specifier) {
-      if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "Học viện Quân y" };
+      if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "DocManS Research Institute" };
       throw new Error(`Unexpected import: ${specifier}`);
     }
   };

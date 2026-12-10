@@ -1,7 +1,7 @@
 # DocManS Domain Context
 
-DocManS is the internal research-management system for the Military Medical
-Academy. It manages research proposals from intake through decision, the
+DocManS is the internal research-management system for an academic research
+institution. It manages research proposals from intake through decision, the
 approved projects that follow, and the supporting records needed to operate
 those processes. `DocManS` is the canonical system name; `RTMS` is a legacy
 alias and must not introduce a separate domain or permission model.

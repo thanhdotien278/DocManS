@@ -105,7 +105,7 @@ test("conference input keeps deadlines in order and invitations need a unit when
 });
 
 test("invitation mail carries time and location, deadlines for speakers, and escapes HTML", () => {
-  const facts = { title: "Hội nghị <KH>", location: "Hội trường A", startsAt: new Date("2030-03-01T17:00:00Z"), endsAt: new Date("2030-03-02T16:59:59Z"), responseDeadline: null, abstractDeadline: new Date("2030-01-10T16:59:59Z"), fullPaperDeadline: new Date("2030-02-10T16:59:59Z"), hostUnitName: "Học viện Quân y" };
+  const facts = { title: "Hội nghị <KH>", location: "Hội trường A", startsAt: new Date("2030-03-01T17:00:00Z"), endsAt: new Date("2030-03-02T16:59:59Z"), responseDeadline: null, abstractDeadline: new Date("2030-01-10T16:59:59Z"), fullPaperDeadline: new Date("2030-02-10T16:59:59Z"), hostUnitName: "DocManS Research Institute" };
   const speaker = renderConferenceMailText({ kind: "invitation", conference: facts, recipient: { fullName: "Nguyễn A", academicTitle: "PGS.TS", kind: "speaker" }, responseUrl: "https://app/conference-invitation?token=abc" });
   assert.match(speaker, /Kính gửi PGS.TS Nguyễn A/);
   assert.match(speaker, /Thời gian: 02\/03\/2030 – 02\/03\/2030|Thời gian: 02\/03\/2030/);

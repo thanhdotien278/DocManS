@@ -1041,7 +1041,7 @@ export function ScientificDocumentsPanel() {
               </label>
               <label className="field">
                 <span>{t("Cơ quan ban hành")}</span>
-                <input name="issuingAuthority" maxLength={255} placeholder={t("VD: Bộ Khoa học và Công nghệ, Học viện Quân y")} defaultValue={editing?.issuingAuthority ?? ""} />
+                <input name="issuingAuthority" maxLength={255} placeholder={t("VD: Bộ Khoa học và Công nghệ, Cơ sở đào tạo")} defaultValue={editing?.issuingAuthority ?? ""} />
               </label>
               <label className="field">
                 <span>{t("Năm kế hoạch")}</span>

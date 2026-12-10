@@ -390,7 +390,7 @@ export const EN: Record<string, string> = {
   "Mục phân loại *": "Category *",
   "Tên gọi / Trích yếu văn bản *": "Title / Subject of the document *",
   "Cơ quan ban hành": "Issuing authority",
-  "VD: Bộ Khoa học và Công nghệ, Học viện Quân y": "e.g. Ministry of Science and Technology, Military Medical Academy",
+  "VD: Bộ Khoa học và Công nghệ, Cơ sở đào tạo": "e.g. Ministry of Science and Technology, Research Institute",
   "Mô tả / Tóm tắt nội dung": "Description / Content summary",
   "Thay tệp đính kèm (để trống nếu giữ tệp hiện tại: {name})": "Replace attachment (leave empty to keep the current file: {name})",
   "Tệp đính kèm *": "Attachment *",

@@ -28,9 +28,9 @@ const adminUser = {
   role: "system-admin",
   systemRole: "SYSTEM_ADMIN",
   roleLabel: "Quản trị hệ thống",
-  unit: "Học viện Quân y",
+  unit: "DocManS Research Institute",
   roles: ["system-admin"],
-  organizationScopes: [{ id: "org-hvqy", code: "HVQY", name: "Học viện Quân y" }]
+  organizationScopes: [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute" }]
 };
 
 const staffUser = {

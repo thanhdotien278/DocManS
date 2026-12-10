@@ -1430,7 +1430,7 @@ function loadMiscEnDict() {
   const ctx = {
     exports: {},
     require(specifier) {
-      if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "Học viện Quân y" };
+      if (specifier === "@/lib/institution") return { INSTITUTION_NAME: "DocManS Research Institute" };
       throw new Error(`Unexpected import in misc dict: ${specifier}`);
     }
   };

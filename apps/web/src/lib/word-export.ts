@@ -109,7 +109,7 @@ export async function exportHtmlToWord({ filename, title, contentHtml, orientati
 
 const fileCode = (code?: string | null) => (code || "chua_co_ma").replace(/[^a-zA-Z0-9]/g, "_");
 
-/** Quyết định thành lập Hội đồng tư vấn tuyển chọn, đánh giá xét duyệt thuyết minh đề tài (mẫu QĐ 1273/QĐ-HVQY). */
+/** Quyết định thành lập Hội đồng tư vấn tuyển chọn, đánh giá xét duyệt thuyết minh đề tài. */
 export function exportCouncilDecisionWord(proposal: CouncilDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_${fileCode(proposal.code)}`,
@@ -118,7 +118,7 @@ export function exportCouncilDecisionWord(proposal: CouncilDecisionInput) {
   });
 }
 
-/** Quyết định phê duyệt đề tài và kinh phí thực hiện (mẫu QĐ 4626/QĐ-HVQY & TT 14/2022/TT-BQP). */
+/** Quyết định phê duyệt đề tài và kinh phí thực hiện (TT 14/2022/TT-BQP). */
 export function exportProposalApprovalDecisionWord(proposal: ApprovalDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_phe_duyet_de_tai_${fileCode(proposal.code)}`,
@@ -127,7 +127,7 @@ export function exportProposalApprovalDecisionWord(proposal: ApprovalDecisionInp
   });
 }
 
-/** Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN của đề tài (mẫu QĐ 4626/QĐ-HVQY). */
+/** Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN của đề tài. */
 export function exportProductPanelDecisionWord(input: ProductPanelDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_To_tham_dinh_${fileCode(input.project.code)}`,
@@ -136,7 +136,7 @@ export function exportProductPanelDecisionWord(input: ProductPanelDecisionInput)
   });
 }
 
-/** Quyết định thành lập Hội đồng đánh giá, nghiệm thu đề tài KH&CN (mẫu QĐ 4626/QĐ-HVQY). */
+/** Quyết định thành lập Hội đồng đánh giá, nghiệm thu đề tài KH&CN. */
 export function exportAcceptanceCouncilDecisionWord(input: AcceptanceCouncilDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_nghiem_thu_${fileCode(input.project.code)}`,

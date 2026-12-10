@@ -1,6 +1,6 @@
 # Adapting DocManS for another institution
 
-DocManS was built for the research-management office of one Vietnamese military medical academy, but the workflow it models (proposal intake, review, approval, project tracking, acceptance, liquidation) is common to most academies, universities, and schools. This guide lists what you configure after installation, what is fixed by design, and what is still hard-coded.
+DocManS was built for the research-management office of an institutional research organization, and the workflow it models (proposal intake, review, approval, project tracking, acceptance, liquidation) is common to most academies, universities, and schools. This guide lists what you configure after installation, what is fixed by design, and what is still hard-coded.
 
 Install and seed the system first by following **Getting Started** in the [README](../README.md). Everything below assumes you are signed in as a system administrator (`SYSTEM_ADMIN`).
 
@@ -104,8 +104,8 @@ Numbers are allocated atomically per scope and per calendar year (Vietnam time) 
 | Document | Format | Example |
 | --- | --- | --- |
 | Proposal code | `<year>-<host unit code>-<NNN>` | `2026-KHTH-001` |
-| Decision (quyết định), when not typed in manually | `<NNN>/QĐ-<short name>/<year>` | `012/QĐ-HVQY/2026` |
-| Liquidation minutes | `<N>/BBTL-<short name>/<year>` | `3/BBTL-HVQY/2026` |
+| Decision (quyết định), when not typed in manually | `<NNN>/QĐ-<short name>/<year>` | `012/QĐ-DOCMANS/2026` |
+| Liquidation minutes | `<N>/BBTL-<short name>/<year>` | `3/BBTL-DOCMANS/2026` |
 
 Decision numbers can always be entered by hand; a manually entered number is checked for duplicates and the counter skips it. The short name comes from `INSTITUTION_SHORT_NAME` (section 5).
 
@@ -139,7 +139,7 @@ Các hạng mục sau **không còn** bị gắn cứng (đã xử lý theo issu
 
 - **Căn cứ pháp lý trong quyết định**: `DECISION_BASES` trong `apps/web/src/lib/decision-document.ts` dẫn các văn bản khung chung của Việt Nam và để trống căn cứ quy chế (số/ngày … của &lt;institution&gt;) để nơi ban hành điền khi ký. Không còn trích dẫn quy chế riêng của đơn vị gốc; sửa trực tiếp hằng số nếu đơn vị bạn muốn trích dẫn cố định.
 - **Đơn vị đề nghị và các điều khoản thi hành trong quyết định**: lấy theo `INSTITUTION_OFFICE_NAME` ("Thủ trưởng &lt;office&gt;"), đồng nhất với cơ quan được nêu ở các điều thi hành của mẫu quyết định.
-- **Tiêu đề hộp thoại**: các hộp thoại quyết định không còn in số hiệu mẫu (ví dụ "Mẫu QĐ 4626/QĐ-HVQY"); mỗi hộp thoại hiện tên văn bản trung tính kèm tên đơn vị đã cấu hình.
+- **Tiêu đề hộp thoại**: các hộp thoại quyết định không còn in số hiệu mẫu cũ gắn cứng; mỗi hộp thoại hiện tên văn bản trung tính kèm tên đơn vị đã cấu hình.
 - **Tham chiếu mẫu biểu**: bố cục quyết định vẫn mô phỏng các mẫu của đơn vị gốc; lịch sử đó chỉ còn ở comment trong mã nguồn, không xuất hiện trong văn bản sinh ra hay giao diện.
 
 Vẫn còn gắn cứng:
@@ -152,7 +152,7 @@ Vẫn còn gắn cứng:
 To find the remaining occurrences:
 
 ```bash
-rg -n "Học viện Quân y|HVQY" apps/api/src apps/web/src
+rg -n "<your-legacy-term>" apps/api/src apps/web/src
 ```
 
 If you adapt DocManS for your institution, please share what you had to change in an issue. It helps decide what to make configurable next.

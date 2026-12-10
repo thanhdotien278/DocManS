@@ -51,7 +51,7 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
         requests: [],
         reports: [],
         ethicsDossier: { id: "ed-4", status: "submitted", version: 1, submittedAt: "2026-11-10T00:00:00.000Z" },
-        irbSummary: { councilId: "c-4", roundNumber: 1, status: "established", plannedMeetingDate: null, establishedAt: "2026-11-12T00:00:00.000Z", establishmentDecisionNumber: "QĐ-01", finalizedConclusion: { revision: 1, decision: "approved", finalizedAt: "2026-11-13T00:00:00.000Z" }, certificate: { id: "cert-4", certificateNumber: "IRB-HVQY-2026-001", issuedAt: "2026-11-14T00:00:00.000Z", validFrom: "2026-11-14T00:00:00.000Z", validUntil: "2027-11-14T00:00:00.000Z" }, pendingApproval: null },
+        irbSummary: { councilId: "c-4", roundNumber: 1, status: "established", plannedMeetingDate: null, establishedAt: "2026-11-12T00:00:00.000Z", establishmentDecisionNumber: "QĐ-01", finalizedConclusion: { revision: 1, decision: "approved", finalizedAt: "2026-11-13T00:00:00.000Z" }, certificate: { id: "cert-4", certificateNumber: "IRB-DOCMANS-2026-001", issuedAt: "2026-11-14T00:00:00.000Z", validFrom: "2026-11-14T00:00:00.000Z", validUntil: "2027-11-14T00:00:00.000Z" }, pendingApproval: null },
         viewerAuthorization: { allowedActions: [] }
       }
     ],

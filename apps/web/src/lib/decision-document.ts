@@ -1,6 +1,6 @@
 /**
- * Quyết định của Giám đốc Học viện theo mẫu Phòng KHQS (QĐ 4626/QĐ-HVQY, QĐ 1273/QĐ-HVQY):
- * quốc hiệu, số "…/QĐ-HVQY", trích yếu nêu tên và mã số đề tài, các căn cứ, điều khoản, nơi nhận,
+ * Quyết định của Giám đốc Học viện theo mẫu Phòng KHQS:
+ * quốc hiệu, số "…/QĐ-<SHORT_NAME>", trích yếu nêu tên và mã số đề tài, các căn cứ, điều khoản, nơi nhận,
  * người ký (chức danh, cấp bậc họ tên) và các phụ lục trang riêng. Một HTML dùng cho cả xem / in trên
  * trình duyệt lẫn Word. Chưa có số, ngày, người ký thì để trống cho văn thư, người ký điền.
  */
@@ -13,7 +13,7 @@ export function esc(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-/** Căn cứ dùng chung của các quyết định KH&CN (theo mẫu QĐ 1273/QĐ-HVQY, QĐ 4626/QĐ-HVQY). */
+/** Căn cứ dùng chung của các quyết định KH&CN. */
 export const DECISION_BASES = {
   law: "Căn cứ Luật Khoa học, công nghệ và Đổi mới sáng tạo số 93/2025/QH15 ngày 27/6/2025;",
   charter: "Căn cứ Thông tư 14/2022/TT-BQP ngày 01/02/2022 của Bộ Quốc phòng ban hành Điều lệ công tác khoa học và công nghệ Quân đội nhân dân Việt Nam;",
@@ -77,14 +77,14 @@ export function signerLine(displayName?: string | null) {
   return parts.name ? officialName({ militaryRank: parts.militaryRank, name: parts.name }) : "";
 }
 
-/** Đơn vị trong Học viện ghi kèm "Học viện Quân y": "Khoa Toán – Tin học, Học viện Quân y". */
+/** Đơn vị trong Học viện ghi kèm tên đơn vị triển khai: "Khoa Toán – Tin học, <INSTITUTION_NAME>". */
 export function academyUnit(unit?: string | null) {
   const value = unit?.trim();
   if (!value) return BLANK;
   return mentionsInstitution(value) ? value : `${value}, ${INSTITUTION_NAME}`;
 }
 
-/** "Số: 4626 /QĐ-HVQY": số văn thư cấp đã có ký hiệu thì giữ nguyên, chỉ có số thì thêm ký hiệu, chưa có thì để trống. */
+/** "Số: 4626 /QĐ-<SHORT_NAME>": số văn thư cấp đã có ký hiệu thì giữ nguyên, chỉ có số thì thêm ký hiệu, chưa có thì để trống. */
 export function decisionNumberLine(number?: string | null) {
   const value = number?.trim();
   if (!value) return `Số:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/QĐ-${esc(INSTITUTION_SHORT_NAME)}`;
@@ -109,7 +109,7 @@ export function shortDate(value?: string | null) {
   return Number.isNaN(date.valueOf()) ? BLANK : new Intl.DateTimeFormat("vi-VN", { timeZone: value.length === 10 ? "UTC" : "Asia/Ho_Chi_Minh", day: "2-digit", month: "numeric", year: "numeric" }).format(date);
 }
 
-/** "“…”; Mã số: …; Chủ nhiệm đề tài: …; Đơn vị: …, Học viện Quân y" — đã escape. */
+/** "“…”; Mã số: …; Chủ nhiệm đề tài: …; Đơn vị: …, <INSTITUTION_NAME>" — đã escape. */
 export function topicClause(input: { title: string; code?: string | null; piName?: string | null; unitName?: string | null }) {
   return `“${esc(input.title)}”; Mã số: ${esc(input.code || BLANK)}; Chủ nhiệm đề tài: ${esc(officialNameFromDisplay(input.piName) || BLANK)}; Đơn vị: ${esc(academyUnit(input.unitName))}`;
 }

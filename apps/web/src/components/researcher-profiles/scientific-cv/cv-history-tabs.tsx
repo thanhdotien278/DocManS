@@ -29,7 +29,7 @@ export function CvEducationTab({ draft, editable, errors, onChange }: CvHistoryT
       columns={[
         { key: "degreeLevel", label: "Bậc đào tạo *", required: true, options: degreeLevels },
         { key: "major", label: "Ngành đào tạo (Chuyên ngành) *", header: "Ngành", required: true, maxLength: 1000, placeholder: "Y đa khoa, Dược, v.v." },
-        { key: "institution", label: "Cơ sở đào tạo *", required: true, maxLength: 1000, placeholder: "Học viện Quân y, ĐH Y Hà Nội..." },
+        { key: "institution", label: "Cơ sở đào tạo *", required: true, maxLength: 1000, placeholder: "VD: Đại học Y Hà Nội, Học viện..." },
         { key: "startYear", label: "Năm bắt đầu", type: "number", options: years, table: false },
         { key: "graduationYear", label: "Năm tốt nghiệp", header: "Thời gian", type: "number", options: years, cell: (row) => row.startYear || row.graduationYear ? `${row.startYear ?? "—"} – ${row.graduationYear ?? "—"}` : "—" },
         { key: "trainingMode", label: "Hình thức đào tạo", options: trainingModes, cell: (row) => row.trainingMode || "—" }

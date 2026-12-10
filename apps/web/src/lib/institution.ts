@@ -6,7 +6,7 @@ export const INSTITUTION_NAME = process.env.NEXT_PUBLIC_INSTITUTION_NAME?.trim()
 export const INSTITUTION_SHORT_NAME = process.env.NEXT_PUBLIC_INSTITUTION_SHORT_NAME?.trim() || "DOCMANS";
 export const RESEARCH_OFFICE_NAME = process.env.NEXT_PUBLIC_INSTITUTION_OFFICE_NAME?.trim() || "Research Management Office";
 
-/** Dạng in hoa cho tiêu đề văn bản: "HỌC VIỆN QUÂN Y". */
+/** Dạng in hoa cho tiêu đề văn bản: "DOCMANS RESEARCH INSTITUTE". */
 export const INSTITUTION_NAME_UPPER = INSTITUTION_NAME.toLocaleUpperCase("vi");
 export const RESEARCH_OFFICE_NAME_UPPER = RESEARCH_OFFICE_NAME.toLocaleUpperCase("vi");
 

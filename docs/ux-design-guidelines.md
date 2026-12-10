@@ -4,11 +4,11 @@
 
 Tài liệu này quy định các nguyên tắc UX/UI bắt buộc khi thiết kế hệ thống Research Topic Management System (RTMS).
 
-RTMS là một module nghiệp vụ nằm trong hệ sinh thái website Học viện Quân y, vì vậy giao diện phải kế thừa nhận diện hiện có của website chính, đồng thời đáp ứng nhu cầu quản trị nội bộ với dữ liệu dày, nhiều vai trò và nhiều trạng thái xử lý.
+RTMS là một module nghiệp vụ nằm trong hệ sinh thái website của đơn vị triển khai, vì vậy giao diện phải kế thừa nhận diện hiện có của website chính, đồng thời đáp ứng nhu cầu quản trị nội bộ với dữ liệu dày, nhiều vai trò và nhiều trạng thái xử lý.
 
 Mục tiêu thiết kế:
 
-- Đồng nhất với hình ảnh website Học viện Quân y.
+- Đồng nhất với nhận diện thương hiệu của đơn vị triển khai.
 - Tạo cảm giác chính thống, nghiêm túc, tin cậy, phù hợp môi trường quân y và học thuật.
 - Ưu tiên hiệu quả thao tác, khả năng đọc dữ liệu, theo dõi trạng thái và xử lý công việc.
 - Giảm sai sót trong các luồng nghiệp vụ quan trọng như nộp hồ sơ, đánh giá, phê duyệt, giao việc và theo dõi tiến độ.
@@ -35,7 +35,7 @@ Cần tránh:
 
 ### 3.1 Nguyên Tắc Màu Sắc
 
-Màu sắc của RTMS phải ưu tiên kế thừa website Học viện Quân y:
+Màu sắc của RTMS phải ưu tiên kế thừa nhận diện thương hiệu của đơn vị triển khai:
 
 - Xanh lá đậm là màu nhận diện chính.
 - Trắng và xám xanh nhạt là nền giao diện.
@@ -324,7 +324,7 @@ Cần tránh:
 
 Trước khi chốt một màn hình UX/UI, cần kiểm tra:
 
-- Màn hình có kế thừa màu xanh, trắng, vàng huy hiệu của website Học viện Quân y không.
+- Màn hình có kế thừa màu xanh, trắng, vàng huy hiệu của nhận diện đơn vị triển khai không.
 - Có phù hợp cảm giác chính thống, quân y, học thuật, nội bộ không.
 - Có ưu tiên việc cần xử lý và trạng thái nghiệp vụ trước nội dung trang trí không.
 - Bảng, form, bộ lọc, badge trạng thái có nhất quán với các màn hình khác không.

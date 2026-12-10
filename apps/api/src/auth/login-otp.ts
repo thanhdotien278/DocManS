@@ -54,7 +54,7 @@ export function hashLoginOtp(challengeId: string, code: string) {
   return createHash("sha256").update(`login-otp:${challengeId}:${code}`).digest("hex");
 }
 
-/** "nguyenvan.a@vmmu.edu.vn" → "ng•••••••@vmmu.edu.vn": đủ để người dùng nhận ra hộp thư, không lộ địa chỉ. */
+/** "nguyenvan.a@example.edu.vn" → "ng•••••••@example.edu.vn": đủ để người dùng nhận ra hộp thư, không lộ địa chỉ. */
 export function maskEmail(email: string) {
   const [local, domain] = email.split("@");
   if (!domain) return "•••";

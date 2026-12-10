@@ -120,7 +120,7 @@ describe("KHQS periodic report domain & Excel export", () => {
     const proj = sampleProject({ id: "nat-inj", title: "=SUM(A1)", scopeSnapshot: { proposalTypeCode: "national-level" } });
     const tables = buildTables([proj], 2026, "H1", {});
     const manual = readManualTables({
-      kq3: [{ name: "+CMD()", host: "HVQY", partner: "Đối tác", totalBudget: 120 }],
+      kq3: [{ name: "+CMD()", host: "DOCMANS", partner: "Đối tác", totalBudget: 120 }],
       kq4: [{ section: "project", fundSource: "defense", name: "PTN A", totalInvestment: 500 }],
       kq6: [{ section: "training", task: "compile", name: "Giáo trình B", compiled: "done", compileBudget: 30 }],
       overrides: {}
@@ -214,7 +214,7 @@ describe("KhqsReportsService RBAC, optimistic locking & audit log", () => {
     const tp = actor("tp", "RESEARCH_MANAGEMENT_HEAD");
     const saved = await service.save(tp, "2026", "H1", {
       version: 0,
-      narrative: readNarrative({ documentNumber: "15/BC-HVQY", situation: "Ổn định" }),
+      narrative: readNarrative({ documentNumber: "15/BC-DOCMANS", situation: "Ổn định" }),
       manual: { kq3: [{ name: "Hợp tác 1" }], kq4: [], kq6: [] },
       overrides: {}
     });

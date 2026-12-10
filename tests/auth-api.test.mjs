@@ -22,7 +22,7 @@ const activeUser = {
   role: "system-admin",
   roleLabel: "Quản trị hệ thống",
   systemRole: "SYSTEM_ADMIN",
-  unit: "Học viện Quân y"
+  unit: "DocManS Research Institute"
 };
 
 function safeUser(user = activeUser) {
@@ -373,8 +373,8 @@ describe("auth API behavior", () => {
                 isPrimary: true,
                 organizationUnit: {
                   id: "org-root",
-                  code: "HVQY",
-                  name: "Học viện Quân y",
+                  code: "DOCMANS",
+                  name: "DocManS Research Institute",
                   status: "active"
                 }
               }
@@ -387,9 +387,9 @@ describe("auth API behavior", () => {
     const user = await authStore.findUserById("user-1");
 
     assert.equal(user.systemRole, "SYSTEM_ADMIN");
-    assert.deepEqual(user.organizationScopes, [{ id: "org-root", code: "HVQY", name: "Học viện Quân y" }]);
+    assert.deepEqual(user.organizationScopes, [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute" }]);
     assert.deepEqual(authStore.toSafeUser(user).organizationScopes, [
-      { id: "org-root", code: "HVQY", name: "Học viện Quân y" }
+      { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute" }
     ]);
   });
 
@@ -454,7 +454,7 @@ describe("auth API behavior", () => {
             ...activeUser,
             systemRole: null,
             roleAssignments: [{ isPrimary: true, role: { code: "reviewer", label: "Reviewer", status: "active" } }],
-            organizationScopes: [{ isPrimary: true, organizationUnit: { id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" } }]
+            organizationScopes: [{ isPrimary: true, organizationUnit: { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" } }]
           };
         }
       }
