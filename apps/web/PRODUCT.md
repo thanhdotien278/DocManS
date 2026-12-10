@@ -34,7 +34,7 @@ An operational control surface for research administration, not a form repositor
 - Ten system roles plus record-scoped relationships (PI, topic secretary, member) and assignments (reviewer, council, ethics, task). The backend is authoritative; UI capability data only explains, it never grants.
 - Status changes are domain actions with confirmations and reasons, never free field edits.
 - Must work at 360, 390, 430, 768, 1024 and 1440 px. Dense tables may scroll horizontally inside their container; the page never does.
-- Stack is fixed: Next.js 15 App Router, React 19, one global stylesheet (`src/app/globals.css`) with CSS custom properties; no Tailwind or CSS-in-JS. Tokens mirrored in `packages/ui-tokens`.
+- Stack is fixed: Next.js 16 App Router, React 19, one global stylesheet (`src/app/globals.css`) with CSS custom properties; no Tailwind or CSS-in-JS. Tokens mirrored in `packages/ui-tokens`.
 - Source guard: the words `demo`, `mock`, `mô phỏng`, `giả lập`, `test data` are forbidden anywhere under `apps/web/src`.
 
 ## Brand Commitments
