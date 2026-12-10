@@ -18,8 +18,8 @@ const adminUser = {
   role: "system-admin",
   roleLabel: "Quản trị hệ thống",
   systemRole: "SYSTEM_ADMIN",
-  unit: "Học viện Quân y",
-  organizationScopes: [{ id: "org-root", code: "HVQY", name: "Học viện Quân y" }]
+  unit: "DocManS Research Institute",
+  organizationScopes: [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute" }]
 };
 
 const staffUser = {
@@ -93,10 +93,10 @@ function createAdminPrisma() {
     },
     organizationUnit: {
       async findMany() {
-        return store.units ?? [{ id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" }];
+        return store.units ?? [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" }];
       },
       async findUnique({ where }) {
-        const units = store.units ?? [{ id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" }];
+        const units = store.units ?? [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" }];
         return units.find((unit) => unit.id === where.id || unit.code === where.code) ?? null;
       },
       async create({ data }) {
@@ -105,7 +105,7 @@ function createAdminPrisma() {
         return record;
       },
       async update({ where, data }) {
-        const current = store.units ?? [{ id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" }];
+        const current = store.units ?? [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" }];
         const index = current.findIndex((unit) => unit.id === where.id);
         current[index] = { ...current[index], ...data, updatedAt: new Date() };
         store.units = current;
@@ -381,7 +381,7 @@ describe("admin foundation API behavior", () => {
     await service.createUser(adminUser, { ...input, username: "tb.one", displayName: "TB One" });
     await assert.rejects(() => service.createUser(adminUser, { ...input, username: "tb.two", displayName: "TB Two" }), { name: "ConflictException" });
 
-    prisma.store.users.push({ id: "other", username: "other", usernameKey: "other", displayName: "Other", status: "active", systemRole: "RESEARCHER_INTERNAL_USER", unit: "Học viện Quân y" });
+    prisma.store.users.push({ id: "other", username: "other", usernameKey: "other", displayName: "Other", status: "active", systemRole: "RESEARCHER_INTERNAL_USER", unit: "DocManS Research Institute" });
     await assert.rejects(() => service.updateUser(adminUser, "other", { systemRole: "RESEARCH_BOARD_HEAD" }), { name: "ConflictException" });
     assert.equal(prisma.store.users.find((user) => user.id === "other").systemRole, "RESEARCHER_INTERNAL_USER");
   });
@@ -389,7 +389,7 @@ describe("admin foundation API behavior", () => {
   it("keeps the last active SYSTEM_ADMIN and leaves pending registrations to the approval flow", async () => {
     const prisma = createAdminPrisma();
     const service = new AdminUsersService(prisma, createAuditLog(), createPasswordService());
-    const base = { displayName: "U", unit: "Học viện Quân y" };
+    const base = { displayName: "U", unit: "DocManS Research Institute" };
     prisma.store.users.push(
       { ...base, id: "admin-1", username: "admin-1", usernameKey: "admin-1", status: "active", systemRole: "SYSTEM_ADMIN" },
       { ...base, id: "pending", username: "pending", usernameKey: "pending", status: "pending_approval", systemRole: "RESEARCHER_INTERNAL_USER" }
@@ -449,7 +449,7 @@ describe("admin foundation API behavior", () => {
       role: "system-admin",
       roleLabel: "Quản trị hệ thống",
       systemRole: "SYSTEM_ADMIN",
-      unit: "Học viện Quân y",
+      unit: "DocManS Research Institute",
       passwordHash: "secret"
     });
     await assert.rejects(() => service.updateUser(adminUser, "target-user", { systemRole: "ROLE_ADMIN" }), {
@@ -557,7 +557,7 @@ describe("admin foundation API behavior", () => {
       { id: "role-staff", code: "scientific-management", label: "Chuyên viên", status: "active" }
     ];
     prisma.store.units = [
-      { id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" },
+      { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" },
       { id: "org-child", code: "KHOA", name: "Khoa chuyên môn", status: "active" }
     ];
     prisma.store.users.push({
@@ -569,9 +569,9 @@ describe("admin foundation API behavior", () => {
       role: "system-admin",
       roleLabel: "Quản trị hệ thống",
       systemRole: "SYSTEM_ADMIN",
-      unit: "Học viện Quân y",
+      unit: "DocManS Research Institute",
       passwordHash: "secret"
-    }, { id: "other-admin", username: "other-admin", displayName: "Other Admin", status: "active", systemRole: "SYSTEM_ADMIN", unit: "Học viện Quân y" });
+    }, { id: "other-admin", username: "other-admin", displayName: "Other Admin", status: "active", systemRole: "SYSTEM_ADMIN", unit: "DocManS Research Institute" });
 
     await service.updateUser(adminUser, "target-user", {
       displayName: "Updated Target",
@@ -597,7 +597,7 @@ describe("admin foundation API behavior", () => {
     const auditLog = createAuditLog();
     const service = new AdminUsersService(prisma, auditLog, createPasswordService());
     prisma.store.units = [
-      { id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" },
+      { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" },
       { id: "org-child", code: "KHOA", name: "Khoa chuyên môn", status: "active" }
     ];
     prisma.store.users.push({
@@ -607,9 +607,9 @@ describe("admin foundation API behavior", () => {
       displayName: "Target",
       status: "active",
       systemRole: "SYSTEM_ADMIN",
-      unit: "Học viện Quân y",
+      unit: "DocManS Research Institute",
       passwordHash: "secret"
-    }, { id: "other-admin", username: "other-admin", displayName: "Other Admin", status: "active", systemRole: "SYSTEM_ADMIN", unit: "Học viện Quân y" });
+    }, { id: "other-admin", username: "other-admin", displayName: "Other Admin", status: "active", systemRole: "SYSTEM_ADMIN", unit: "DocManS Research Institute" });
     prisma.store.organizationScopes.push({ userId: "target-user", organizationUnitId: "org-root", isPrimary: true });
     prisma.store.failNextScopeCreate = true;
 
@@ -625,7 +625,7 @@ describe("admin foundation API behavior", () => {
 
     assert.deepEqual(
       { systemRole: prisma.store.users[0].systemRole, status: prisma.store.users[0].status, unit: prisma.store.users[0].unit },
-      { systemRole: "SYSTEM_ADMIN", status: "active", unit: "Học viện Quân y" }
+      { systemRole: "SYSTEM_ADMIN", status: "active", unit: "DocManS Research Institute" }
     );
     assert.deepEqual(prisma.store.organizationScopes, [{ userId: "target-user", organizationUnitId: "org-root", isPrimary: true }]);
     assert.deepEqual(auditLog.records, []);
@@ -635,13 +635,13 @@ describe("admin foundation API behavior", () => {
     const prisma = createAdminPrisma();
     const service = new AdminUsersService(prisma, createAuditLog(), createPasswordService());
     prisma.store.units = [
-      { id: "org-root", code: "HVQY", name: "Học viện Quân y", status: "active" },
+      { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" },
       { id: "org-child", code: "KHOA", name: "Khoa chuyên môn", status: "active" },
       { id: "org-explicit", code: "KHQS", name: "Phòng KHQS", status: "active" }
     ];
     prisma.store.users.push({
       id: "target-user", username: "target", usernameKey: "target", displayName: "Target", status: "active",
-      systemRole: "SYSTEM_ADMIN", unit: "Học viện Quân y", passwordHash: "secret"
+      systemRole: "SYSTEM_ADMIN", unit: "DocManS Research Institute", passwordHash: "secret"
     });
     prisma.store.organizationScopes.push(
       { userId: "target-user", organizationUnitId: "org-root", isPrimary: true },

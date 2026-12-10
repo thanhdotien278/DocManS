@@ -49,7 +49,7 @@ function createFakes({ mailFail = false } = {}) {
   return { rows, sent, service: new LoginOtpService(prisma, mail, new AuthRateLimitService()) };
 }
 
-const user = { id: "u1", username: "admin", displayName: "Quản trị", systemRole: "SYSTEM_ADMIN", status: "active", credentialVersion: 3, credentialEmail: "admin@vmmu.edu.vn", loginOtpEnabled: false };
+const user = { id: "u1", username: "admin", displayName: "Quản trị", systemRole: "SYSTEM_ADMIN", status: "active", credentialVersion: 3, credentialEmail: "admin@example.edu.vn", loginOtpEnabled: false };
 const readCode = (html) => html.match(/letter-spacing:4px">(\d{6})</)[1];
 
 describe("xác thực hai lớp qua thư (apps/api/src/auth/login-otp.ts)", () => {
@@ -66,7 +66,7 @@ describe("xác thực hai lớp qua thư (apps/api/src/auth/login-otp.ts)", () =
     assert.equal(loginOtpApplies({ systemRole: "RESEARCHER_INTERNAL_USER", loginOtpEnabled: false }, "required-roles"), false);
     assert.equal(loginOtpApplies({ systemRole: "RESEARCHER_INTERNAL_USER", loginOtpEnabled: true }, "required-roles"), true);
     assert.equal(loginOtpApplies({ systemRole: "SYSTEM_ADMIN", loginOtpEnabled: true }, "off"), false);
-    assert.equal(maskEmail("nguyenvan.a@vmmu.edu.vn"), "ng•••••••••@vmmu.edu.vn");
+    assert.equal(maskEmail("nguyenvan.a@example.edu.vn"), "ng•••••••••@example.edu.vn");
   });
 
   it("gửi mã 6 chữ số dạng băm, nhập đúng cấp quyền một lần, nhập lại bị từ chối", async () => {
@@ -205,7 +205,7 @@ describe("xác thực hai lớp qua thư (apps/api/src/auth/login-otp.ts)", () =
       async findUserById(id) {
         if (id === "u1") return user;
         if (id === "u2") return { ...user, id: "u2", systemRole: "RESEARCHER_INTERNAL_USER", credentialEmail: null };
-        return { ...user, id: "u3", systemRole: "RESEARCHER_INTERNAL_USER", credentialEmail: "ncv@vmmu.edu.vn" };
+        return { ...user, id: "u3", systemRole: "RESEARCHER_INTERNAL_USER", credentialEmail: "ncv@example.edu.vn" };
       },
       async setLoginOtpEnabled(userId, enabled) { this.setCalls.push({ userId, enabled }); },
       toSafeUser: (u) => ({ id: u.id, loginOtp: { required: u.systemRole === "SYSTEM_ADMIN", enabled: u.loginOtpEnabled } })

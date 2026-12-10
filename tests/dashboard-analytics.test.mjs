@@ -76,7 +76,7 @@ before(async () => {
         passwordHash: "x",
         status: "active",
         systemRole,
-        unit: scopedUnits[0]?.name ?? "HVQY",
+        unit: scopedUnits[0]?.name ?? "DOCMANS",
         organizationScopes: {
           create: scopedUnits.map((u, idx) => ({
             organizationUnitId: u.id,

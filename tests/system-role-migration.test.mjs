@@ -30,7 +30,7 @@ async function executeMigration(client, migration) {
 async function insertLegacyUser(client, { id, username, status = "active", role }) {
   await client.query(
     `INSERT INTO "users" ("id", "username", "username_key", "display_name", "password_hash", "status", "role", "role_label", "unit", "updated_at")
-     VALUES ($1, $2, $2, $2, 'hash', $3, $4, $4, 'Học viện Quân y', CURRENT_TIMESTAMP)`,
+     VALUES ($1, $2, $2, $2, 'hash', $3, $4, $4, 'DocManS Research Institute', CURRENT_TIMESTAMP)`,
     [id, username, status, role]
   );
 }
@@ -100,10 +100,10 @@ describe("Story 1.4 system-role migration", () => {
          INSERT INTO "research_proposals" ("id", "intake_period_id", "owner_id", "host_organization_unit_id", "title", "updated_at")
          VALUES ('proposal-team-model', 'intake-team-model', 'legacy-pi', 'org-hvqy', 'Team model migration', CURRENT_TIMESTAMP);
          INSERT INTO "proposal_members" ("id", "proposal_id", "name", "role", "organization", "user_id", "participation_role", "status", "effective_from", "effective_until") VALUES
-           ('team-owner', 'proposal-team-model', 'Legacy PI', 'Chủ nhiệm', 'Học viện Quân y', 'legacy-pi', 'principal-investigator', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),
-           ('team-member', 'proposal-team-model', 'Legacy member', 'Đồng chủ nhiệm', 'Học viện Quân y', 'single-assignment', 'co-investigator', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),
-           ('team-secretary', 'proposal-team-model', 'Legacy secretary', 'TOPIC_SECRETARY', 'Học viện Quân y', 'disabled-reviewer', 'secretary', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),
-           ('team-expired-secretary', 'proposal-team-model', 'Expired secretary', 'Thư ký', 'Học viện Quân y', NULL, 'secretary', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '1 day')`
+           ('team-owner', 'proposal-team-model', 'Legacy PI', 'Chủ nhiệm', 'DocManS Research Institute', 'legacy-pi', 'principal-investigator', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),
+           ('team-member', 'proposal-team-model', 'Legacy member', 'Đồng chủ nhiệm', 'DocManS Research Institute', 'single-assignment', 'co-investigator', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),
+           ('team-secretary', 'proposal-team-model', 'Legacy secretary', 'TOPIC_SECRETARY', 'DocManS Research Institute', 'disabled-reviewer', 'secretary', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),
+           ('team-expired-secretary', 'proposal-team-model', 'Expired secretary', 'Thư ký', 'DocManS Research Institute', NULL, 'secretary', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '1 day')`
       );
       await executeMigration(client, "20260914000000_finalize_proposal_team_model");
 
@@ -120,15 +120,15 @@ describe("Story 1.4 system-role migration", () => {
       assert.equal(delegationTable[0].name, null);
       await assert.rejects(() => client.query(
         `INSERT INTO "proposal_members" ("id", "proposal_id", "name", "role", "organization", "participation_role")
-         VALUES ('second-secretary', 'proposal-team-model', 'Second secretary', 'TOPIC_SECRETARY', 'Học viện Quân y', 'TOPIC_SECRETARY')`
+         VALUES ('second-secretary', 'proposal-team-model', 'Second secretary', 'TOPIC_SECRETARY', 'DocManS Research Institute', 'TOPIC_SECRETARY')`
       ));
       await assert.rejects(() => client.query(
         `INSERT INTO "users" ("id", "username", "username_key", "display_name", "password_hash", "status", "legacy_role", "legacy_role_label", "system_role", "unit", "updated_at")
-         VALUES ('active-null-role', 'active.null.role', 'active.null.role', 'Active Null Role', 'hash', 'active', NULL, NULL, NULL, 'Học viện Quân y', CURRENT_TIMESTAMP)`
+         VALUES ('active-null-role', 'active.null.role', 'active.null.role', 'Active Null Role', 'hash', 'active', NULL, NULL, NULL, 'DocManS Research Institute', CURRENT_TIMESTAMP)`
       ));
       await assert.rejects(() => client.query(
         `INSERT INTO "users" ("id", "username", "username_key", "display_name", "password_hash", "status", "legacy_role", "legacy_role_label", "system_role", "unit", "updated_at")
-         VALUES ('unknown-role-value', 'unknown.role.value', 'unknown.role.value', 'Unknown Role Value', 'hash', 'active', NULL, NULL, 'UNKNOWN_ROLE', 'Học viện Quân y', CURRENT_TIMESTAMP)`
+         VALUES ('unknown-role-value', 'unknown.role.value', 'unknown.role.value', 'Unknown Role Value', 'hash', 'active', NULL, NULL, 'UNKNOWN_ROLE', 'DocManS Research Institute', CURRENT_TIMESTAMP)`
       ));
 
       const { rows: users } = await client.query(
@@ -166,11 +166,11 @@ describe("Story 1.4 system-role migration", () => {
               passwordHash: "hash",
               status: disabledUser.status,
               systemRole: disabledUser.system_role,
-              unit: "Học viện Quân y",
+              unit: "DocManS Research Institute",
               organizationScopes: [
                 {
                   isPrimary: true,
-                  organizationUnit: { id: "org-hvqy", code: "HVQY", name: "Học viện Quân y", status: "active" }
+                  organizationUnit: { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" }
                 }
               ]
             };
@@ -183,11 +183,11 @@ describe("Story 1.4 system-role migration", () => {
               passwordHash: "hash",
               status: disabledUser.status,
               systemRole: disabledUser.system_role,
-              unit: "Học viện Quân y",
+              unit: "DocManS Research Institute",
               organizationScopes: [
                 {
                   isPrimary: true,
-                  organizationUnit: { id: "org-hvqy", code: "HVQY", name: "Học viện Quân y", status: "active" }
+                  organizationUnit: { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" }
                 }
               ]
             };
@@ -213,12 +213,12 @@ describe("Story 1.4 system-role migration", () => {
         status: "active",
         credentialVersion: 0,
         systemRole: "EXTERNAL_RESEARCHER_USER",
-        unit: "Học viện Quân y",
+        unit: "DocManS Research Institute",
         organizationScopes: [
           {
             isPrimary: true,
-            organizationUnitId: "org-hvqy",
-            organizationUnit: { id: "org-hvqy", code: "HVQY", name: "Học viện Quân y", status: "active" }
+            organizationUnitId: "org-root",
+            organizationUnit: { id: "org-root", code: "DOCMANS", name: "DocManS Research Institute", status: "active" }
           }
         ]
       };
@@ -261,7 +261,7 @@ describe("Story 1.4 system-role migration", () => {
       );
       const externalLogin = await externalAuthService.login({ username: "external.researcher", password: "correct-password" }, {});
       assert.equal(externalLogin.user.systemRole, "EXTERNAL_RESEARCHER_USER");
-      assert.deepEqual(externalLogin.user.organizationScopes, [{ id: "org-hvqy", code: "HVQY", name: "Học viện Quân y" }]);
+      assert.deepEqual(externalLogin.user.organizationScopes, [{ id: "org-root", code: "DOCMANS", name: "DocManS Research Institute" }]);
     } finally {
       await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await client.end();

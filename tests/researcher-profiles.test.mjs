@@ -280,7 +280,7 @@ function contextVersion(aggregateVersion = 0, recordId = "profile-1") {
 function validCv(overrides = {}) {
   return {
     cvSchemaVersion: 1,
-    educationHistory: [{ degreeLevel: "Đại học", major: "Y khoa", institution: "Học viện Quân y", startYear: 1996, graduationYear: 2000, trainingMode: "Chính quy" }],
+    educationHistory: [{ degreeLevel: "Đại học", major: "Y khoa", institution: "DocManS Research Institute", startYear: 1996, graduationYear: 2000, trainingMode: "Chính quy" }],
     workHistory: { summary: "Nghiên cứu", items: [{ period: "2001-2020", organization: "Đơn vị 1" }] },
     researchExperience: { intellectualProperty: [{ title: "Sáng chế" }], awards: [{ name: "Giải thưởng" }], projects: [{ projectTitle: "Đề tài", role: "Chủ nhiệm" }] },
     ...overrides,
@@ -395,7 +395,7 @@ describe("Story 2.1 researcher profile contracts", () => {
       ["unknown key", { ...validCv(), personalInfo: { ...validCv().personalInfo, foo: true } }, "curriculumVitae.personalInfo.foo"],
       ["unknown nested row key", { ...validCv(), educationHistory: [{ ...validCv().educationHistory[0], extra: true }] }, "curriculumVitae.educationHistory.0.extra"],
       ["legacy work history array", { ...validCv(), workHistory: [] }, "curriculumVitae.workHistory"],
-      ["missing education major", { ...validCv(), educationHistory: [{ degreeLevel: "Đại học", institution: "Học viện Quân y" }] }, "curriculumVitae.educationHistory.0.major"],
+      ["missing education major", { ...validCv(), educationHistory: [{ degreeLevel: "Đại học", institution: "DocManS Research Institute" }] }, "curriculumVitae.educationHistory.0.major"],
       ["missing personal gender", { ...validCv(), personalInfo: { ...validCv().personalInfo, gender: undefined } }, "curriculumVitae.personalInfo.gender"],
       ["missing personal identity", { ...validCv(), personalInfo: { ...validCv().personalInfo, idNumber: undefined } }, "curriculumVitae.personalInfo.idNumber"],
       ["missing personal organization", { ...validCv(), personalInfo: { ...validCv().personalInfo, organization: undefined } }, "curriculumVitae.personalInfo.organization"],
@@ -415,7 +415,7 @@ describe("Story 2.1 researcher profile contracts", () => {
       ["unsafe intellectual property proof URL", validCv({ researchExperience: { intellectualProperty: [{ title: "Sáng chế", proofUrl: "data:text/html,unsafe" }] } }), "curriculumVitae.researchExperience.intellectualProperty.0.proofUrl"],
       ["unsafe award proof URL", validCv({ researchExperience: { awards: [{ name: "Giải thưởng", proofUrl: "javascript:alert(1)" }] } }), "curriculumVitae.researchExperience.awards.0.proofUrl"],
       ["award end year before award year", validCv({ researchExperience: { awards: [{ name: "Giải thưởng", awardYear: 2021, endYear: 2020 }] } }), "curriculumVitae.researchExperience.awards.0.endYear"],
-      ["list limit", { ...validCv(), educationHistory: Array.from({ length: 201 }, () => ({ degreeLevel: "Đại học", major: "Y khoa", institution: "Học viện Quân y" })) }, "curriculumVitae.educationHistory"],
+      ["list limit", { ...validCv(), educationHistory: Array.from({ length: 201 }, () => ({ degreeLevel: "Đại học", major: "Y khoa", institution: "DocManS Research Institute" })) }, "curriculumVitae.educationHistory"],
       ["string limit", { ...validCv(), workHistory: { summary: "x".repeat(4001) } }, "curriculumVitae.workHistory.summary"],
       ["document limit", { ...validCv(), educationHistory: Array.from({ length: 200 }, () => ({ degreeLevel: "x".repeat(1000), major: "x".repeat(1000), institution: "x".repeat(1000), trainingMode: "x".repeat(1000), thesisTitle: "x".repeat(1000) })) }, "curriculumVitae"],
       ["duplicate publication section", { ...validCv(), researchExperience: { publications: [] } }, "curriculumVitae.researchExperience.publications"]

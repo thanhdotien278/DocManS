@@ -14,7 +14,7 @@ web
 
 ## Product Purpose
 
-DocManS (legacy alias RTMS) is the internal research-management system of Học viện Quân y. It manages the full topic lifecycle: intake period → proposal dossier → completeness check → appraisal/council → approval/funding → approved project → execution → acceptance → liquidation/closure (D-033). It replaces spreadsheets, email and scattered files.
+DocManS (legacy alias RTMS) is the internal research-management system of the host institution. It manages the full topic lifecycle: intake period → proposal dossier → completeness check → appraisal/council → approval/funding → approved project → execution → acceptance → liquidation/closure (D-033). It replaces spreadsheets, email and scattered files.
 
 Success means every user can see, for each record, its current state, the next action, who is responsible and when it is due, with no manual follow-up to find out what happens next. Leadership sees waiting approvals, overdue work and delayed projects at once.
 
@@ -24,7 +24,7 @@ An operational control surface for research administration, not a form repositor
 
 ## Operating Context
 
-- Authenticated internal web app inside the Học viện Quân y web ecosystem; not public, no SEO.
+- Authenticated internal web app inside the host institution's web ecosystem; not public, no SEO.
 - Work is record-centric: proposals, approved projects, councils, ethics (IRB) dossiers, tasks, related documents, each with workflow history and versioned files.
 - Official paper artifacts matter: some screens render A4 documents in Times New Roman (e.g. CV/lý lịch khoa học).
 - All UI copy, roles and domain terms are Vietnamese; vocabulary is fixed in `CONTEXT.md` at the repo root.
@@ -39,7 +39,7 @@ An operational control surface for research administration, not a form repositor
 
 ## Brand Commitments
 
-- Binding spec: `docs/ux-design-guidelines.md`. Institutional admin dashboard: official, data-first, inherits the Học viện Quân y website identity. Deep green primary, white and pale green-gray surfaces, gold only as a restrained accent; status colors carry meaning only.
+- Binding spec: `docs/ux-design-guidelines.md`. Institutional admin dashboard: official, data-first, inherits the host institution's visual identity. Deep green primary, white and pale green-gray surfaces, gold only as a restrained accent; status colors carry meaning only.
 - Avoid: startup-SaaS styling, purple/orange as primary, strong gradients, heavy glassmorphism, hero banners on internal screens, decorative illustration, emoji icons.
 - Logo: `apps/web/public/logo.png`.
 - Tone: serious, trustworthy, suited to a military-medical academic institution.

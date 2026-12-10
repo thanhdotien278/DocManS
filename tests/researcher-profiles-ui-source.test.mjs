@@ -207,7 +207,7 @@ describe("Story 2.1 researcher profile UI source", () => {
       useEffect: (effect) => { effects.push(effect); }
     };
     const cvProfile = {
-      id: "profile-1", fullName: "Nguyễn Văn A", contactEmail: "a@hvqy.vn", researchFields: [{ id: "field-1" }], expertiseKeywords: [], participations: [],
+      id: "profile-1", fullName: "Nguyễn Văn A", contactEmail: "a@docmans.test", researchFields: [{ id: "field-1" }], expertiseKeywords: [], participations: [],
       viewerAuthorization: { allowedActions: ["researcher-profile.cv.update", "researcher-profile.update"], contextVersion: { aggregateVersion: 1 } },
       publications: [{ id: "pub-a", title: "A", status: "ACTIVE" }, { id: "pub-hidden", title: "Ẩn", status: "INACTIVE" }],
       curriculumVitae: { cvSchemaVersion: 1, personalInfo: { gender: "Nữ", idNumber: "001", organization: "Khoa Nội" }, researchExperience: { awards: [{ name: "Giải cũ" }] } }
@@ -269,7 +269,7 @@ describe("Story 2.1 researcher profile UI source", () => {
     };
     const base = { fullName: "Nguyễn Văn A", researchFields: [], expertiseKeywords: [], publications: [], participations: [], managementOrganization: { id: "u", code: "U", name: "Phòng QLKH" } };
     const saved = {
-      ...base, contactEmail: "a@hvqy.vn",
+      ...base, contactEmail: "a@docmans.test",
       publications: [{ title: "Bài báo hiện hành", doi: "10.1/x", status: "ACTIVE" }, { title: "Bài báo đã ẩn", status: "INACTIVE" }],
       participations: [{ projectTitle: "Nhiệm vụ cấp Bộ", participationRole: "Thành viên", level: "MINISTRY", startsOn: "2020-03-01", status: "ACTIVE" }, { projectTitle: "Nhiệm vụ đã xong", participationRole: "Chủ nhiệm", level: "OTHER", status: "INACTIVE" }, { projectTitle: "Nhiệm vụ đã thay thế", participationRole: "Thành viên", level: "OTHER", status: "SUPERSEDED" }],
       curriculumVitae: { cvSchemaVersion: 1, note: "Ghi chú đã lưu", personalInfo: { avatarUrl: "data:image/png;base64,iVBORw0KGgo=", englishAcademicTitle: "Prof. Dr.", gender: "Nữ", idNumber: "079080001234", idIssueDate: "2021-04-10", idIssuePlace: "Cục Cảnh sát QLHC", organization: "Khoa Nội", birthDate: "1980-05-07", shareDataAgreement: true, bankAccount: "1234567890", bankName: "Ngân hàng Quân đội", bankBranch: "Chi nhánh Hà Đông", smartCaSerial: "SCA-9" }, researchExperience: { intellectualProperty: [{ title: "Sáng chế X" }], awards: [{ name: "Giải Y", awardYear: 2020, endYear: 2021 }], projects: [{ projectTitle: "Đề tài CV", role: "Chủ nhiệm" }] } }
@@ -299,9 +299,9 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.ok(!empty.includes("<img"));
     for (const text of ["Chưa kê khai quá trình đào tạo.", "Chưa có văn bằng sở hữu trí tuệ.", "Chưa có giải thưởng / danh hiệu.", "Chưa có nhiệm vụ KH&amp;CN."]) assert.ok(empty.includes(text), text);
     for (const invented of ["Việt Nam", "Chính quy", "Cục Sở hữu trí tuệ", "Sử dụng tốt", "Đã nghiệm thu", "12. Tài khoản", "V. THÔNG TIN KHÁC"]) assert.ok(!empty.includes(invented), invented);
-    const denied = await render("VI", { ...base, contactEmail: "a@hvqy.vn" });
+    const denied = await render("VI", { ...base, contactEmail: "a@docmans.test" });
     assert.match(denied, /Bạn không có quyền xem lý lịch khoa học/);
-    assert.ok(!denied.includes("cv-paper") && !denied.includes("NGUYỄN VĂN A") && !denied.includes("a@hvqy.vn"));
+    assert.ok(!denied.includes("cv-paper") && !denied.includes("NGUYỄN VĂN A") && !denied.includes("a@docmans.test"));
   });
 
   it("exposes the dedicated /invitation-to-review page, redirects /my-reviews, and links navigation", async () => {

@@ -171,7 +171,7 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
         hostOrganizationUnitName: "Khoa Toán - Tin học",
         proposalTypeCode: "academy-level",
         councilMetadata: {
-          decisionNumber: "1273/QĐ-HVQY",
+          decisionNumber: "1273/QĐ-DOCMANS",
           decidedAt: "2026-05-15T03:00:00.000Z",
           decidedByName: "Thiếu tướng, PGS. TS. Lê Quang Khải",
           decidedByRole: "SCIENCE_DEPUTY_DIRECTOR",
@@ -183,7 +183,7 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
       })
     );
 
-    assert.match(councilHtml, /1273\/QĐ-HVQY/);
+    assert.match(councilHtml, /1273\/QĐ-DOCMANS/);
     assert.match(councilHtml, /Thông tư 14\/2022\/TT-BQP/);
     assert.match(councilHtml, /KT\. GIÁM ĐỐC/);
     assert.match(councilHtml, /PHÓ GIÁM ĐỐC/);
@@ -211,15 +211,15 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
     const acceptanceHtml = docMod.buildDecisionHtml(
       tplMod.acceptanceCouncilDecisionDocument({
         project: { code: "2026-KHTH-003", title: "Đề tài nghiệm thu", piName: "TS. Lê C", unitName: "Khoa Ngoại" },
-        decisionNumber: "4626/QĐ-HVQY",
+        decisionNumber: "4626/QĐ-DOCMANS",
         decidedAt: "2026-11-20T00:00:00Z",
         decidedByName: "Trung tướng Nguyễn Văn Bảo",
         decidedByRole: "LEADERSHIP_APPROVAL_AUTHORITY",
-        members: [{ displayName: "PGS. TS. Hoàng D", councilRole: "council_chair", unit: "Học viện Quân y" }],
+        members: [{ displayName: "PGS. TS. Hoàng D", councilRole: "council_chair", unit: "DocManS Research Institute" }],
         products: [{ title: "Quy trình chẩn đoán", type: "Quy trình", description: "Đạt chuẩn" }]
       })
     );
-    assert.match(acceptanceHtml, /4626\/QĐ-HVQY/);
+    assert.match(acceptanceHtml, /4626\/QĐ-DOCMANS/);
     assert.match(acceptanceHtml, /Phụ lục I/);
     assert.match(acceptanceHtml, /Phụ lục II/);
     assert.match(acceptanceHtml, /Quy trình chẩn đoán/);

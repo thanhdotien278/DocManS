@@ -4,9 +4,9 @@
  */
 const read = (key: string, fallback: string) => process.env[key]?.trim() || fallback;
 
-/** Tên đầy đủ, vd. "Học viện Quân y". */
+/** Tên đầy đủ, vd. "DocManS Research Institute". */
 export const institutionName = () => read("INSTITUTION_NAME", "DocManS Research Institute");
-/** Ký hiệu viết tắt trong số văn bản, vd. "HVQY" trong "012/QĐ-HVQY/2026". */
+/** Ký hiệu viết tắt trong số văn bản, vd. "DOCMANS" trong "012/QĐ-DOCMANS/2026". */
 export const institutionShortName = () => read("INSTITUTION_SHORT_NAME", "DOCMANS");
 /** Cơ quan quản lý khoa học gửi thư và đứng tên báo cáo, vd. "Phòng Khoa học quân sự". */
 export const researchOfficeName = () => read("INSTITUTION_OFFICE_NAME", "Research Management Office");
