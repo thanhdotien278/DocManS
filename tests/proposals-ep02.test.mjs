@@ -467,7 +467,6 @@ function createEp02Prisma() {
         return record;
       }
     },
-    // EP-03 tables: the proposal and file read paths resolve reviewer assignments (ST-3.2).
     ...createEvaluationTables(store, allUsers),
     async $queryRaw() {
       return [{ asOf: new Date() }];
@@ -1279,17 +1278,14 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.equal((await intakeService.options(headUser)).canChooseOfficer, true);
     await assert.rejects(intakeService.officerCandidates(staffUser), (error) => error.status === 403);
 
-    // TP mở đợt chưa có CV bị chặn; đợt giữ nháp.
     const headDraft = await intakeService.createPeriod(headUser, { ...base, code: "P47-HEAD" });
     assert.equal(headDraft.responsibleOfficer, null);
     await assert.rejects(intakeService.openPeriod(headUser, headDraft.id, { contextVersion: headDraft.contextVersion }), (error) =>
       error.status === 400 && error.getResponse().message === "Cần chọn chuyên viên phụ trách trước khi mở đợt.");
     assert.equal(prisma.store.intakePeriods.find((item) => item.id === headDraft.id).status, "draft");
-    // CV không đổi được CV của đợt; TP chọn người không phải CV bị 400.
     await assert.rejects(intakeService.updatePeriod(staffUser, headDraft.id, { responsibleOfficerUserId: secondStaffUser.id, contextVersion: headDraft.contextVersion }), (error) => error.status === 403);
     await assert.rejects(intakeService.updatePeriod(headUser, headDraft.id, { responsibleOfficerUserId: piUser.id, contextVersion: headDraft.contextVersion }), (error) => error.status === 400);
 
-    // CV mở đợt chưa có CV thì thành CV của đợt, audit System.
     const staffDraft = await intakeService.createPeriod(staffUser, { ...base, code: "P47-STAFF" });
     const staffOpened = await intakeService.openPeriod(staffUser, staffDraft.id, { contextVersion: staffDraft.contextVersion });
     assert.equal(staffOpened.status, "open");
@@ -1298,24 +1294,19 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.equal(systemAudit.actorId ?? null, null);
     assert.equal(JSON.parse(systemAudit.reason).openedByUserId, staffUser.id);
 
-    // TP chọn CV khi tạo rồi mở: giữ CV đã chọn, audit mở ghi CV.
     const chosen = await intakeService.createPeriod(headUser, { ...base, code: "P47-CHOSEN", responsibleOfficerUserId: secondStaffUser.id });
     const chosenOpened = await intakeService.openPeriod(headUser, chosen.id, { contextVersion: chosen.contextVersion });
     assert.equal(chosenOpened.responsibleOfficer.userId, secondStaffUser.id);
     const openAudit = prisma.store.auditLogs.filter((record) => record.action === "open-proposal-intake-period").at(-1);
     assert.equal(JSON.parse(openAudit.reason).after.responsibleOfficerUserId, secondStaffUser.id);
-    // Đợt đang mở không bỏ trống CV được.
     await assert.rejects(intakeService.updatePeriod(headUser, chosen.id, { responsibleOfficerUserId: null, contextVersion: chosenOpened.contextVersion }), (error) => error.status === 400);
     assert.equal(prisma.store.intakePeriods.find((item) => item.id === chosen.id).responsibleOfficerUserId, secondStaffUser.id);
-    // PI không nhận CV của đợt trong danh sách.
     assert.ok((await intakeService.listPeriods(piUser)).every((period) => period.responsibleOfficer === null));
-    // CV đã lưu không còn hoạt động thì không mở được.
     const staleDraft = await intakeService.createPeriod(headUser, { ...base, code: "P47-STALE", responsibleOfficerUserId: secondStaffUser.id });
     prisma.store.intakePeriods.find((item) => item.id === staleDraft.id).responsibleOfficerUserId = inactiveStaffUser.id;
     await assert.rejects(intakeService.openPeriod(headUser, staleDraft.id, { contextVersion: staleDraft.contextVersion }), (error) =>
       error.status === 400 && error.getResponse().message === "Chuyên viên phụ trách không còn hoạt động, cần chọn lại trước khi mở đợt.");
 
-    // PI nộp lần đầu: hồ sơ nhận CV của đợt, version quyền tăng.
     const proposalService = new ResearchProposalsService(prisma, auditLog, new ProposalParticipationService(prisma), new ProposalReviewAccessService(prisma), new ProposalManagementOfficerService(prisma));
     const ready = await prisma.researchProposal.create({ data: {
       intakePeriodId: staffOpened.id, ownerId: piUser.id, hostOrganizationUnitId: "org-khti", title: "Hồ sơ 4.7",
@@ -1332,7 +1323,6 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.equal(prisma.store.proposals.find((item) => item.id === ready.id).authorizationRelationshipVersion, 1);
     assert.equal(prisma.store.auditLogs.find((row) => row.action === "assign-proposal-management-officer").actorId, null);
 
-    // Đợt có CV không còn hoạt động: nộp thành công, hồ sơ chưa có CV.
     const inactivePeriod = prisma.store.intakePeriods.find((item) => item.id === chosen.id);
     inactivePeriod.responsibleOfficerUserId = inactiveStaffUser.id;
     const orphan = await prisma.researchProposal.create({ data: { ...ready, id: undefined, intakePeriodId: chosen.id, status: "draft", authorizationRelationshipVersion: 0 } });
@@ -1341,7 +1331,6 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.equal(prisma.store.proposals.find((item) => item.id === orphan.id).status, "submitted");
     assert.equal(prisma.store.officers.filter((row) => row.proposalId === orphan.id).length, 0);
 
-    // TP đổi CV: hồ sơ của CV cũ và hồ sơ chưa có CV chuyển sang CV mới; hồ sơ giao riêng và nháp giữ nguyên.
     const seed = async (status) => prisma.researchProposal.create({ data: { intakePeriodId: staffOpened.id, ownerId: piUser.id, hostOrganizationUnitId: "org-khti", title: status, status, authorizationDelegationVersion: 0 } });
     const unassigned = await seed("submitted");
     const privately = await seed("submitted");

@@ -28,14 +28,8 @@ import {
   type ReportProjectSource
 } from "./khqs-report.js";
 
-/** Trạng thái còn đang thực hiện: luôn vào báo cáo dù đã quá ngày kết thúc. */
 const ACTIVE_STATUSES = ["executing", "paused", "pending_acceptance"];
 
-/**
- * Xem, xuất báo cáo: Ban giám đốc (Giám đốc, Phó GĐ phụ trách Khoa học), Trưởng phòng KHQS, Trưởng ban QLKH.
- * Cả 4 vai trò này đều có phạm vi toàn Học viện và được xem kinh phí từng đề tài theo ma trận phân quyền.
- * Sửa nội dung, biểu nhập tay: Trưởng phòng KHQS, Trưởng ban QLKH.
- */
 export function canReadKhqsReport(actor?: SafeUserContext) {
   return isLeadership(actor) || isScienceDeputyDirector(actor) || isResearchManagementHead(actor) || isResearchBoardHead(actor);
 }
@@ -57,10 +51,6 @@ export class KhqsReportsService {
     }
   }
 
-  /**
-   * Đề tài trong kỳ: bắt đầu trước khi hết kỳ và (còn đang thực hiện, kết thúc trong/sau kỳ, hoặc nghiệm thu/thanh lý trong/sau kỳ).
-   * Chỉ chọn các trường cần cho biểu; lọc kỳ ngay trong truy vấn DB.
-   */
   async loadProjects(actor: SafeUserContext, year: number, period: KhqsPeriod): Promise<ReportProjectSource[]> {
     this.assertRead(actor);
     const { start, end } = periodBounds(year, period);
@@ -160,7 +150,6 @@ export class KhqsReportsService {
     };
   }
 
-  /** Lưu cả kỳ một lần; `version` là phiên bản người sửa đã mở, khác phiên bản hiện tại → 409 (đã có người lưu trước). */
   async save(actor: SafeUserContext | undefined, yearRaw: unknown, periodRaw: unknown, body: unknown) {
     this.assertRead(actor);
     if (!canEditKhqsReport(actor)) {

@@ -101,7 +101,6 @@ function ManagementWorkspace({ conference, onChanged }: { conference: ManagedCon
   useEffect(() => {
     if (!editing) return;
     setForm(conferenceToForm(conference));
-    // Chỉ Trưởng phòng đổi được đơn vị chủ trì (sang đơn vị trong phạm vi của mình).
     if (actions.includes("officer.assign")) void listHostUnits().then((items) => setUnits(items.some((unit) => unit.id === conference.hostOrganizationUnit.id) ? items : [conference.hostOrganizationUnit, ...items])).catch(() => undefined);
   }, [editing]);
 

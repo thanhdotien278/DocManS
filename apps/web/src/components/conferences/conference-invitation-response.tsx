@@ -6,10 +6,6 @@ import { useI18n } from "@/lib/i18n";
 import { formatIntakeDate } from "@/lib/intake-dates";
 import { CONFERENCE_LEVEL_LABELS, INVITATION_KIND_LABELS, lookupPublicInvitation, respondPublicInvitation, type PublicInvitation } from "@/lib/conferences-api";
 
-/**
- * Trang công khai mở từ đường link trong thư mời (không cần đăng nhập). Nhận lời: hệ thống tạo tài khoản (nếu
- * chưa có) và chuyển sang trang đặt mật khẩu; đã có tài khoản thì mời đăng nhập.
- */
 export function ConferenceInvitationResponse() {
   const { t, tf } = useI18n();
   const [token, setToken] = useState("");
@@ -21,7 +17,6 @@ export function ConferenceInvitationResponse() {
   const [result, setResult] = useState<"declined" | "login" | null>(null);
 
   useEffect(() => {
-    // Mã nằm sau dấu # (không gửi lên máy chủ); vẫn nhận ?token= của thư gửi trước đây.
     const value = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? new URLSearchParams(window.location.search).get("token") ?? "";
     if (value) window.history.replaceState(null, "", window.location.pathname);
     setToken(value);

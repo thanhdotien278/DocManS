@@ -32,12 +32,10 @@ export async function nextDocumentSequence(tx: SequenceTx, scope: string, year: 
   return value;
 }
 
-/** Mã số đề tài: <năm>-<mã đơn vị chủ trì>-<số thứ tự>, vd. 2026-KHTH-001. */
 export function formatProposalCode(year: number, unitCode: string, sequence: number): string {
   return `${year}-${unitCode}-${String(sequence).padStart(3, "0")}`;
 }
 
-/** Cấp mã đề tài nguyên tử theo đơn vị chủ trì và năm (giờ Việt Nam) trên `document_number_counters`. */
 export async function allocateProposalCode(tx: SequenceTx, unitCode: string, at: Date): Promise<string> {
   const year = vietnamYear(at);
   const scope = `proposal-code:${unitCode}`;
@@ -80,10 +78,6 @@ export async function isDecisionNumberTaken(tx: SequenceTx, number: string): Pro
   return Boolean(decisionRow || approvalRow || irbCouncilRow);
 }
 
-/**
- * Kiểm tra số quyết định nhập tay hoặc tự cấp theo bộ đếm năm (`NNN/QĐ-<INSTITUTION_SHORT_NAME>/YYYY`) trong cùng transaction.
- * Bỏ qua các số đã có người nhập tay trước đó.
- */
 export async function resolveDecisionNumber(
   tx: SequenceTx,
   options: { requested?: unknown; year: number; scope?: string }
@@ -111,7 +105,6 @@ export async function resolveDecisionNumber(
   });
 }
 
-/** Cấp số biên bản thanh lý nguyên tử theo năm: `N/BBTL-<INSTITUTION_SHORT_NAME>/YYYY`. */
 export async function allocateLiquidationNumber(tx: SequenceTx, year: number): Promise<string> {
   for (let attempt = 0; attempt < MAX_SEQUENCE_ATTEMPTS; attempt += 1) {
     const sequence = await nextDocumentSequence(tx, "liquidation-minutes", year);
@@ -127,12 +120,10 @@ export async function allocateLiquidationNumber(tx: SequenceTx, year: number): P
   });
 }
 
-/** Định dạng số Giấy chứng nhận đạo đức IRB: `IRB-<INSTITUTION_SHORT_NAME>-<năm>-<số 3 chữ số>`. */
 export function formatIrbCertificateNumber(year: number, sequence: number): string {
   return `IRB-${institutionShortName()}-${year}-${String(sequence).padStart(3, "0")}`;
 }
 
-/** Cấp số Giấy chứng nhận đạo đức IRB nguyên tử theo năm trên `document_number_counters` (`scope = "irb-certificate"`). */
 export async function allocateIrbCertificateNumber(tx: SequenceTx, year: number): Promise<string> {
   for (let attempt = 0; attempt < MAX_SEQUENCE_ATTEMPTS; attempt += 1) {
     const sequence = await nextDocumentSequence(tx, "irb-certificate", year);

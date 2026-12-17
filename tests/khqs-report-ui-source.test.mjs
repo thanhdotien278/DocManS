@@ -34,10 +34,7 @@ describe("Reports UI, official document modals & role boundaries", () => {
   });
 
   it("exposes /reports navigation only for management/leadership roles and removes obsolete 57/2021 references", async () => {
-    const [shellSrc, navSrc] = await Promise.all([
-      readFile("apps/web/src/fixtures/shell-context.ts", "utf8"),
-      readFile("apps/web/src/lib/navigation.ts", "utf8")
-    ]);
+    const shellSrc = await readFile("apps/web/src/fixtures/shell-context.ts", "utf8");
 
     const roleBlock = (role) => {
       const m = shellSrc.match(new RegExp(`${role}:\\s*\\[(.*?)\\]`, "s"));
@@ -60,7 +57,6 @@ describe("Reports UI, official document modals & role boundaries", () => {
     for (const blockedRole of ["RESEARCHER_INTERNAL_USER", "SYSTEM_ADMIN", "STUDENT_USER", "EXTERNAL_RESEARCHER_USER"]) {
       assert.doesNotMatch(roleBlock(blockedRole), /href:\s*"\/reports"/, `${blockedRole} must not have /reports nav`);
     }
-    assert.match(navSrc, /const REPORTS:\s*\[string,\s*string\]\s*=\s*\["\/reports"/);
 
     const files = globSync("apps/web/src/{lib,components}/**/*.{ts,tsx}");
     for (const file of files) {

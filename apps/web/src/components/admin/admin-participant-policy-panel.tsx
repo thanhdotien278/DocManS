@@ -12,7 +12,6 @@ const COLUMNS: Array<{ key: keyof ParticipantPolicyEntry; label: string }> = [
   { key: "manage", label: "Phụ trách" }
 ];
 
-/** D-041: bảng TP/TB/CV × "Được làm PI/thành viên", "Xem dữ liệu quản lý", "Phụ trách" trên hồ sơ/đề tài mình tham gia. */
 export function AdminParticipantPolicyPanel() {
   const { t, tf } = useI18n();
   const [config, setConfig] = useState<ParticipantPolicyConfig | null>(null);
@@ -89,7 +88,6 @@ export function AdminParticipantPolicyPanel() {
                     <tr key={role.code}>
                       <th scope="row">{role.label}</th>
                       {COLUMNS.map((column) => {
-                        // "Phụ trách" kéo theo "Xem": ô Xem hiện đã tích và khóa khi Phụ trách bật.
                         const impliedView = column.key === "view" && Boolean(draft[role.code]?.manage);
                         return (
                         <td key={column.key}>

@@ -9,7 +9,6 @@ import { loadNotifications, markAllNotificationsRead, markNotificationRead, NOTI
 
 const POLL_MS = 60_000;
 
-/** Một dòng thông báo; bấm thì đánh dấu đã đọc rồi điều hướng. Trạng thái chưa đọc có chữ, không chỉ dựa vào màu. */
 export function NotificationItem({ item, onOpen }: { item: UserNotification; onOpen: (item: UserNotification) => void }) {
   const { t, lang } = useI18n();
   return (
@@ -24,7 +23,6 @@ export function NotificationItem({ item, onOpen }: { item: UserNotification; onO
   );
 }
 
-/** Mở thông báo: lỗi đánh dấu đã đọc không chặn điều hướng; trang đích tự kiểm tra quyền. */
 export function useOpenNotification() {
   const router = useRouter();
   return useCallback((item: UserNotification) => {

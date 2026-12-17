@@ -24,7 +24,6 @@ import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-sha
 import { ResearchProposalsService } from "../dist/apps/api/research-proposals/research-proposals.service.js";
 import { advanceApprovalSubmission, assertReadyForLeadership, closeApprovalSubmission, openApprovalSubmission, returnApprovalSubmission } from "../dist/apps/api/proposals-shared/approval-routing.js";
 
-// Story 5.9 trên PostgreSQL thật (index duy nhất từng phần, cancel khi lập lại, transaction không ghi một phần).
 let database;
 let db;
 const originalUrl = process.env.DATABASE_URL;
@@ -42,7 +41,6 @@ after(async () => {
 });
 
 async function setup(code, { board = true } = {}) {
-  // Chỉ một Trưởng ban đang hoạt động toàn hệ thống (index users_single_active_board_head).
   if (board) await db.user.updateMany({ where: { systemRole: "RESEARCH_BOARD_HEAD" }, data: { status: "disabled" } });
   const org = await db.organizationUnit.create({ data: { code, name: `Phòng ${code}` } });
   const make = async (username, systemRole, scoped = true) => {
@@ -76,7 +74,6 @@ async function setup(code, { board = true } = {}) {
 }
 
 const code = (status) => ({ status });
-// Cơ cấu hội đồng mặc định: 1 Chủ tịch, 2 Phản biện, 3 Ủy viên, 1 Thư ký (memberCount = 7).
 const COUNCIL_ROLES = ["council_chair", "reviewer", "reviewer", "committee_member", "committee_member", "committee_member", "council_secretary"];
 
 test("CV submission walks TB → TP → BGĐ in order; steps cannot be skipped or replayed with stale context", async () => {
@@ -124,7 +121,6 @@ test("queue lists only the tờ trình the viewer can act on now; stage counts f
   const [queued] = (await routing.queue(people.head)).submissions.filter((item) => item.id === submission.id);
   assert.deepEqual([queued.stage, queued.actions], ["HEAD_REVIEW", { advance: true, return: true }]);
 
-  // Story 22.7 [P14]: Ở LEADERSHIP, tờ trình DIRECTOR-only (DECISION_PACKAGE) chỉ vào queue của GĐ (sign=true), loại trừ PGĐ-KH.
   const pkg = await open(people.staff, "DECISION_PACKAGE");
   await advance(people.board, pkg);
   await advance(people.head, pkg);
@@ -165,10 +161,8 @@ test("only CV/TB/TP author; PP, PGĐ-KH, GĐ, PI have no action; unit scope does
     await assert.rejects(() => a.giveBack(actor, submission, "lý do"), code(403));
   }
   assert.deepEqual((await a.routing.forSubject(a.people.board, "proposal", a.proposal.id)).submissions[0].actions, { advance: true, return: true });
-  // Người không được xem nhận danh sách rỗng (không 403): PI theo vai trò; CV không phụ trách và không lập tờ trình theo quyền đọc hồ sơ.
   for (const actor of [a.people.pi, a.people.staff2]) assert.deepEqual(await a.routing.forSubject(actor, "proposal", a.proposal.id), { submissions: [] });
   assert.equal((await a.routing.forSubject(a.people.staff, "proposal", a.proposal.id)).submissions.length, 1, "người lập vẫn xem được tờ trình của mình");
-  // Đơn vị chưa có vai trò: TP đơn vị khác vẫn xem được tờ trình.
   assert.equal((await b.routing.forSubject(b.people.head, "proposal", a.proposal.id)).submissions[0].id, submission.id);
 });
 
@@ -217,7 +211,6 @@ test("a signer who participates in the proposal is refused", async () => {
   await assert.rejects(() => ready(people.director, "DECISION_PACKAGE"), code(403));
 });
 
-// Story 5.10: GĐ quyết định đề tài và kinh phí chỉ qua tờ trình DECISION_PACKAGE đang ở LEADERSHIP.
 async function decisionFixture(code) {
   const ctx = await setup(code);
   const { people, proposal, org } = ctx;
@@ -229,7 +222,7 @@ async function decisionFixture(code) {
     const user = await db.user.create({ data: { username: `rv${index}-${code}`, usernameKey: `rv${index}-${code}`.toLowerCase(), displayName: `RV${index}`, passwordHash: "x", status: "active", systemRole: "RESEARCHER_INTERNAL_USER", unit: org.name } });
     const assignment = await db.proposalReviewAssignment.create({ data: { proposalId: proposal.id, reviewerUserId: user.id, assignmentRole: role, status: "completed", invitationStatus: "accepted", councilEstablishedAt: new Date(), assignedById: people.head.id, reviewedSubmissionEventId: event.id } });
     assignmentIds.push(assignment.id);
-    if (role === "council_secretary") continue; // thư ký không chấm phiếu
+    if (role === "council_secretary") continue;
     const review = await db.proposalReview.create({ data: { proposalId: proposal.id, assignmentId: assignment.id, reviewerUserId: user.id, status: "submitted", totalScore: 80, submissionEventId: event.id } });
     reviewIds.push(review.id);
   }
@@ -269,10 +262,8 @@ test("decision: only GĐ at LEADERSHIP decides; before that, PGĐ-KH, conflicted
 test("decision: approve closes the tờ trình with the decision atomically; a failing close rolls the decision back; concurrent decisions leave one winner", async () => {
   const f = await decisionFixture("I");
   await f.toLeadership();
-  // Story 5.7/5.8: gói có danh sách tệp (metadata), thành viên đang hiệu lực nhận thông báo, PI chỉ thấy projection công bố.
   await db.proposalMember.create({ data: { proposalId: f.proposal.id, userId: f.people.member.id, name: "Thư ký", role: "TOPIC_SECRETARY", participationRole: "TOPIC_SECRETARY", organization: f.org.name } });
   await db.proposalMember.create({ data: { proposalId: f.proposal.id, userId: f.people.staff2.id, name: "Đã rời", role: "TOPIC_MEMBER", organization: f.org.name, status: "ENDED", effectiveUntil: new Date(Date.now() - 1000) } });
-  // Trigger DB khóa tệp của hồ sơ đã nộp, nên đưa tạm về nháp để gắn tệp rồi trả lại trạng thái chờ phê duyệt.
   await db.researchProposal.update({ where: { id: f.proposal.id }, data: { status: "draft" } });
   const file = await db.fileRecord.create({ data: { relatedEntityType: "research_proposal", relatedEntityId: f.proposal.id, filePurpose: "proposal-form", documentType: "proposal-form", originalFileName: "tm.pdf", mimeType: "application/pdf", sizeBytes: 10, storageBucket: "b", storageObjectKey: "secret/key", uploadedById: f.people.pi.id } });
   await db.researchProposal.update({ where: { id: f.proposal.id }, data: { status: "ready_for_approval" } });
@@ -297,7 +288,6 @@ test("decision: approve closes the tờ trình with the decision atomically; a f
   assert.equal(after.decisions, 1);
   assert.deepEqual([after.proposal, after.submission], after.proposal === "approved" ? ["approved", "APPROVED"] : ["rejected", "REJECTED"], "trạng thái hồ sơ khớp tờ trình");
   await assert.rejects(() => f.decide(f.people.director, "approved"), code(400), "không quyết định lần hai");
-  // Story 11.1: PI nhận đúng một thông báo trạng thái chung, không lộ reviewer hay ghi chú quyết định (AD-11).
   const piRows = await db.userNotification.findMany({ where: { userId: f.people.pi.id } });
   assert.deepEqual(piRows.map((row) => [row.type, row.sourceId]), [["proposal.decided", f.proposal.id]]);
   assert.ok(!/RV\d|Không đủ kinh phí/.test(`${piRows[0].title} ${piRows[0].body}`));
@@ -309,7 +299,6 @@ test("decision: approve closes the tờ trình with the decision atomically; a f
   assert.ok(!/Ghi chú nội bộ|Không đủ kinh phí|giamdoc/.test(JSON.stringify(shown)), "không lộ ghi chú nội bộ hay người quyết định");
 });
 
-// Story 5.11 + 5.10 (EVALUATION_COUNCIL): mời/chấp nhận/từ chối, hội đồng do BGĐ ký, hồ sơ chỉ mở sau khi ký.
 async function councilFixture(code) {
   const ctx = await setup(code);
   const { people, proposal, org } = ctx;
@@ -344,7 +333,6 @@ async function councilFixture(code) {
     return members;
   };
   const summary = new ProposalEvaluationSummaryService(db, audit, assignments, reviews, participation, access);
-  // Từ lời mời tới hội đồng đã thành lập: CV lập, TB chuyển, TP duyệt, PGĐ-KH ký.
   const establish = async () => {
     const members = await roster();
     for (const member of members) await respond(member.user, member.id, "accept");
@@ -378,7 +366,6 @@ test("5.11: with the default config only TP/TB invite; CV invites only after QT 
     await assert.rejects(() => search(actor), code(403));
     await assert.rejects(() => f.invite(actor, peer), (e) => e.getResponse().code === "COUNCIL_FORMATION_DENIED", "PP, BGĐ, QT, PI và CV bị từ chối theo cấu hình mặc định");
   }
-  // CV phụ trách bị từ chối với cấu hình mặc định (D-035), được phép sau khi QT tích CV; CV không phụ trách vẫn bị từ chối.
   await assert.rejects(() => f.invite(people.staff, peer), (e) => e.getResponse().code === "COUNCIL_FORMATION_DENIED");
   const staffRole = { allowedRoles: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_STAFF"], memberCount: 7 };
   await db.systemParameter.create({ data: { key: "council_formation.EVALUATION", value: JSON.stringify(staffRole), label: "Hội đồng đánh giá" } });
@@ -495,7 +482,6 @@ test("5.10 council: the secretary reads anonymous reviews and drafts the summary
   await f.summary.saveEvaluationSummary(secretary, proposal.id, { summary: "Dự thảo biên bản", recommendation: "approve", contextVersion: await f.contextVersion() });
   const audit = await db.auditLog.findFirst({ where: { action: "draft-evaluation-summary", actorId: secretary.id } });
   assert.equal(JSON.parse(audit.reason).actorPosition, "council_secretary");
-  // 5.6: trigger DB chỉ nhận thêm tệp hành chính đánh giá khi under_review; hồ sơ đã nộp vẫn bất biến.
   const adminFile = (filePurpose) => db.fileRecord.create({ data: { relatedEntityType: "research_proposal", relatedEntityId: proposal.id, filePurpose, documentType: filePurpose, originalFileName: "bb.pdf", mimeType: "application/pdf", sizeBytes: 10, storageBucket: "b", storageObjectKey: `k/${filePurpose}`, uploadedById: secretary.id } });
   const contextBefore = (await db.researchProposal.findUnique({ where: { id: proposal.id } })).authorizationContextUpdatedAt;
   const minutes = await adminFile("COUNCIL_MINUTES");
@@ -564,7 +550,6 @@ test("5.10 council: return changes nothing at the source; signer who reviews the
   assert.equal(await db.proposalReviewAssignment.count({ where: { proposalId: proposal.id, councilEstablishedAt: { not: null } } }), 0);
 });
 
-// Story 6.11/6.12: điều chỉnh, gia hạn, kinh phí và thanh lý đề tài đi qua tờ trình, trên PostgreSQL thật.
 async function projectFixture(code, status = "executing") {
   const ctx = await setup(code);
   const { people, proposal, org } = ctx;
@@ -588,7 +573,6 @@ async function projectFixture(code, status = "executing") {
   };
   const sign = async (actor, type, id, decision = "approve", reason) => service.decideRequest(actor, project.id, type, decision, { requestId: id, reason, contextVersion: await ctxVersion() });
   const toLeadership = async (kind) => { const row = await pending(kind); await ctx.advance(people.board, row); await ctx.advance(people.head, row); return row; };
-  // Kinh phí được cấp ban đầu: ghi thẳng DB như lúc lập đề tài, vì recordFunding không còn nhận GRANT.
   const grant = (amount) => db.projectFundingRecord.create({ data: { projectId: project.id, entryId: crypto.randomUUID(), version: 1, kind: "GRANT", amount, recordedOn: new Date("2026-01-01"), note: "Kinh phí được phê duyệt", fileRecordIds: [], recordedById: people.director.id } });
   return { ...ctx, project, service, ctxVersion, reload, pending, request, sign, toLeadership, grant, status: async (id) => (await db.projectRequest.findUnique({ where: { id } })).status };
 }
@@ -701,7 +685,6 @@ test("6.13.2: giải ngân không vượt kinh phí cấp, quyết toán không 
   await write("DISBURSEMENT", 300);
   await assert.rejects(() => write("SETTLEMENT", 301), invalid, "quyết toán vượt giải ngân");
   await write("SETTLEMENT", 300);
-  // Quy tắc 2026-11-13: GRANT không ghi trực tiếp, kể cả thêm mới, sửa phiên bản qua entryId, hay mượn entryId GRANT cho loại khác.
   const locked = (error) => error.response?.code === "FUNDING_GRANT_REQUIRES_SIGNATURE";
   for (const who of [people.director, people.head, people.board, people.staff]) await assert.rejects(() => service.recordFunding(who, f.project.id, { kind: "GRANT", amount: 900, recordedOn: "2026-03-01" }), locked, who.displayName);
   await assert.rejects(() => write("GRANT", 900, { entryId: grant.entryId }), locked, "sửa phiên bản dòng GRANT");
@@ -795,7 +778,6 @@ test("6.13.3: GĐ/TP/TB/CV phụ trách tải chứng từ FUNDING_VOUCHER; PI, 
   const extra = await upload(people.head, "FUNDING_VOUCHER");
   await assert.rejects(async () => files.deleteFile(people.pi, extra.id, await f.ctxVersion()), code(403), "PI không xoá được chứng từ");
   await assert.rejects(async () => files.updateFile(people.pi, extra.id, { description: "x", contextVersion: await f.ctxVersion() }), code(403), "PI không sửa được chứng từ");
-  // Đọc chứng từ theo quyền xem kinh phí, không theo người tải; sửa/xoá theo quyền ghi kinh phí.
   const byHead = vouchers[1];
   for (const who of [people.director, people.board, people.pi]) assert.equal((await files.downloadFile(who, byHead.id)).id, byHead.id, `${who.displayName} tải được chứng từ do TP tải`);
   for (const who of [people.director, people.pi]) assert.ok((await files.listFiles(who, { relatedEntityType: "approved_project", relatedEntityId: f.project.id })).some((file) => file.id === byHead.id && file.filePurpose === "FUNDING_VOUCHER"), `${who.displayName} thấy chứng từ trong danh sách`);
@@ -837,7 +819,6 @@ test("6.13.4: thu hồi ≤ giải ngân; GĐ chỉ ký khi quyết toán + thu 
   assert.deepEqual([shown.recoveredAmount, shown.approvedBudget, shown.totalDisbursed, shown.totalSettled], ["15", "500", "500", "485"]);
 
   const g = await projectFixture("F4b", "failed");
-  // CV không phụ trách bị 403 khi xem đề tài; chỉ thấy được khi là thành viên, và vẫn không được lập thanh lý.
   await db.approvedProjectMember.create({ data: { projectId: g.project.id, userId: g.people.staff2.id, name: "chuyenvien2", role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 86400000), createdById: g.people.staff.id } });
   assert.equal((await g.service.getProject(g.people.staff2, g.project.id)).liquidation.canSubmit, false, "CV không phụ trách không lập thanh lý");
   assert.equal((await g.service.getProject(g.people.staff, g.project.id)).liquidation.canSubmit, true, "CV phụ trách lập thanh lý");
@@ -936,11 +917,9 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   const got = (user, sourceId) => db.userNotification.count({ where: { userId: user.id, sourceId } });
   const visible = async (user) => (await inbox.list(user, 200)).notifications;
   const watchers = [people.deputy, people.oversight, people.admin, people.pi, people.member];
-  // GĐ thứ hai là thành viên đề tài: xung đột, không nhận tờ trình.
   const conflicted = await db.user.create({ data: { username: "gd-xungdot-Q", usernameKey: "gd-xungdot-q", displayName: "GĐ xung đột", passwordHash: "x", status: "active", systemRole: "LEADERSHIP_APPROVAL_AUTHORITY", unit: org.name } });
   await db.proposalMember.create({ data: { proposalId: proposal.id, userId: conflicted.id, name: "GĐ xung đột", role: "TOPIC_MEMBER", organization: org.name } });
 
-  // Mời phản biện: reviewer thấy ngay khi còn "invited"; thu hồi thì biến mất. PI không thấy gì về reviewer.
   const reviewer = await f.candidate("phanbien");
   const assignmentId = await f.invite(people.head, reviewer);
   const [invite] = await visible(reviewer);
@@ -951,7 +930,6 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   await f.assignments.revokeAssignment(people.head, proposal.id, assignmentId, { reason: "Đổi người", contextVersion: await f.contextVersion() });
   assert.deepEqual([(await visible(reviewer)).length, (await inbox.list(reviewer, 10)).unreadCount], [0, 0], "lời mời bị thu hồi không còn trong list/count");
 
-  // TP giao CV: CV được giao nhận; thu hồi phụ trách thì thông báo biến mất.
   const proposals = new ResearchProposalsService(db, new AuditLogService(db), participation, access, officers);
   await proposals.assignManagementOfficer(people.head, proposal.id, { officerUserId: people.staff2.id, reason: "Giao lại", contextVersion: await f.contextVersion() });
   assert.deepEqual((await visible(people.staff2)).map((item) => [item.type, item.link]), [["proposal.officer-assigned", `/proposals/${proposal.id}`]]);
@@ -959,7 +937,6 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   assert.equal((await visible(people.staff2)).length, 0, "CV bị thu hồi phụ trách");
   assert.equal(await got(people.staff2, proposal.id), 1, "bản ghi vẫn còn, chỉ bị lọc khi đọc");
 
-  // CV lập hội đồng (người ký GĐ hoặc PGĐ-KH): TB → hai TP → GĐ + PGĐ-KH; xong thì tác giả.
   const council = await f.open(people.staff);
   assert.equal(await got(people.board, council.id), 1);
   for (const who of [...watchers, people.staff, people.head, people.director]) assert.equal(await got(who, council.id), 0, who.displayName);
@@ -976,12 +953,10 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   assert.deepEqual((await db.userNotification.findMany({ where: { userId: people.staff.id, sourceId: council.id } })).map((row) => row.type), ["approval.approved"]);
   for (const who of watchers) assert.equal(await got(who, council.id), 0, who.displayName);
 
-  // DECISION_PACKAGE chỉ GĐ ký: PGĐ-KH không nhận; từ chối về tác giả, không chép lý do.
   const pkg = await f.open(people.staff, "DECISION_PACKAGE");
   await f.advance(people.board, pkg);
   await f.advance(people.head, pkg);
   assert.deepEqual([await got(people.director, pkg.id), await got(people.science, pkg.id)], [1, 0]);
-  // Người nhận trở thành người tham gia hồ sơ: thông báo tờ trình bị lọc khi đọc, count giảm theo.
   const directorBefore = await inbox.list(people.director, 200);
   assert.ok(directorBefore.notifications.some((item) => item.link === `/proposals/${proposal.id}` && !item.readAt));
   const membership = await db.proposalMember.create({ data: { proposalId: proposal.id, userId: people.director.id, name: "GĐ", role: "TOPIC_MEMBER", organization: org.name } });
@@ -991,7 +966,6 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   await db.proposalMember.delete({ where: { id: membership.id } });
   await f.close(people.director, "DECISION_PACKAGE", "REJECTED", "Lý do mật về kinh phí");
 
-  // Trả lại: tác giả nhận, không có lý do trong nội dung. Lập lại (CANCEL) không thông báo bước hủy.
   const irb = await f.open(people.staff, "IRB_COUNCIL");
   await f.giveBack(people.board, irb, "Thiếu biên bản nội bộ");
   assert.equal(await got(people.staff, irb.id), 1);
@@ -1004,14 +978,12 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   assert.ok(staffRows.every((row) => !/Lý do mật|Thiếu biên bản/.test(`${row.title} ${row.body}`)), "không chép note/lý do");
   for (const who of [people.deputy, people.oversight]) assert.equal(await db.userNotification.count({ where: { userId: who.id } }), 0, who.displayName);
 
-  // Ghi lặp cùng khóa: một bản ghi. Tài khoản không active bị bỏ qua.
   const event = { userIds: [people.head.id, people.member.id], type: "test", title: "t", body: "b", sourceType: "proposal", sourceId: proposal.id, idempotencyKey: `test:${proposal.id}` };
   await db.user.update({ where: { id: people.member.id }, data: { status: "disabled" } });
   assert.equal(await notifyUsers(db, event), 1);
   assert.equal(await notifyUsers(db, event), 0);
   assert.equal(await db.userNotification.count({ where: { idempotencyKey: event.idempotencyKey } }), 1);
 
-  // Đánh dấu đọc: của người khác → 404; của mình thì count giảm.
   const mine = (await visible(people.board)).find((item) => !item.readAt);
   await assert.rejects(() => inbox.markRead(people.head, mine.id), code(404));
   const before = (await inbox.list(people.board, 10)).unreadCount;
@@ -1020,7 +992,6 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   await inbox.markAllRead(people.board);
   assert.equal((await inbox.list(people.board, 10)).unreadCount, 0);
 
-  // Chưa đăng nhập → 401: controller gắn SessionAuthGuard.
   assert.ok((Reflect.getMetadata("__guards__", NotificationsController) ?? []).includes(SessionAuthGuard));
 });
 

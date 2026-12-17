@@ -16,10 +16,6 @@ function readableToBuffer(stream: Readable) {
   });
 }
 
-/**
- * Gửi nội dung tệp lấy từ MinIO theo stream trực tiếp ra response để RAM không tăng theo kích thước tệp
- * hay số lượt tải đồng thời. Fallback sang Buffer nếu content đã là Buffer hoặc response giả lập không phải WritableStream.
- */
 export async function sendObjectContent(response: ObjectContentResponse, content: Readable | Buffer, sizeBytes?: number) {
   if (Buffer.isBuffer(content) || typeof response.write !== "function") {
     const buffer = Buffer.isBuffer(content) ? content : await readableToBuffer(content);

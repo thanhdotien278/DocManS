@@ -1,21 +1,13 @@
-/**
- * Xuất bảng báo cáo ra tệp Excel (.xlsx) ngay trên trình duyệt. Thư viện exceljs chỉ được tải khi người dùng
- * bấm xuất, không nằm trong gói tải trang.
- */
 export type XlsxCell = string | number | null;
 
 export type XlsxReport = {
   fileName: string;
   sheetName: string;
-  /** Các dòng tiêu đề phía trên bảng (đơn vị, tên báo cáo, ngày, người lập). */
   titleLines: string[];
   headers: string[];
   rows: XlsxCell[][];
-  /** Dòng tổng cộng, in đậm, cuối bảng. */
   summary?: XlsxCell[];
-  /** Độ rộng cột (ký tự); thiếu thì mặc định 16. */
   widths?: number[];
-  /** Chỉ số cột (bắt đầu từ 0) định dạng số tiền "#,##0". */
   moneyColumns?: number[];
 };
 

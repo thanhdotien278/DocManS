@@ -48,7 +48,6 @@ export const ETHICS_DOSSIER_DRAFT = "draft";
 export const ETHICS_DOSSIER_SUBMITTED = "submitted";
 export const ETHICS_DOSSIER_SUPPLEMENT = "supplement_requested";
 export const ETHICS_EDITABLE_STATUSES = [ETHICS_DOSSIER_DRAFT, ETHICS_DOSSIER_SUPPLEMENT];
-// D-042: tệp bắt buộc; ETHICS_CONSENT được miễn khi mục 4 chọn miễn chấp thuận; ETHICS_OTHER không bắt buộc.
 export const ETHICS_REQUIRED_FILES = ["ETHICS_APPLICATION", "ETHICS_PROTOCOL", "ETHICS_DATA_TOOL", "ETHICS_CONSENT"];
 export const ETHICS_FILE_PURPOSES = [...ETHICS_REQUIRED_FILES, "ETHICS_OTHER"];
 export const ETHICS_SUBJECT_TYPES = ["human", "animal", "biospecimen", "secondary_data"];
@@ -58,7 +57,6 @@ const TEXT_MAX = 20000;
 
 const EMPTY_SECTIONS = { subjects: { types: [], sampleSize: null, description: "" }, methods: "", riskBenefit: "", consent: { mode: "required", text: "" }, dataProtection: "", commitment: false };
 
-/** Lỗi theo capability: action không liên quan → 403, đúng người nhưng sai trạng thái → 400 (ma trận Story 10.3). */
 export function ethicsCapabilityError(capability: CapabilityView, action: string) {
   const blocked = (capability.blockedActions ?? []).find((item) => item.action === action);
   if (!blocked) return null;
@@ -66,12 +64,10 @@ export function ethicsCapabilityError(capability: CapabilityView, action: string
 }
 
 export function isPiViewer(capability: CapabilityView) { return (capability.viewerRelationships ?? []).some((item) => item.type === "TOPIC_PI"); }
-/** Mọi thay đổi hồ sơ đổi context đề tài, để client cũ không ghi đè hoặc nộp nội dung đã đổi. */
 export async function bumpEthicsProjectContext(tx: PrismaClientLike, projectId: string, now: Date) {
   await tx.approvedProject.update({ where: { id: projectId }, data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: now } });
 }
 
-/** D-042: người không phải PI sửa mục 1–5 hoặc tệp thì cam kết của PI hết hiệu lực. */
 export async function resetEthicsCommitment(tx: PrismaClientLike, dossierId: string) {
   const dossier = await tx.ethicsDossier.findUnique({ where: { id: dossierId }, select: { sections: true } });
   const current = asPlainObject(dossier?.sections);
@@ -87,7 +83,6 @@ export function vietnamIsoDate(at: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
 }
 
-/** Với mốc ngày YYYY-MM-DD (00:00Z), so theo ngày hiện tại ở Asia/Ho_Chi_Minh để tránh lệch múi giờ 00:00–06:59. */
 export function isSupplementDeadlineInFuture(deadline: Date, now: Date): boolean {
   const isUtcMidnight =
     deadline.getUTCHours() === 0 &&
@@ -132,7 +127,6 @@ export function readEthicsSection(section: unknown, value: unknown): { section: 
   return { section: key, value: text(value, "Nội dung mục") };
 }
 
-/** Đủ 6 mục, mục 1 có đối tượng, mục 6 đã tích, đủ tệp bắt buộc (D-042). */
 export function ethicsDossierReadiness(sections: unknown, files: Array<{ filePurpose: string }>) {
   const parsed = asPlainObject(sections) as EthicsSectionsShape;
   const filled = (value: unknown) => typeof value === "string" && value.trim().length > 0;
@@ -239,9 +233,7 @@ export class EthicsDossiersService {
         beforeFacts: { status: fromStatus, version: dossier.version },
         afterFacts: facts
       }, tx);
-      // D-042: báo CV phụ trách; đề tài chưa có CV phụ trách thì báo TB đang hoạt động.
       const officer = await this.projects.currentOfficer(tx, project.id);
-      // CV phụ trách tự nộp thì báo PI hiện hành (D-042).
       const activePi = (project.members ?? []).find((member: EthicsProjectMember) => member.participationRole === "TOPIC_PI" && member.userId && isRelationshipActiveAt(member, now))?.userId ?? dossier.applicantUserId;
       const recipients = officer?.officerUserId === currentActor.id ? [activePi] : officer ? [officer.officerUserId] : (await tx.user.findMany({ where: { systemRole: "RESEARCH_BOARD_HEAD", status: "active" }, select: { id: true } })).map((user: { id: string }) => user.id);
       await notifyUsers(tx, {
@@ -266,7 +258,6 @@ export class EthicsDossiersService {
     });
   }
 
-  /** Story 22.6: TP, TB hoặc CV phụ trách yêu cầu bổ sung hồ sơ y đức đã nộp trước khi hội đồng IRB thành lập. */
   async requestSupplement(actor: SafeUserContext, projectId: string, input: { reason?: string; deadline?: Date | string | null; responseDeadline?: Date | string | null; contextVersion?: unknown }) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       const capability = await this.authorizeMutation(tx, currentActor, project, "ethics-dossier.request-supplement", "request-ethics-dossier-supplement");
@@ -438,7 +429,6 @@ export class EthicsDossiersService {
     }
   }
 
-  /** Kiểm tra theo thứ tự: quyền → trùng hồ sơ → trạng thái; CV đi thêm `assertOfficer` (phạm vi, D-041, xung đột phản biện). */
   private async authorizeMutation(tx: PrismaClientLike, actor: SafeUserContext, project: EthicsProjectRecord, action: string, operation: string) {
     const { capability } = await this.projects.loadAuthorized(tx, actor, project.id ?? "");
     const denial = ethicsCapabilityError(capability, action);

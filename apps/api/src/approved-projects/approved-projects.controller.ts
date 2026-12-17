@@ -1,8 +1,12 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ApiTags } from "@nestjs/swagger";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
+import { uploadInterceptorOptions } from "../modules/files/upload-limits.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, ethicsSupplementPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type EthicsSupplementDto, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
+import { createHistoricalProjectPipe, type CreateHistoricalProjectDto } from "./historical-projects.dto.js";
+import { HistoricalProjectsService } from "./historical-projects.service.js";
 import { ApprovedProjectsService } from "./approved-projects.service.js";
 import { AcceptanceCouncilService } from "./acceptance-council.service.js";
 import { AcceptanceDossiersService } from "./acceptance-dossiers.service.js";
@@ -11,17 +15,29 @@ import { IrbCouncilService } from "./irb-council.service.js";
 
 function filters(value: Record<string, string>) {
   const parse = (input?: string) => input === undefined ? undefined : input === "true" ? true : input === "false" ? false : (() => { throw new BadRequestException({ message: "Bộ lọc không hợp lệ." }); })();
-  return { overdue: parse(value.overdue), approaching: parse(value.approaching) };
+  const origin = value.origin === undefined || value.origin === "" ? undefined : (value.origin === "proposal" || value.origin === "historical_import" ? value.origin : (() => { throw new BadRequestException({ message: "Bộ lọc nguồn đề tài không hợp lệ." }); })());
+  let year: number | undefined;
+  if (value.year !== undefined && value.year !== "") {
+    if (!/^\d{4}$/.test(value.year)) throw new BadRequestException({ message: "Bộ lọc năm thực hiện không hợp lệ." });
+    year = Number(value.year);
+  }
+  return { overdue: parse(value.overdue), approaching: parse(value.approaching), origin, year };
 }
 
 @Controller("api/v1/projects")
 @UseGuards(SessionAuthGuard)
 @ApiTags("Projects")
 export class ApprovedProjectsController {
-  constructor(private readonly projects: ApprovedProjectsService, private readonly ethics: EthicsDossiersService, private readonly acceptance: AcceptanceDossiersService, private readonly council: AcceptanceCouncilService, private readonly irbCouncil: IrbCouncilService) {}
+  constructor(private readonly projects: ApprovedProjectsService, private readonly ethics: EthicsDossiersService, private readonly acceptance: AcceptanceDossiersService, private readonly council: AcceptanceCouncilService, private readonly irbCouncil: IrbCouncilService, private readonly historical: HistoricalProjectsService) {}
 
   @Get()
-  async list(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, string>) { return { projects: await this.projects.listProjects(req.currentUser!, filters(query)) }; }
+  async list(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, string>) {
+    const [projects, canImportHistorical] = await Promise.all([
+      this.projects.listProjects(req.currentUser!, filters(query)),
+      this.historical.canImport(req.currentUser!)
+    ]);
+    return { projects, canImportHistorical };
+  }
 
   @Get("funding/summary")
   async fundingSummary(@Req() req: RequestWithCurrentUser) { return { summary: await this.projects.fundingSummary(req.currentUser!) }; }
@@ -34,6 +50,39 @@ export class ApprovedProjectsController {
 
   @Get("monitor")
   async monitor(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, string>) { return { projects: await this.projects.listMonitoring(req.currentUser!, filters(query)) }; }
+
+  @Get("historical/meta")
+  async historicalMeta(@Req() req: RequestWithCurrentUser) { return this.historical.getImportMeta(req.currentUser!); }
+
+  @Get("historical/researchers")
+  async historicalResearchers(@Req() req: RequestWithCurrentUser, @Query("q") q?: string) { return { users: await this.historical.searchResearchers(req.currentUser!, typeof q === "string" ? q : "") }; }
+
+  @Get("historical/template")
+  async historicalTemplate(@Req() req: RequestWithCurrentUser, @Res() res: { setHeader: (name: string, value: string) => void; send: (body: Buffer) => void }) {
+    const file = await this.historical.generateExcelTemplate(req.currentUser!);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+    res.send(file.buffer);
+  }
+
+  @Post("historical")
+  async createHistorical(@Req() req: RequestWithCurrentUser, @Body(createHistoricalProjectPipe) body: CreateHistoricalProjectDto) {
+    return { project: await this.historical.createSingle(req.currentUser!, body) };
+  }
+
+  @Post("historical/excel/preview")
+  @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
+  async previewHistoricalExcel(@Req() req: RequestWithCurrentUser, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+    if (!file) throw new BadRequestException({ message: "Chưa chọn tệp Excel tải lên." });
+    return this.historical.previewExcelImport(req.currentUser!, file);
+  }
+
+  @Post("historical/excel/commit")
+  @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
+  async commitHistoricalExcel(@Req() req: RequestWithCurrentUser, @Body("mode") mode?: string, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+    if (!file) throw new BadRequestException({ message: "Chưa chọn tệp Excel tải lên." });
+    return this.historical.commitExcelImport(req.currentUser!, file, mode);
+  }
 
   @Post()
   async create(@Req() req: RequestWithCurrentUser, @Body(createProjectPipe) body: any) { return { project: await this.projects.createFromApprovedProposal(req.currentUser!, body.proposalId, body) }; }

@@ -36,7 +36,6 @@ const staffUser = {
   ]
 };
 
-/** Scientific management staff outside the proposal's host unit — AC-ST-3.4-03. */
 const outOfScopeStaffUser = {
   ...staffUser,
   id: "user-staff-other",
@@ -74,7 +73,6 @@ const leadershipUser = {
   ]
 };
 
-/** Leadership who is also a linked participant on the proposal — AC-ST-3.5-04. */
 const conflictedLeadershipUser = {
   ...leadershipUser,
   id: "user-leadership-member",
@@ -101,7 +99,6 @@ const secondReviewerUser = {
   displayName: "TS. Lê Thị Hoa"
 };
 
-/** Holds the `reviewer` account role but no assignment on the proposal — AC-ST-3.2-02. */
 const unassignedReviewerUser = {
   ...reviewerUser,
   id: "user-reviewer-outsider",
@@ -109,7 +106,6 @@ const unassignedReviewerUser = {
   displayName: "TS. Lê Văn Hùng"
 };
 
-/** A council-member account only becomes a reviewer through an explicit proposal assignment. */
 const councilMemberUser = {
   ...reviewerUser,
   id: "user-council-member",
@@ -119,7 +115,6 @@ const councilMemberUser = {
   roles: ["council-member"]
 };
 
-/** Linked as an ordinary participant of the proposal — a conflicted reviewer candidate. */
 const memberUser = {
   ...reviewerUser,
   id: "user-member",
@@ -127,7 +122,6 @@ const memberUser = {
   displayName: "ThS. Nguyễn Thị Lan"
 };
 
-/** Linked as the scientific secretary of the proposal — also conflicted. */
 const secretaryUser = {
   ...reviewerUser,
   id: "user-secretary",
@@ -265,8 +259,6 @@ function createPrisma() {
       async findMany() {
         return [...store.proposals];
       },
-      // Used by the EP-03 guarded status transitions, which update conditionally on the status
-      // they validated so a concurrent writer loses instead of both winning.
       async updateMany({ where, data }) {
         let count = 0;
         store.proposals = store.proposals.map((item) => {
@@ -319,7 +311,6 @@ function createPrisma() {
     },
     user: {
       ...createUserLookup(ACCOUNTS),
-      // runProposalMutation reloads the actor inside the transaction.
       async findUnique({ where }) {
         const account = ACCOUNTS.find((item) => item.id === where.id);
         return account ? { ...account, status: account.status ?? "active", organizationScopes: account.organizationScopes.map((scope) => ({ organizationUnit: { ...scope, status: "active" } })), researcherProfile: { id: `profile-${account.id}`, status: "ACTIVE" } } : null;
@@ -455,7 +446,6 @@ function createPrisma() {
         return { count: rows.length };
       }
     },
-    // The staff fixture is the officer in charge and is configured to form the evaluation council.
     systemParameter: {
       findUnique: async ({ where }) => (where?.key === "council_formation.EVALUATION" ? { value: JSON.stringify({ allowedRoles: ["RESEARCH_MANAGEMENT_STAFF"], memberCount: 7 }), updatedAt: new Date() } : null),
       findFirst: async () => null
@@ -510,10 +500,6 @@ function createObjectStorage() {
   };
 }
 
-/**
- * Proposal mutations require the caller's contextVersion. These scenarios exercise business rules,
- * not staleness, so a call that omits it is sent with the proposal's current token.
- */
 function withCurrentContext(service, prisma, methods) {
   for (const name of methods) {
     const original = service[name].bind(service);
@@ -570,7 +556,6 @@ function createServices() {
   };
 }
 
-/** A proposal that has been formally submitted — the entry state for every EP-03 operation. */
 async function createSubmittedProposal(services, { members = TEAM } = {}) {
   const intake = await services.intakeService.createPeriod(staffUser, {
     code: "INTAKE-2026",
@@ -616,7 +601,6 @@ async function createSubmittedProposal(services, { members = TEAM } = {}) {
   });
 }
 
-/** Submitted -> under review with one assigned reviewer. */
 async function createProposalUnderReview(services, options) {
   const proposal = await createSubmittedProposal(services, options);
   const assignment = await services.assignments.assignReviewer(staffUser, proposal.id, { reviewerUserId: reviewerUser.id, assignmentRole: "reviewer" });
@@ -626,11 +610,9 @@ async function createProposalUnderReview(services, options) {
 
 async function establishAssignment(services, proposal, assignment, reviewer) {
   await services.assignments.respondToInvitation(reviewer, proposal.id, assignment.id, { decision: "accept" });
-  // These service tests start after the council has been signed. The signing flow has its own DB test.
   await services.prisma.proposalReviewAssignment.update({ where: { id: assignment.id }, data: { councilEstablishedAt: new Date() } });
 }
 
-/** Under review -> ready for approval with the single reviewer's score submitted and consolidated. */
 async function createProposalReadyForApproval(services, options) {
   const { proposal, assignment } = await createProposalUnderReview(services, options);
 
@@ -675,7 +657,6 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     assert.equal(assignment.assignedById, staffUser.id);
     assert.notEqual(assignment.dueDate, "");
 
-    // The first assignment is what moves the proposal into the evaluation phase.
     const stored = services.prisma.store.proposals.find((item) => item.id === proposal.id);
     assert.equal(stored.status, "under_review");
 
@@ -706,12 +687,10 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     const services = createServices();
     const { proposal } = await createProposalUnderReview(services);
 
-    // Assignment-scoped read of the proposal record itself.
     const detail = await services.proposalService.getProposal(reviewerUser, proposal.id);
     assert.equal(detail.id, proposal.id);
     assert.equal(detail.viewerReviewAssignment.isAssignedReviewer, true);
     assert.equal(detail.viewerReviewAssignment.assignmentRoleLabel, "Phản biện");
-    // Assignment grants read only — it never turns into an edit right.
     assert.equal(detail.canEdit, false);
     assert.equal(detail.canSubmit, false);
 
@@ -719,10 +698,8 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     assert.equal(reviewPackage.proposal.id, proposal.id);
     assert.equal(reviewPackage.attachments.length, 1);
     assert.equal(reviewPackage.members.length, TEAM.length);
-    // The reviewer package must not carry participant account ids.
     assert.equal(Object.hasOwn(reviewPackage.members[0], "userId"), false);
 
-    // The file read path agrees with the proposal read path.
     const files = await services.filesService.listFiles(reviewerUser, {
       relatedEntityType: "research_proposal",
       relatedEntityId: proposal.id
@@ -731,13 +708,11 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     const downloaded = await services.filesService.downloadFile(reviewerUser, files[0].id);
     assert.equal(downloaded.content.toString(), "%PDF thuyet minh de tai");
 
-    // AC-ST-3.2-02: the same account role with no assignment gets nothing, and leaks no metadata.
     await assert.rejects(() => services.proposalService.getProposal(unassignedReviewerUser, proposal.id), ForbiddenException);
     await assert.rejects(() => services.assignments.getReviewPackage(unassignedReviewerUser, proposal.id), ForbiddenException);
     await assert.rejects(() => services.filesService.downloadFile(unassignedReviewerUser, files[0].id), NotFoundException);
     assert.deepEqual(await services.proposalService.listProposals(unassignedReviewerUser), []);
 
-    // A council-member label is also inert until an explicit committee assignment exists.
     const councilAssignment = await services.assignments.assignReviewer(staffUser, proposal.id, {
       reviewerUserId: councilMemberUser.id,
       assignmentRole: "committee_member"
@@ -746,7 +721,6 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     const councilPackage = await services.assignments.getReviewPackage(councilMemberUser, proposal.id);
     assert.equal(councilPackage.assignmentRole, "committee_member");
 
-    // The reviewer queue lists only assigned records.
     const queue = await services.assignments.listMyAssignments(reviewerUser);
     assert.equal(queue.length, 1);
     assert.equal(queue[0].proposal.id, proposal.id);
@@ -762,18 +736,15 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     assert.equal(revoked.status, "revoked");
     assert.notEqual(revoked.revokedAt, "");
 
-    // History is retained rather than deleted.
     const history = await services.prisma.proposalReviewAssignment.findMany({ where: { proposalId: proposal.id } });
     assert.equal(history.length, 1);
     assert.equal(history[0].id, assignment.id);
     assert.equal(history[0].status, "revoked");
 
-    // Access stops immediately with the revoke.
     await assert.rejects(() => services.proposalService.getProposal(reviewerUser, proposal.id), ForbiddenException);
     await assert.rejects(() => services.assignments.getReviewPackage(reviewerUser, proposal.id), ForbiddenException);
     assert.deepEqual(await services.assignments.listMyAssignments(reviewerUser), []);
 
-    // A fresh assignment for a different reviewer takes effect alongside the retained history.
     const replacement = await services.assignments.assignReviewer(staffUser, proposal.id, {
       reviewerUserId: secondReviewerUser.id, assignmentRole: "reviewer"
     });
@@ -797,7 +768,6 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
       );
     }
 
-    // No assignment, no reviewer permission, no state change — only the denial trail.
     assert.equal(services.prisma.store.reviewAssignments.length, 0);
     assert.equal(services.prisma.store.proposals.find((item) => item.id === proposal.id).status, "submitted");
     assert.equal(services.prisma.store.auditLogs.filter((row) => row.action === "assign-reviewer").length, 3);
@@ -825,7 +795,6 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
     const services = createServices();
     const proposal = await createSubmittedProposal(services);
 
-    // Non-staff cannot assign.
     for (const actor of [piUser, reviewerUser, leadershipUser]) {
       await assert.rejects(
         () => services.assignments.assignReviewer(actor, proposal.id, { reviewerUserId: reviewerUser.id, assignmentRole: "reviewer" }),
@@ -833,19 +802,16 @@ describe("ST-3.2 reviewer assignment and assignment-scoped proposal access", () 
       );
     }
 
-    // Staff outside the host unit scope cannot assign.
     await assert.rejects(
       () => services.assignments.assignReviewer(outOfScopeStaffUser, proposal.id, { reviewerUserId: reviewerUser.id, assignmentRole: "reviewer" }),
       ForbiddenException
     );
 
-    // An unknown account is rejected before anything is written.
     await assert.rejects(
       () => services.assignments.assignReviewer(staffUser, proposal.id, { reviewerUserId: "khong-ton-tai", assignmentRole: "reviewer" }),
       BadRequestException
     );
 
-    // A draft proposal is not assignable.
     const draft = services.prisma.store.proposals.find((item) => item.id === proposal.id);
     draft.status = "draft";
     await assert.rejects(
@@ -868,7 +834,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     });
     assert.equal(draft.status, "draft");
     assert.equal(draft.canEdit, true);
-    // A draft save is deliberately not audited — only the submit is.
     assert.equal(services.prisma.store.auditLogs.filter((r) => r.action === "submit-score-and-review-comment").length, 0);
 
     const submitted = await services.reviews.submitMyReview(reviewerUser, proposal.id, {
@@ -884,7 +849,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     assert.equal(submitted.recommendationLabel, "Đề nghị phê duyệt");
     assert.notEqual(submitted.submittedAt, "");
 
-    // The assignment closes with the review, and the timeline records the submission.
     assert.equal(services.prisma.store.reviewAssignments.find((item) => item.id === assignment.id).status, "completed");
     assert.ok(services.prisma.store.submissionEvents.some((event) => event.snapshot?.kind === "review_submitted"));
 
@@ -892,7 +856,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     assert.equal(audit.length, 1);
     assert.equal(JSON.parse(audit[0].reason).totalScore, 83);
 
-    // AC-ST-3.3-03: staff read completion without touching the review rows.
     const progress = await services.summaries.getReviewProgress(staffUser, proposal.id);
     assert.equal(progress.submittedCount, 1);
     assert.equal(progress.pendingCount, 0);
@@ -905,22 +868,18 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     const services = createServices();
     const { proposal } = await createProposalUnderReview(services);
 
-    // Missing every criterion, comment and recommendation.
     await assert.rejects(() => services.reviews.submitMyReview(reviewerUser, proposal.id, {}), BadRequestException);
 
-    // Missing only the recommendation.
     await assert.rejects(
       () => services.reviews.submitMyReview(reviewerUser, proposal.id, { scoreData: FULL_SCORES, comment: "Nhận xét đầy đủ." }),
       BadRequestException
     );
 
-    // Missing only the comment.
     await assert.rejects(
       () => services.reviews.submitMyReview(reviewerUser, proposal.id, { scoreData: FULL_SCORES, recommendation: "approve" }),
       BadRequestException
     );
 
-    // Out of range for the criterion's max score, even on a draft save.
     await assert.rejects(
       () => services.reviews.saveMyReview(reviewerUser, proposal.id, { scoreData: { "scientific-value": 99 } }),
       BadRequestException
@@ -929,7 +888,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     assert.equal(services.prisma.store.reviews.length, 0);
     assert.equal(services.prisma.store.auditLogs.filter((r) => r.action === "submit-score-and-review-comment").length, 0);
 
-    // The field-level detail the UI needs is on the error body.
     const error = await services.reviews.submitMyReview(reviewerUser, proposal.id, {}).catch((thrown) => thrown);
     const response = error.getResponse();
     assert.equal(typeof response.fieldErrors.scoreData, "string");
@@ -943,7 +901,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     const secondAssignment = await services.assignments.assignReviewer(staffUser, proposal.id, { reviewerUserId: secondReviewerUser.id, assignmentRole: "reviewer" });
     await establishAssignment(services, proposal, secondAssignment, secondReviewerUser);
 
-    // An unassigned reviewer cannot read, draft, or submit a review.
     for (const call of [
       () => services.reviews.getMyReview(unassignedReviewerUser, proposal.id),
       () => services.reviews.saveMyReview(unassignedReviewerUser, proposal.id, { comment: "x" }),
@@ -952,7 +909,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
       await assert.rejects(call, ForbiddenException);
     }
 
-    // Neither can staff, the PI, or leadership — the review belongs to the assignment.
     for (const actor of [staffUser, piUser, leadershipUser]) {
       await assert.rejects(() => services.reviews.getMyReview(actor, proposal.id), ForbiddenException);
     }
@@ -963,7 +919,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
       recommendation: "approve"
     });
 
-    // The second reviewer writes their own row rather than overwriting the first.
     await services.reviews.submitMyReview(secondReviewerUser, proposal.id, {
       scoreData: { ...FULL_SCORES, feasibility: 10 },
       comment: "Nhận xét của phản biện 2.",
@@ -977,7 +932,6 @@ describe("ST-3.3 reviewer scoring and comments", () => {
     assert.notEqual(first.assignmentId, second.assignmentId);
     assert.equal(first.comment, "Nhận xét của phản biện 1.");
 
-    // A submitted review is closed to further edits.
     await assert.rejects(
       () => services.reviews.saveMyReview(reviewerUser, proposal.id, { comment: "Sửa lại sau khi gửi" }),
       BadRequestException
@@ -1019,7 +973,6 @@ describe("EP-03 hardening found by adversarial review", () => {
     const services = createServices();
     const { proposal } = await createProposalUnderReview(services);
 
-    // Number(true) === 1 and Number([5]) === 5, so a bare coercion would store a score nobody entered.
     for (const bogus of [true, [5], { value: 5 }, "5.5", "abc", {}]) {
       await assert.rejects(
         () => services.reviews.saveMyReview(reviewerUser, proposal.id, { scoreData: { "scientific-value": bogus } }),
@@ -1028,7 +981,6 @@ describe("EP-03 hardening found by adversarial review", () => {
       );
     }
 
-    // A decimal string from an HTML number input is still accepted when it is a whole number.
     const saved = await services.reviews.saveMyReview(reviewerUser, proposal.id, { scoreData: { "scientific-value": "26" } });
     assert.equal(saved.scoreData["scientific-value"], 26);
   });
@@ -1043,7 +995,6 @@ describe("EP-03 hardening found by adversarial review", () => {
       recommendation: "approve"
     });
 
-    // A payload carrying only the comment must not erase the scores or the recommendation.
     const afterPartial = await services.reviews.saveMyReview(reviewerUser, proposal.id, { comment: "Nhận xét đã sửa." });
     assert.equal(afterPartial.comment, "Nhận xét đã sửa.");
     assert.equal(afterPartial.recommendation, "approve");
@@ -1071,8 +1022,6 @@ describe("EP-03 hardening found by adversarial review", () => {
       recommendation: "approve"
     });
 
-    // The assignment is now `completed`. Re-assigning would count the reviewer twice in the round
-    // and ask them for a second review; re-review needs an explicit later policy.
     await assert.rejects(
       () => services.assignments.assignReviewer(staffUser, proposal.id, { reviewerUserId: reviewerUser.id, assignmentRole: "reviewer" }),
       BadRequestException
@@ -1085,14 +1034,12 @@ describe("EP-03 hardening found by adversarial review", () => {
     const services = createServices();
     const proposal = await createSubmittedProposal(services);
 
-    // Staff naming themselves would let one person review and then consolidate their own review.
     await assert.rejects(
       () => services.assignments.assignReviewer(staffUser, proposal.id, { reviewerUserId: staffUser.id, assignmentRole: "reviewer" }),
       BadRequestException
     );
     assert.equal(services.prisma.store.reviewAssignments.length, 0);
 
-    // Even if a second staff member assigns them, they cannot then write the consolidated outcome.
     const officer = services.prisma.store.officers.find((row) => row.proposalId === proposal.id);
     officer.officerUserId = outOfScopeStaffUser.id;
     const invitation = await services.assignments.assignReviewer(outOfScopeStaffUser, proposal.id, { reviewerUserId: staffUser.id, assignmentRole: "reviewer" });
@@ -1101,7 +1048,6 @@ describe("EP-03 hardening found by adversarial review", () => {
       scoreData: FULL_SCORES, comment: "Nhận xét của chuyên viên được phân công.", recommendation: "approve"
     });
 
-    // Even when subsequently put in charge, a reviewer cannot consolidate their own review.
     officer.officerUserId = staffUser.id;
     await assert.rejects(() => services.summaries.saveEvaluationSummary(staffUser, proposal.id, {
       summary: "Tự tổng hợp phiếu của chính mình.", recommendation: "approve"
@@ -1115,8 +1061,6 @@ describe("EP-03 hardening found by adversarial review", () => {
   it("the evaluation read models do not report on a draft proposal", async () => {
     const services = createServices();
     const proposal = await createSubmittedProposal(services);
-    // Force the proposal back to draft: the evaluation reads must refuse it the same way the
-    // proposal read does, instead of leaking its existence and attachment count.
     services.prisma.store.proposals.find((item) => item.id === proposal.id).status = "draft";
 
     for (const actor of [staffUser, leadershipUser]) {
@@ -1131,8 +1075,6 @@ describe("EP-03 hardening found by adversarial review", () => {
     const services = createServices();
     const { proposal } = await createProposalReadyForApproval(services);
 
-    // Simulate the interleaving: the decision validated `ready_for_approval`, but another writer
-    // committed first. The guarded update matches zero rows, so the second decision is refused.
     const stored = services.prisma.store.proposals.find((item) => item.id === proposal.id);
     const originalUpdateMany = services.prisma.researchProposal.updateMany;
     services.prisma.researchProposal.updateMany = async (args) => {
@@ -1175,10 +1117,8 @@ describe("ST-3.4 evaluation progress and consolidation", () => {
     assert.equal(midway.pendingCount, 1);
     assert.equal(midway.allReviewsSubmitted, false);
     assert.equal(midway.pendingReviewers[0].reviewerDisplayName, secondReviewerUser.displayName);
-    // Only submitted reviews are exposed; a colleague's unsent draft is not readable.
     assert.equal(midway.reviews.length, 1);
 
-    // A revoked assignment must not hold the round open.
     const openAssignment = services.prisma.store.reviewAssignments.find((item) => item.reviewerUserId === secondReviewerUser.id);
     await services.assignments.revokeAssignment(staffUser, proposal.id, openAssignment.id, { reason: "Thay đổi thành viên" });
     const afterRevoke = await services.summaries.getReviewProgress(staffUser, proposal.id);
@@ -1190,7 +1130,6 @@ describe("ST-3.4 evaluation progress and consolidation", () => {
     const services = createServices();
     const { proposal } = await createProposalUnderReview(services);
 
-    // AC-ST-3.4-02: cannot mark ready while a review is still outstanding.
     await assert.rejects(
       () =>
         services.summaries.saveEvaluationSummary(staffUser, proposal.id, {
@@ -1202,7 +1141,6 @@ describe("ST-3.4 evaluation progress and consolidation", () => {
     );
     assert.equal(services.prisma.store.proposals.find((item) => item.id === proposal.id).status, "under_review");
 
-    // A draft consolidation is allowed at any point in the round and does not move the proposal.
     const draft = await services.summaries.saveEvaluationSummary(staffUser, proposal.id, {
       summary: "Bản nháp tổng hợp trong khi chờ phiếu.",
       recommendation: "revise"
@@ -1224,10 +1162,8 @@ describe("ST-3.4 evaluation progress and consolidation", () => {
     assert.notEqual(ready.evaluationSummary.markedReadyAt, "");
     assert.equal(ready.proposalStatus, "ready_for_approval");
     assert.equal(services.prisma.store.proposals.find((item) => item.id === proposal.id).status, "ready_for_approval");
-    // One summary row per proposal — the draft was updated, not duplicated.
     assert.equal(services.prisma.store.evaluationSummaries.length, 1);
 
-    // AC-ST-3.4-04: the transition is in the timeline and the audit trail.
     const transition = services.prisma.store.submissionEvents.at(-1);
     assert.equal(transition.fromStatus, "under_review");
     assert.equal(transition.toStatus, "ready_for_approval");
@@ -1250,13 +1186,11 @@ describe("ST-3.4 evaluation progress and consolidation", () => {
       );
     }
 
-    // Out-of-scope staff can be blocked on scope alone.
     await assert.rejects(
       () => services.summaries.saveEvaluationSummary(outOfScopeStaffUser, proposal.id, { summary: "Ghi đè", recommendation: "reject" }),
       ForbiddenException
     );
 
-    // Leadership reads the progress view but does not consolidate.
     const leadershipView = await services.summaries.getReviewProgress(leadershipUser, proposal.id);
     assert.equal(leadershipView.proposalStatus, "ready_for_approval");
 
@@ -1283,18 +1217,15 @@ describe("ST-3.5 approval decision", () => {
     assert.equal(decisionPackage.progress.allReviewsSubmitted, true);
     assert.equal(decisionPackage.attachmentCount, 1);
     assert.equal(decisionPackage.decisions.length, 0);
-    // The submitted -> under_review -> ready_for_approval trail is all there.
     assert.deepEqual(
       decisionPackage.history.filter((event) => event.fromStatus !== event.toStatus).map((event) => event.toStatus),
       ["submitted", "under_review", "ready_for_approval"]
     );
 
-    // Leadership also reads the proposal record itself once it is in the formal workflow.
     const detail = await services.proposalService.getProposal(leadershipUser, proposal.id);
     assert.equal(detail.id, proposal.id);
     assert.equal(detail.canEdit, false);
 
-    // Staff, PI, and reviewers do not get the authority read model.
     for (const actor of [staffUser, piUser, reviewerUser]) {
       await assert.rejects(() => services.decisions.getDecisionPackage(actor, proposal.id), ForbiddenException);
     }
@@ -1346,14 +1277,12 @@ describe("ST-3.5 approval decision", () => {
     assert.equal(approving.prisma.store.proposals.find((item) => item.id === approvedProposal.id).status, "approved");
     assert.equal(approving.prisma.store.submissionEvents.at(-1).toStatus, "approved");
     assert.equal(approving.prisma.store.auditLogs.filter((record) => record.action === "approve-proposal").length, 1);
-    // The decision must not mutate the review outputs it was based on.
     assert.equal(approving.prisma.store.reviews[0].status, "submitted");
     assert.equal(approving.prisma.store.evaluationSummaries[0].status, "ready_for_approval");
 
     const rejecting = createServices();
     const { proposal: rejectedProposal } = await createProposalReadyForApproval(rejecting);
 
-    // A rejection has to say why.
     await assert.rejects(() => rejecting.decisions.decide(leadershipUser, rejectedProposal.id, "rejected", {}), BadRequestException);
     assert.equal(rejecting.prisma.store.proposals.find((item) => item.id === rejectedProposal.id).status, "ready_for_approval");
 
@@ -1364,7 +1293,6 @@ describe("ST-3.5 approval decision", () => {
     assert.equal(rejection.decision.decisionLabel, "Không phê duyệt");
     assert.equal(rejecting.prisma.store.auditLogs.filter((record) => record.action === "reject-proposal").length, 1);
 
-    // The PI can still read the outcome on their own proposal.
     const piView = await rejecting.proposalService.getProposal(piUser, rejectedProposal.id);
     assert.equal(piView.status, "rejected");
     assert.equal(piView.statusLabel, "Từ chối");
@@ -1380,7 +1308,6 @@ describe("ST-3.5 approval decision", () => {
 
     await assert.rejects(() => services.decisions.getDecisionPackage(leadershipUser, proposal.id), ForbiddenException);
 
-    // A decided proposal cannot be decided a second time.
     const decided = createServices();
     const { proposal: target } = await createProposalReadyForApproval(decided);
     await decided.decisions.decide(leadershipUser, target.id, "approved", {});
@@ -1389,7 +1316,6 @@ describe("ST-3.5 approval decision", () => {
   });
 
   it("AC-ST-3.5-04: self-approval is blocked for participants and for the assigned reviewer", async () => {
-    // Leadership who is also a linked participant of the proposal.
     const participating = createServices();
     const { proposal: participantProposal } = await createProposalReadyForApproval(participating, {
       members: [
@@ -1408,7 +1334,6 @@ describe("ST-3.5 approval decision", () => {
       (error) => error.getResponse().code === "APPROVAL_CONFLICT");
     assert.equal(participating.prisma.store.proposals.find((item) => item.id === participantProposal.id).status, "ready_for_approval");
     assert.equal(participating.prisma.store.decisions.length, 0);
-    // Leadership who was assigned as a reviewer on the same proposal.
     const reviewing = createServices();
     const reviewedProposal = await createSubmittedProposal(reviewing);
     const reviewerAssignment = await reviewing.assignments.assignReviewer(staffUser, reviewedProposal.id, {
@@ -1425,7 +1350,6 @@ describe("ST-3.5 approval decision", () => {
       (error) => error.getResponse().code === "APPROVAL_CONFLICT");
     assert.equal(reviewing.prisma.store.decisions.length, 0);
 
-    // An authority with no relationship to the record still decides normally.
     const clean = await reviewing.decisions.decide(leadershipUser, reviewedProposal.id, "approved", {});
     assert.equal(clean.proposalStatus, "approved");
   });
@@ -1453,10 +1377,6 @@ describe("matrix 7.1 proposal read scope", () => {
   });
 });
 
-/**
- * Story 5.4 — reviewer access and own-review submission. Self-contained fakes: each case wires only
- * the tables the path under test reads, so it does not depend on the full intake → council flow.
- */
 describe("Story 5.4 reviewer access and own-review submission", () => {
   const SUBMISSION = { id: "sub-2", proposalId: "p", toStatus: "resubmitted", submittedAt: new Date(2000), snapshot: { members: [], attachments: [], requiredPackage: [] } };
   const external = { id: "ext", username: "ext", displayName: "Người phản biện ngoài", systemRole: "EXTERNAL_RESEARCHER_USER", status: "active", unit: "", organizationScopes: [] };
@@ -1565,7 +1485,6 @@ describe("Story 5.4 reviewer access and own-review submission", () => {
     const detail = await service.toProposalDetailResponse({ ...prisma.store.proposal, owner: null }, external, { isParticipant: false, roles: [] }, { isAssignedReviewer: true }, { resolved: true, officer: null }, "draft");
     assert.equal(Object.hasOwn(detail, "history"), false);
 
-    // A TP who reviewed an older round: no current-round read grant, but still redacted as a reviewer.
     const formerReviewer = { isAssignedReviewer: false, hasReviewConflict: true };
     const head = { id: "tp", username: "tp", systemRole: "RESEARCH_MANAGEMENT_HEAD", organizationScopes: [] };
     const nonParticipant = { role: "none", label: "", roles: [], labels: [], isOwner: false, isParticipant: false, relationshipEffectiveFrom: {}, relationshipEffectiveUntil: {} };
@@ -1586,7 +1505,6 @@ describe("Story 5.4 reviewer access and own-review submission", () => {
     await assert.rejects(() => new ProposalReviewAssignmentsService(prisma, {}, participation, reviewAccess).listAssignments(head, "p"), ForbiddenException);
     const summaries = new ProposalEvaluationSummaryService(prisma, {}, {}, {}, participation, reviewAccess);
     await assert.rejects(() => summaries.getReviewProgress({ ...head, id: "bgd", systemRole: "LEADERSHIP_APPROVAL_AUTHORITY" }, "p"), ForbiddenException);
-    // The capability agrees, so the detail page shows a disabled reason instead of a failed fetch.
     const capability = projectProposalViewerAuthorizationV1({
       actor: head, proposal: { id: "p", hostOrganizationUnitId: "unit", status: "under_review", updatedAt: new Date(0), authorizationContextUpdatedAt: new Date(0), authorizationRelationshipVersion: 1, authorizationConflictVersion: 1, authorizationDelegationVersion: 1 },
       participation: { role: "none", roles: [], isParticipant: false, relationshipEffectiveFrom: {} }, reviewAccess: { isAssignedReviewer: false, hasPersistedReview: true },
@@ -1610,13 +1528,11 @@ describe("Story 5.4 reviewer access and own-review submission", () => {
     assert.deepEqual(prisma.store.notifications.map((row) => [row.userId, row.type, row.idempotencyKey]), [["cv", "review.submitted", `review-submit:${submitted.id}`]]);
     assert.equal((await reviews.getMyReview(external, "p")).id, submitted.id);
 
-    // Không có CV phụ trách: vẫn nộp được, không có thông báo.
     const noOfficer = reviewDb({ officerUserId: null });
     await reviewsService(noOfficer).submitMyReview(external, "p", { scoreData: FULL_SCORES, comment: "Đạt", recommendation: "approve", contextVersion: proposalContextVersion(noOfficer.store.proposal) });
     assert.equal(noOfficer.store.reviews[0].status, "submitted");
     assert.equal(noOfficer.store.notifications.length, 0);
 
-    // Hồ sơ không được phân công: bị từ chối.
     await assert.rejects(() => reviewsService(reviewDb({ assignments: [] })).getMyReview(external, "p"), ForbiddenException);
   });
 });

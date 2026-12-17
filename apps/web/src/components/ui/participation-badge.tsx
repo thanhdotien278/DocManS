@@ -5,10 +5,6 @@ import { useI18n } from "@/lib/i18n";
 import type { StatusTone } from "@/lib/status";
 import type { ProposalParticipationRole } from "@/lib/research-proposals-api";
 
-/**
- * States the viewer's role on one record (UX-DR26). The label always comes from the backend's
- * record-scoped resolution — never from the account-level system role.
- */
 const participationMeta: Record<ProposalParticipationRole, { label: string; tone: StatusTone; Icon: typeof UserCheck }> = {
   PROPOSAL_PI: { label: "Chủ nhiệm", tone: "info", Icon: UserCheck },
   TOPIC_SECRETARY: { label: "Thư ký", tone: "info", Icon: UserCog },

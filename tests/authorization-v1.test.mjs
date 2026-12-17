@@ -130,7 +130,6 @@ describe("Story 1.8 viewer capability V1", () => {
       canManageFiles: false
     });
     assert.equal(staffCapability.blockedActions.find((item) => item.action === "proposal.review.consolidate")?.code, "CONFLICT_DENIED");
-    // D-038: participation alone never blocks completeness/supplement; only the workflow state does here.
     assert.equal(staffCapability.blockedActions.find((item) => item.action === "proposal.supplement.request")?.code, "WORKFLOW_STATE_DENIED");
 
     const boardHeadMember = projectProposalViewerAuthorizationV1({

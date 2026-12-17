@@ -71,13 +71,6 @@ function portfolioSpecificity(
   return 0;
 }
 
-/**
- * Chọn chuyên viên QLKH phù hợp nhất theo `ManagementPortfolio` cho một hồ sơ:
- * 1. Đang hiệu lực, CV active (`RESEARCH_MANAGEMENT_STAFF`), thuộc đơn vị chủ trì của hồ sơ.
- * 2. Loại bỏ ứng viên có xung đột lợi ích (PI, thành viên active, phản biện).
- * 3. Ưu tiên độ cụ thể cao nhất (khớp cả cấp & tính chất = 2 > khớp 1 tiêu chí = 1).
- * 4. Cân bằng tải theo số hồ sơ đang xử lý (`activeProposalCount`), tie-break theo tên (vi) và id.
- */
 export async function resolvePortfolioOfficerForProposal(
   prismaOrTx: PortfolioPrismaClient,
   proposal: PortfolioProposalInput,

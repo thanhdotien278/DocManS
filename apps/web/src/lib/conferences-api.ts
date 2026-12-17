@@ -132,7 +132,6 @@ export async function importInvitations(id: string, file: File) {
   form.append("file", file);
   return apiRequest<{ created: Array<{ id: string; fullName: string }>; errors: Array<{ row: number; message: string }> }>(`${conferencePath(id)}/invitations/import`, { method: "POST", body: form }, "Không nhập được tệp Excel.");
 }
-export async function updateInvitation(id: string, invitationId: string, input: Record<string, unknown>) { return json(`${conferencePath(id)}/invitations/${encodeURIComponent(invitationId)}`, { method: "PATCH", body: JSON.stringify(input) }); }
 export async function revokeInvitation(id: string, invitationId: string, reason: string) { return post(`${conferencePath(id)}/invitations/${encodeURIComponent(invitationId)}/revoke`, { reason }); }
 export async function sendMailing(id: string, input: { kind: MailingKind; invitationIds: string[]; subject?: string; message?: string }) {
   return post<{ mailingId: string; recipients: number; sent: number; failed: number; skipped: number; ignored: number }>(`${conferencePath(id)}/mailings`, input);
@@ -160,8 +159,6 @@ export async function respondPublicInvitation(token: string, decision: "accept" 
   return post<{ status: string; account: "existing" | "created" | "pending_activation" | null; activationPath: string | null }>("/public/conference-invitations/respond", { token, decision, reason });
 }
 
-// ---- Chương trình chi tiết, kỷ yếu (Đợt 2) ----
-
 export async function getProgram(id: string) { return json<ProgramState>(`${conferencePath(id)}/program`); }
 export async function updateProgramSettings(id: string, defaultSlotMinutes: number) { return json<ProgramState>(`${conferencePath(id)}/program/settings`, { method: "PATCH", body: JSON.stringify({ defaultSlotMinutes }) }); }
 export async function createSession(id: string, input: SessionInput) { return post<ProgramState>(`${conferencePath(id)}/program/sessions`, input); }
@@ -179,8 +176,6 @@ export async function uploadProceedings(id: string, file: File, input: { isbn?: 
   return apiRequest<ProgramState>(`${conferencePath(id)}/proceedings`, { method: "POST", body: form }, "Không tải được kỷ yếu lên.");
 }
 export function proceedingsDownloadUrl(id: string, proceedingsId: string) { return `${getApiBaseUrl()}${conferencePath(id)}/proceedings/${encodeURIComponent(proceedingsId)}/download`; }
-
-// ---- Thống kê ----
 
 export type ConferenceStatsFilters = { year?: string; hostUnitId?: string; level?: string };
 type StatsBucket = { key: string; label: string; count: number };

@@ -13,12 +13,10 @@ import { scheduleProgram, type ScheduleSessionInput } from "./conference-schedul
 import { CONFERENCE_INCLUDE, conferenceFacts, conferenceNotFound, lockAndRecheck, recordConferenceEvent } from "./conference-support.js";
 import type { ProceedingsInputDto, ProgramSettingsDto, PublishProgramDto, SessionInputDto, SessionSlotsDto, SlotTimeDto } from "./conferences.dto.js";
 
-/** Loại thực thể của tệp kỷ yếu: chỉ đi qua module hội nghị. */
 export const CONFERENCE_PROCEEDINGS_ENTITY_TYPE = "conference-proceedings";
 
 export type UploadedProceedingsFile = { originalname: string; mimetype: string; size: number; buffer: Buffer };
 
-/** Báo cáo được xếp vào chương trình: đã nộp toàn văn (hoặc đã xếp ở lần chốt trước). */
 const SCHEDULABLE_PAPER_STATUSES = ["full_paper_submitted", "scheduled"];
 
 const SESSION_INCLUDE = {
@@ -39,7 +37,6 @@ export type ProgramSnapshot = {
   }>;
 };
 
-/** Đọc lại bản chương trình đã lưu, kiểm tra hình dạng trước khi dùng (dữ liệu JSON không có kiểu). */
 export function readProgramSnapshot(value: Prisma.JsonValue): ProgramSnapshot {
   const snapshot = value as ProgramSnapshot | null;
   if (!snapshot || typeof snapshot !== "object" || !snapshot.conference || !Array.isArray(snapshot.sessions) || snapshot.sessions.some((session) => !Array.isArray(session?.items))) {
@@ -87,9 +84,6 @@ export class ConferenceProgramService {
     return tx.scientificConference.update({ where: { id: conferenceId }, data: { programChangedAt: new Date() } });
   }
 
-  // ---- Đọc ----
-
-  /** Chương trình đang lập: phiên, khoảng nghỉ, báo cáo (giờ tính lại theo thuật toán), cảnh báo, báo cáo chưa xếp. */
   async getProgram(actor: SafeUserContext, conferenceId: string) {
     const conference = await this.loadConference(actor, conferenceId);
     const [sessions, papers, versions, proceedings] = await Promise.all([
@@ -103,7 +97,6 @@ export class ConferenceProgramService {
     const latest = versions[0] ?? null;
     return {
       defaultSlotMinutes: conference.defaultSlotMinutes,
-      // Đã sửa sau lần chốt gần nhất: cần chốt lại và gửi thông báo thay đổi.
       changedSincePublish: !!latest && !!conference.programChangedAt && conference.programChangedAt > latest.publishedAt,
       sessions: sessions.map((session) => ({
         id: session.id, kind: session.kind, name: session.name, room: session.room, chairName: session.chairName, secretaryName: session.secretaryName,
@@ -125,7 +118,6 @@ export class ConferenceProgramService {
     };
   }
 
-  /** Bản chương trình đã chốt mới nhất và kỷ yếu mới nhất: khách mời đã nhận lời và người quản lý xem được. */
   async publishedForViewer(actor: SafeUserContext, conferenceId: string) {
     const conference = await this.prisma.scientificConference.findUnique({ where: { id: conferenceId }, include: CONFERENCE_INCLUDE });
     if (!conference) conferenceNotFound();
@@ -142,8 +134,6 @@ export class ConferenceProgramService {
       proceedings: proceedings ? { id: proceedings.id, versionNumber: proceedings.versionNumber, isbn: proceedings.isbn, note: proceedings.note, uploadedAt: proceedings.uploadedAt, fileName: proceedings.file.originalFileName, sizeBytes: proceedings.file.sizeBytes } : null
     };
   }
-
-  // ---- Phiên, khoảng nghỉ ----
 
   private async assertWithinConference(conference: { startsAt: Date; endsAt: Date }, input: SessionInputDto) {
     if (input.startsAt < conference.startsAt || input.endsAt > conference.endsAt) throw new BadRequestException({ message: "Phiên phải nằm trong thời gian tổ chức hội nghị." });
@@ -186,7 +176,6 @@ export class ConferenceProgramService {
       await lockAndRecheck(tx, actor, conferenceId, "program.manage");
       const { breaks, ...data } = input;
       await tx.conferenceSession.update({ where: { id: sessionId }, data });
-      // Khoảng nghỉ là cấu hình của phiên: thay cả danh sách.
       await tx.conferenceSessionBreak.deleteMany({ where: { sessionId } });
       if (breaks.length) await tx.conferenceSessionBreak.createMany({ data: breaks.map((item) => ({ ...item, sessionId })) });
       await this.markChanged(tx, conferenceId);
@@ -195,7 +184,6 @@ export class ConferenceProgramService {
     return this.getProgram(actor, conferenceId);
   }
 
-  /** Xoá phiên đang lập: báo cáo trong phiên trở về danh sách chưa xếp. Bản chương trình đã chốt vẫn giữ nguyên. */
   async deleteSession(actor: SafeUserContext, conferenceId: string, sessionId: string) {
     await this.loadConference(actor, conferenceId, "program.manage");
     const session = await this.loadSession(conferenceId, sessionId);
@@ -208,12 +196,6 @@ export class ConferenceProgramService {
     return this.getProgram(actor, conferenceId);
   }
 
-  // ---- Báo cáo trong phiên ----
-
-  /**
-   * Đặt danh sách báo cáo của một phiên theo thứ tự (theo danh sách trưởng tiểu ban gửi). Báo cáo đang ở phiên khác
-   * được chuyển sang; báo cáo bỏ khỏi danh sách trở về chưa xếp. Giờ đặt tay được giữ nếu báo cáo vẫn ở phiên này.
-   */
   async setSessionSlots(actor: SafeUserContext, conferenceId: string, sessionId: string, input: SessionSlotsDto) {
     await this.loadConference(actor, conferenceId, "program.manage");
     await this.loadSession(conferenceId, sessionId);
@@ -237,7 +219,6 @@ export class ConferenceProgramService {
     return this.getProgram(actor, conferenceId);
   }
 
-  /** Đặt giờ tay cho một báo cáo (giữ nguyên khi xếp lại) hoặc bỏ đặt tay để hệ thống xếp. */
   async setSlotTime(actor: SafeUserContext, conferenceId: string, slotId: string, input: SlotTimeDto) {
     await this.loadConference(actor, conferenceId, "program.manage");
     const slot = await this.prisma.conferenceSessionSlot.findFirst({ where: { id: slotId, session: { conferenceId } } });
@@ -250,20 +231,12 @@ export class ConferenceProgramService {
     return this.getProgram(actor, conferenceId);
   }
 
-  // ---- Chốt chương trình ----
-
-  /**
-   * Chốt chương trình: tính lại giờ, chặn khi còn lỗi (vượt khung, trùng giờ, trùng phòng, phiên toàn thể song song),
-   * cần xác nhận khi còn báo cáo đã nộp toàn văn mà chưa xếp. Lưu một bản bất biến, đánh dấu báo cáo đã xếp lịch,
-   * và chuyển hội nghị sang "đã gửi chương trình". Gửi thư là bước riêng (thư loại "program").
-   */
   async publish(actor: SafeUserContext, conferenceId: string, input: PublishProgramDto) {
     await this.loadConference(actor, conferenceId, "program.manage");
     const result = await this.prisma.$transaction(async (tx) => {
       const current = await lockAndRecheck(tx, actor, conferenceId, "program.manage");
       const sessions = await tx.conferenceSession.findMany({ where: { conferenceId }, include: SESSION_INCLUDE, orderBy: [{ startsAt: "asc" }, { sortOrder: "asc" }, { name: "asc" }] });
       if (!sessions.length) throw new BadRequestException({ message: "Chưa có phiên nào." });
-      // Bản chốt bất biến: không đưa vào báo cáo đã rút hoặc chưa nộp toàn văn dù còn sót trong phiên.
       const unready = sessions.flatMap((session) => session.slots).filter((slot) => !SCHEDULABLE_PAPER_STATUSES.includes(slot.paper.status));
       if (unready.length) throw new ConflictException({ code: "PROGRAM_INVALID", message: `Có ${unready.length} báo cáo đã rút hoặc chưa nộp toàn văn còn trong phiên. Bỏ khỏi phiên trước khi chốt chương trình.` });
       if (sessions.some((session) => session.startsAt < current.startsAt || session.endsAt > current.endsAt)) {
@@ -296,9 +269,7 @@ export class ConferenceProgramService {
       const last = await tx.conferenceProgramVersion.findFirst({ where: { conferenceId }, orderBy: { versionNumber: "desc" } });
       const version = await tx.conferenceProgramVersion.create({ data: { conferenceId, versionNumber: (last?.versionNumber ?? 0) + 1, snapshot, publishedById: actor.id } });
       await tx.conferencePaper.updateMany({ where: { conferenceId, id: { in: scheduledIds }, status: "full_paper_submitted" }, data: { status: "scheduled" } });
-      // Báo cáo bị bỏ khỏi chương trình ở lần chốt này trở về "đã nộp toàn văn".
       await tx.conferencePaper.updateMany({ where: { conferenceId, status: "scheduled", id: { notIn: scheduledIds } }, data: { status: "full_paper_submitted" } });
-      // programChangedAt = thời điểm chốt: chương trình khớp với bản vừa chốt.
       await tx.scientificConference.update({ where: { id: conferenceId }, data: { status: "program_published", programChangedAt: version.publishedAt } });
       await recordConferenceEvent(tx, { conferenceId, actorId: actor.id, action: "program.publish", fromStatus: current.status, toStatus: "program_published", facts: { versionNumber: version.versionNumber, papers: scheduledIds.length, unscheduled } });
       return { versionNumber: version.versionNumber, papers: scheduledIds.length, unscheduled };
@@ -306,8 +277,6 @@ export class ConferenceProgramService {
     await this.auditLog.record({ action: "publish-conference-program", result: "success", actorId: actor.id, targetEntity: "scientific-conference", targetEntityId: conferenceId, username: actor.username, afterFacts: result });
     return result;
   }
-
-  // ---- Kỷ yếu ----
 
   async uploadProceedings(actor: SafeUserContext, conferenceId: string, input: ProceedingsInputDto, file: UploadedProceedingsFile | undefined) {
     await this.loadConference(actor, conferenceId, "proceedings.manage");
@@ -355,7 +324,6 @@ export class ConferenceProgramService {
     return this.getProgram(actor, conferenceId);
   }
 
-  /** Tải kỷ yếu: người quản lý, theo dõi; khách mời đã nhận lời. */
   async downloadProceedings(actor: SafeUserContext, conferenceId: string, proceedingsId: string) {
     await this.publishedForViewer(actor, conferenceId);
     const item = await this.prisma.conferenceProceedings.findFirst({ where: { id: proceedingsId, conferenceId }, include: { file: true } });

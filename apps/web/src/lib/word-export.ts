@@ -5,7 +5,6 @@ import {
   approvalDecisionDocument,
   buildIrbCertificateHtml,
   councilDecisionDocument,
-  directorSignatureTitle,
   irbCouncilDecisionDocument,
   productPanelDecisionDocument,
   type AcceptanceCouncilDecisionInput,
@@ -16,24 +15,16 @@ import {
   type ProductPanelDecisionInput
 } from "@/lib/decision-templates";
 
-/**
- * Xuất văn bản Word (.docx)
- * Theo chuẩn thể thức Nghị định 30/2020/NĐ-CP và Thông tư 14/2022/TT-BQP.
- */
-
 const BLANK = "…………………………";
 
 function esc(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-export { directorSignatureTitle };
-
 export interface ExportWordOptions {
   filename: string;
   title: string;
   contentHtml: string;
-  /** Khổ ngang cho biểu, bảng nhiều cột (mặc định khổ dọc). */
   orientation?: "portrait" | "landscape";
 }
 
@@ -47,10 +38,6 @@ export interface ProposalExportData {
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-/**
- * Bộ chuyển đổi DOCX chỉ đọc style viết trên chính thẻ: chép style của các lớp bảng vào thẻ, và cho mỗi đoạn văn
- * căn lề của khối bao ngoài gần nhất; đoạn không có căn lề thì căn đều hai bên.
- */
 function prepareForDocx(contentHtml: string) {
   const doc = new DOMParser().parseFromString(`<div>${contentHtml}</div>`, "text/html");
   const prepend = (element: Element, css: string) => element.setAttribute("style", `${css}; ${element.getAttribute("style") ?? ""}`);
@@ -75,14 +62,9 @@ function prepareForDocx(contentHtml: string) {
   return doc.body.firstElementChild?.innerHTML ?? contentHtml;
 }
 
-/**
- * Xuất văn bản ra tệp Word thật (.docx, Office Open XML): khổ A4, lề trên/phải/dưới 20 mm, lề trái 25 mm,
- * Times New Roman 13pt. Bộ chuyển đổi chỉ được tải khi người dùng bấm xuất.
- */
 export async function exportHtmlToWord({ filename, title, contentHtml, orientation = "portrait" }: ExportWordOptions) {
   const { default: htmlToDocx } = await import("@turbodocx/html-to-docx");
   const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${esc(title)}</title></head><body>${prepareForDocx(contentHtml)}</body></html>`;
-  // Đơn vị: khổ giấy và lề tính bằng twip (1/20 pt), cỡ chữ tính bằng nửa điểm.
   const result = await htmlToDocx(html, null, {
     orientation,
     pageSize: { width: 11906, height: 16838 },
@@ -109,7 +91,6 @@ export async function exportHtmlToWord({ filename, title, contentHtml, orientati
 
 const fileCode = (code?: string | null) => (code || "chua_co_ma").replace(/[^a-zA-Z0-9]/g, "_");
 
-/** Quyết định thành lập Hội đồng tư vấn tuyển chọn, đánh giá xét duyệt thuyết minh đề tài. */
 export function exportCouncilDecisionWord(proposal: CouncilDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_${fileCode(proposal.code)}`,
@@ -118,7 +99,6 @@ export function exportCouncilDecisionWord(proposal: CouncilDecisionInput) {
   });
 }
 
-/** Quyết định phê duyệt đề tài và kinh phí thực hiện (TT 14/2022/TT-BQP). */
 export function exportProposalApprovalDecisionWord(proposal: ApprovalDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_phe_duyet_de_tai_${fileCode(proposal.code)}`,
@@ -127,7 +107,6 @@ export function exportProposalApprovalDecisionWord(proposal: ApprovalDecisionInp
   });
 }
 
-/** Quyết định thành lập Tổ thẩm định, đánh giá sản phẩm KH&CN của đề tài. */
 export function exportProductPanelDecisionWord(input: ProductPanelDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_To_tham_dinh_${fileCode(input.project.code)}`,
@@ -136,7 +115,6 @@ export function exportProductPanelDecisionWord(input: ProductPanelDecisionInput)
   });
 }
 
-/** Quyết định thành lập Hội đồng đánh giá, nghiệm thu đề tài KH&CN. */
 export function exportAcceptanceCouncilDecisionWord(input: AcceptanceCouncilDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_nghiem_thu_${fileCode(input.project.code)}`,
@@ -145,7 +123,6 @@ export function exportAcceptanceCouncilDecisionWord(input: AcceptanceCouncilDeci
   });
 }
 
-/** Quyết định thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB). */
 export function exportIrbCouncilDecisionWord(input: IrbCouncilDecisionInput) {
   return exportHtmlToWord({
     filename: `Quyet_dinh_thanh_lap_Hoi_dong_IRB_${fileCode(input.project.code)}`,
@@ -154,7 +131,6 @@ export function exportIrbCouncilDecisionWord(input: IrbCouncilDecisionInput) {
   });
 }
 
-/** Giấy chứng nhận chấp thuận về đạo đức trong nghiên cứu Y sinh học (IRB) theo chuẩn Nghị định 30/2020/NĐ-CP. */
 export function exportIrbCertificateWord(input: IrbCertificateDocumentInput) {
   return exportHtmlToWord({
     filename: `Giay_chung_nhan_dao_duc_IRB_${fileCode(input.certificateNumber || input.project.code)}`,
@@ -174,7 +150,6 @@ type MinutesMember = {
   assignmentRoleLabel?: string | null;
 };
 
-/** Biên bản họp Hội đồng xét duyệt thuyết minh đề tài NCKH (Thông tư 14/2022/TT-BQP). */
 export function exportCouncilMinutesWord(proposal: {
   code?: string | null;
   title: string;
@@ -319,7 +294,6 @@ export function exportCouncilMinutesWord(proposal: {
   });
 }
 
-/** Biên bản họp Hội đồng đánh giá, nghiệm thu kết quả NCKH (Thông tư 14/2022/TT-BQP). */
 export function exportAcceptanceMinutesWord(
   proposal: ProposalExportData,
   acceptance: {

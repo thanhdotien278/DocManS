@@ -190,10 +190,6 @@ export function appendDocumentRealtimeLog(
   return [next, ...logs].slice(0, limit);
 }
 
-/**
- * Kết nối kênh SSE `GET /api/v1/documents/stream` với cookie phiên, tự lọc theo scope/thực thể,
- * đồng bộ thông báo trên thanh đầu trang và tự reconnect theo exponential backoff khi mất kết nối tạm thời.
- */
 export function useDocumentRealtime(options: UseDocumentRealtimeOptions): { status: DocumentRealtimeStatus } {
   const enabled = options.enabled ?? true;
   const scopeKey = (options.scopes ?? []).join(",");
@@ -237,7 +233,6 @@ export function useDocumentRealtime(options: UseDocumentRealtimeOptions): { stat
         try {
           es.close();
         } catch {
-          // Bỏ qua lỗi khi đóng kết nối đã ngắt.
         }
       }
       if (sourceRef.current === es) {

@@ -13,7 +13,6 @@ import { ConferenceFields, EMPTY_CONFERENCE_FORM, formToPayload, useConferenceFo
 export function ConferenceList() {
   const { t, tf } = useI18n();
   const router = useRouter();
-  // Theo quyền máy chủ trả về; máy chủ vẫn kiểm tra lại khi tạo.
   const [canCreate, setCanCreate] = useState(false);
   const [conferences, setConferences] = useState<ConferenceSummary[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");

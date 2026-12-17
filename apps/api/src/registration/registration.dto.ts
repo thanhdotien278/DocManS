@@ -6,7 +6,6 @@ export type ApproveRegistrationDto = { organizationUnitId: string; accountType: 
 export type RejectRegistrationDto = { reason: string };
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
-// Họ tên đi vào email và hồ sơ: một dòng, chỉ chữ cái, khoảng trắng và . ' -
 const FULL_NAME_PATTERN = /^[\p{L}\p{M} .'-]+$/u;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -32,14 +31,11 @@ export const registerPipe: PipeTransform<unknown, RegisterDto> = {
     const email = text(input, "email", 254, "Email không hợp lệ.").toLocaleLowerCase("en-US");
     if (!EMAIL_PATTERN.test(email)) throw new BadRequestException({ message: "Email không hợp lệ." });
     const username = text(input, "username", 32, "Tên đăng nhập phải có 3–32 ký tự gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.").toLowerCase();
-    // Không cho username dạng email: login tra cứu cả username và email bằng cùng một ô nhập.
     if (!USERNAME_PATTERN.test(username)) throw new BadRequestException({ message: "Tên đăng nhập phải có 3–32 ký tự gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang." });
     const fullName = text(input, "fullName", 160, "Họ tên là bắt buộc, tối đa 160 ký tự.");
     if (!FULL_NAME_PATTERN.test(fullName)) throw new BadRequestException({ message: "Họ tên chỉ gồm chữ cái, khoảng trắng và các dấu . ' -" });
-    // Mã SV, lớp, SĐT, điểm do sinh viên tự bổ sung ở hồ sơ sau khi đăng nhập.
     if (input.accountType === "STUDENT") return { email, username, fullName, accountType: "STUDENT", organizationUnitId: text(input, "organizationUnitId", 80, "Vui lòng chọn Hệ.") };
     const type = accountType(input.accountType);
-    // Chỉ người Trong học viện chọn đơn vị quản lý lúc đăng ký; người ngoài để cán bộ duyệt chọn.
     const organizationUnitId = type === "INTERNAL" ? text(input, "organizationUnitId", 80, "Vui lòng chọn đơn vị quản lý.") : undefined;
     return { email, username, fullName, accountType: type, organizationUnitId };
   }

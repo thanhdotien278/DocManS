@@ -33,16 +33,10 @@ const INCLUDE = {
   steps: { include: { actor: { select: { displayName: true } } }, orderBy: { createdAt: "asc" as const } }
 };
 
-/** API tờ trình theo hồ sơ nguồn; quy tắc luồng nằm ở proposals-shared/approval-routing.ts. */
 @Injectable()
 export class ApprovalRoutingService {
   constructor(private readonly prisma: PrismaService, private readonly auditLog: AuditLogService) {}
 
-  /**
-   * Lịch sử và trạng thái tờ trình của một hồ sơ/đề tài. Ngoài vai trò, người xem phải đọc được chính hồ sơ/đề tài đó
-   * (hoặc là người lập tờ trình) và không xung đột lợi ích. Không đủ quyền thì trả danh sách rỗng, không 403,
-   * để không lộ việc hồ sơ có tờ trình hay không.
-   */
   async forSubject(actor: SafeUserContext, subjectType: string, subjectId: string) {
     if (subjectType !== "proposal" && subjectType !== "project") throw new BadRequestException({ message: "Loại đối tượng không hợp lệ." });
     if (!subjectId) throw new BadRequestException({ message: "Thiếu mã đối tượng." });
@@ -54,12 +48,7 @@ export class ApprovalRoutingService {
     return { submissions: await Promise.all(visible.map(async (row) => this.toResponse(row, await resolveApprovalActions(this.prisma, actor, row)))) };
   }
 
-  /**
-   * Hàng chờ tờ trình của người xem: chỉ tờ trình đang chờ mà chính họ được chuyển bước/trả lại (cùng điều kiện với nút xử lý,
-   * gồm bước, tự lập và xung đột lợi ích). Kèm số tờ trình đang chờ theo từng bước cho người có quyền xem tờ trình theo vai trò.
-   */
   async queue(actor: SafeUserContext) {
-    // shortcut: quét tối đa 200 tờ trình đang chờ gần nhất; thêm phân trang khi hàng chờ thực tế vượt mức này.
     const rows = (await this.prisma.approvalSubmission.findMany({ where: { status: "PENDING" }, include: INCLUDE, orderBy: { createdAt: "asc" }, take: 200 })) as unknown as SubmissionWithRelations[];
     const mine = [];
     for (const row of rows) {

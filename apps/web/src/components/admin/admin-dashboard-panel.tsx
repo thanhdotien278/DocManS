@@ -43,7 +43,6 @@ function daysSince(iso: string, now: string) {
 
 type AdminChange = AdminDashboardOverview["recentAdminActions"][number] & { count: number; firstAt: string };
 
-/** Gộp các thao tác liên tiếp cùng loại, cùng người thực hiện thành một dòng. */
 function groupChanges(entries: AdminDashboardOverview["recentAdminActions"], limit: number) {
   const groups: AdminChange[] = [];
   for (const entry of entries) {

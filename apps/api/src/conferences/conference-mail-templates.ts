@@ -2,11 +2,6 @@ import { escapeHtml } from "../notifications/notification-events.js";
 import type { MailingKind } from "./conferences.dto.js";
 import { institutionName } from "../infrastructure/institution.js";
 
-/**
- * Mẫu thư hội nghị (hàm thuần, có test). Thư mời chỉ ghi thời gian tổ chức và địa điểm; chương trình chi tiết gửi
- * sau khi xếp lịch (Đợt 2). Thư cho báo cáo viên ghi thêm hạn nộp.
- */
-
 export type ConferenceMailFacts = {
   title: string;
   location: string;
@@ -24,9 +19,7 @@ export type ConferenceMailInput = {
   recipient: { fullName: string; academicTitle: string | null; kind: "speaker" | "delegate" };
   subject?: string;
   message?: string;
-  /** Đường link tuyệt đối để trả lời thư mời (chỉ thư email gửi người chưa có tài khoản). */
   responseUrl?: string;
-  /** Thư chương trình: tóm tắt các phiên (tên, giờ, phòng). */
   programLines?: string[];
 };
 
@@ -60,7 +53,6 @@ export function conferenceMailSubject(input: Pick<ConferenceMailInput, "kind" | 
   return input.subject ?? `${KIND_LABEL[input.kind]}: ${input.conference.title}`;
 }
 
-/** Nội dung thư dạng các dòng văn bản; dùng chung cho thông báo trong hệ thống và email. */
 export function conferenceMailLines(input: ConferenceMailInput) {
   const { conference, recipient } = input;
   const name = [recipient.academicTitle, recipient.fullName].filter(Boolean).join(" ");

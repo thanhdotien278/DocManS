@@ -15,14 +15,13 @@ const loadFixture = async (path, dependencies = {}) => {
       if (name in dependencies) return dependencies[name];
       if (name === "@/lib/institution") return institution;
       if (name === "@/lib/i18n") return i18n;
-      if (name === "lucide-react") return new Proxy({}, { get: () => () => null }); // Icons do not affect navigation destinations.
+      if (name === "lucide-react") return new Proxy({}, { get: () => () => null });
       throw new Error(`Unexpected import: ${name}`);
     }
   });
   return exports;
 };
 const institution = await loadFixture("apps/web/src/lib/institution.ts");
-// Giao diện tiếng Việt: t trả nguyên khóa, tf thay {biến}.
 const i18n = { useI18n: () => ({ lang: "vi", t: (vi) => vi, tf: (vi, vars) => vi.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? "")) }) };
 
 describe("Story 2.1 researcher profile UI source", () => {
@@ -33,7 +32,7 @@ describe("Story 2.1 researcher profile UI source", () => {
     const external = navigation.getNavigationItems("EXTERNAL_RESEARCHER_USER");
     const internal = navigation.getNavigationItems("RESEARCHER_INTERNAL_USER");
     assert.deepEqual(external.map(({ href }) => href), internal.map(({ href }) => href));
-    assert.equal(external.length, 8); // 7 mục của NCV nội bộ + "Được mời phản biện" do navigation.ts thêm
+    assert.equal(external.length, 8);
     assert.equal(external.find(({ href }) => href === "/my-proposals").label, "Hồ sơ tôi tham gia");
     assert.equal(dashboard.getDashboardSnapshot("EXTERNAL_RESEARCHER_USER").primaryActionHref, "/my-proposals");
     assert.deepEqual(dashboard.getDashboardSnapshot("EXTERNAL_RESEARCHER_USER"), dashboard.getDashboardSnapshot("RESEARCHER_INTERNAL_USER"));
@@ -75,7 +74,6 @@ describe("Story 2.1 researcher profile UI source", () => {
     for (const field of ["fullName", "gender", "idNumber", "contactEmail", "organization", "researchFieldIds"]) assert.match(workspace, new RegExp(`errors\\.${field}\\s*=`));
     assert.match(source, /researcher-profile\.cv\.update/);
     assert.match(source, /CONTEXT_VERSION_MISMATCH/);
-    // List sections are read-only tables edited through the shared Drawer; Enter in the Drawer never submits the outer form.
     assert.match(rowTable, /export function CvDrawer/);
     assert.match(rowTable, /export function CvDeleteDialog/);
     assert.match(rowTable, /aria-label=\{tf\("Xóa dòng \{n\}: \{summary\}", \{ n: index \+ 1, summary: summary\(row\) \}\)\}/);
@@ -118,7 +116,6 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.match(tabs, /Năm bắt đầu/);
     assert.doesNotMatch(tabs, /thesisTitle/);
     assert.doesNotMatch(workspace, /Lịch sử thay đổi hồ sơ/);
-    // CV history lives in a Drawer opened from the header, only for viewers allowed to read history.
     assert.match(workspace, /allowed\("researcher-profile\.history\.read"\) \? <button type="button" className="button" onClick=\{\(\) => setHistoryOpen\(true\)\}>\{t\("Lịch sử thay đổi"\)\}<\/button>/);
     assert.match(workspace, /<CvHistoryDrawer profileId=\{profile\.id\}/);
     const { HistoryChanges } = await loadFixture("apps/web/src/components/researcher-profiles/scientific-cv/cv-history.tsx", { react, "react/jsx-runtime": jsxRuntime, "lucide-react": { X: () => null }, "@/components/ui/dialog": { Dialog: () => null }, "@/lib/researcher-profiles-api": { profileRequest: () => undefined } });
@@ -165,7 +162,6 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.match(markup, /Nhiệm vụ đã kết thúc/);
     assert.match(markup, /Đã kết thúc/);
     assert.doesNotMatch(markup, /Nhiệm vụ đã thay thế/);
-    // Publications render as a read-only list: author bubbles, type, evidence link, and no editing controls without permission.
     assert.match(markup, /<td>Báo cáo hội nghị<\/td>/);
     assert.match(markup, /<span class="multi-select-chip">A\. Nguyễn<\/span><span class="multi-select-chip">B\. Trần<\/span>/);
     assert.match(markup, /<a href="https:\/\/doi\.org\/10\.1000\/x" target="_blank" rel="noopener noreferrer">/);
@@ -179,7 +175,6 @@ describe("Story 2.1 researcher profile UI source", () => {
     const unsafeMarkup = renderToStaticMarkup(jsxRuntime.jsx(CvPublicationsSection, { rows: [{ title: "Bài lạ", doi: "javascript:alert(1)", proofUrl: "ftp://x" }], editable: false, onChange: () => undefined }));
     assert.doesNotMatch(unsafeMarkup, /href=/);
     assert.match(unsafeMarkup, /javascript:alert\(1\)/);
-    // Every list is a read-only table; without edit permission no Add/Edit/Delete control renders.
     assert.match(markup, /<td>Vai trò cũ<\/td>/);
     assert.match(markup, /role="alert">Cần nhập Vai trò/);
     assert.doesNotMatch(markup, /<(?:input|select|textarea|button)\b/);
@@ -194,11 +189,9 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.match(editableResearch, /<th>Tên<\/th><th>Vai trò<\/th><th>Thời gian<\/th><th>Tình trạng<\/th><th>Thao tác<\/th>/);
     assert.match(editableResearch, /<td>javascript:x<\/td>/);
     assert.doesNotMatch(editableResearch, /<input|Chỉ trong Drawer/);
-    // The panel rule: saved rows (with id) cannot be deleted.
     const panelMarkup = renderToStaticMarkup(jsxRuntime.jsx(CvRowTable, { name: "p", title: "Danh sách công bố", rows: [{ id: "saved", title: "Đã lưu" }, { title: "Mới" }], columns: [{ key: "title", label: "Tên công bố *", required: true }], editable: true, canDelete: (row) => !row.id, onChange: () => undefined, newRow: () => ({ title: "" }) }));
     assert.doesNotMatch(panelMarkup, /Xóa dòng 1/);
     assert.match(panelMarkup, /aria-label="Xóa dòng 2: Mới"/);
-    // Executed save path: the workspace runs with index-keyed hook stubs and its JSX tree is walked for handlers.
     class ProfileRequestError extends Error { constructor(message, status, code, errors = []) { super(message); Object.assign(this, { status, code, errors }); } }
     const hooks = []; const effects = []; const sent = []; let hook = 0; let reply;
     const fakeReact = {
@@ -224,7 +217,7 @@ describe("Story 2.1 researcher profile UI source", () => {
       return match(node) ? node : find(node.props?.children, match);
     };
     const flush = () => new Promise((resolve) => setImmediate(resolve));
-    const plain = (value) => JSON.parse(JSON.stringify(value)); // vm-realm objects fail deepStrictEqual on prototype alone
+    const plain = (value) => JSON.parse(JSON.stringify(value));
     const render = () => { hook = 0; return ScientificCvWorkspace({ target: "profile-1" }); };
     const openTab = (id) => find(render(), (node) => node.props?.id === `cv-tab-${id}`).props.onClick();
     const submit = async () => { find(render(), (node) => node.type === "form").props.onSubmit({ preventDefault: () => undefined }); await flush(); await flush(); };
@@ -280,11 +273,9 @@ describe("Story 2.1 researcher profile UI source", () => {
     assert.ok(vi.indexOf("Đề tài CV") < vi.indexOf("Nhiệm vụ cấp Bộ"));
     assert.match(vi, /<img src="data:image\/png;base64,iVBORw0KGgo="/);
     assert.ok(!vi.includes("Prof. Dr."));
-    // Identity, bank and SmartCA values never reach the printed paper, in either language (user decision 2026-10-12).
     for (const markup of [vi, await render("EN", saved)]) {
       for (const secret of ["079080001234", "10/04/2021", "Cục Cảnh sát QLHC", "1234567890", "Ngân hàng Quân đội", "Chi nhánh Hà Đông", "SCA-9", "CCCD", "SmartCA", "Passport"]) assert.ok(!markup.includes(secret), secret);
     }
-    // External portrait URLs are not loaded, so the image host never sees who opens the CV.
     for (const avatarUrl of ["https://tracker.example/p.jpg", "//tracker.example/p.jpg", "/tracker.example/p.jpg"]) {
       const external = await render("VI", { ...saved, curriculumVitae: { ...saved.curriculumVitae, personalInfo: { ...saved.curriculumVitae.personalInfo, avatarUrl } } });
       assert.ok(!external.includes("<img") && !external.includes("tracker.example"), avatarUrl);

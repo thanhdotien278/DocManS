@@ -9,7 +9,6 @@ import { isLoginOtpRequiredRole, loginOtpApplies, loginOtpMode } from "./login-o
 
 const DEFAULT_SESSION_TIMEOUT_MINUTES = 720;
 
-// The session row id is the hash of the cookie token, so a leaked id (audit log, backup) cannot be replayed as a cookie.
 const sessionIdOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export type ProfileDisplayRow = { fullName: string; rankCode: string | null; degreeCode: string | null; organization: string | null };
@@ -32,14 +31,12 @@ export class AuthStore {
     return user ? this.toInternalUser(user) : null;
   }
 
-  /** Story 13.11: chỉ để login báo "đang chờ duyệt" sau khi mật khẩu đúng; tài khoản chờ duyệt chưa có scope nên không qua `toInternalUser`. */
   async findPendingApprovalPasswordHash(username: string) {
     const identifier = username.trim().toLowerCase();
     const user = await this.prisma.user.findFirst({ where: { status: "pending_approval", OR: [{ usernameKey: identifier }, { credentialEmail: identifier }] }, select: { passwordHash: true } });
     return user?.passwordHash ?? null;
   }
 
-  /** Quên mật khẩu: chỉ tài khoản đang hoạt động và có email nhận thư. */
   async findPasswordResetTarget(identifier: string) {
     const key = identifier.trim().toLowerCase();
     return this.prisma.user.findFirst({ where: { status: "active", credentialEmail: { not: null }, OR: [{ usernameKey: key }, { credentialEmail: key }] }, select: { id: true, displayName: true, credentialEmail: true } });
@@ -58,7 +55,6 @@ export class AuthStore {
     return user ? this.toInternalUser(user) : null;
   }
 
-  /** `/auth/me` only. Reads just the CV organization path so the (possibly ~1 MB) CV JSON never leaves the DB. */
   async findProfileDisplay(userId: string): Promise<ProfileDisplayRow | null> {
     const rows = await this.prisma.$queryRaw<ProfileDisplayRow[]>`
       SELECT p.full_name AS "fullName", r.code AS "rankCode", d.code AS "degreeCode",
@@ -99,7 +95,6 @@ export class AuthStore {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const user = await tx.user.findUnique({ where: { id: userId } });
       if (!user || user.status !== "active" || user.credentialVersion !== credentialVersion) throw new UnauthorizedException();
-      // QT chỉnh `session_timeout_minutes` (15–1440); áp dụng cho phiên tạo sau khi đổi.
       const timeout = Number((await tx.systemParameter.findUnique({ where: { key: "session_timeout_minutes" } }))?.value);
       const minutes = Number.isInteger(timeout) && timeout >= 15 && timeout <= 1440 ? timeout : DEFAULT_SESSION_TIMEOUT_MINUTES;
       const token = randomBytes(32).toString("base64url");
@@ -200,8 +195,6 @@ export class AuthStore {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${token.userId} FOR UPDATE`;
       const user = await tx.user.findUnique({ where: { id: token.userId } });
       if (!user || !["pending_activation", "pending_email_verification"].includes(user.status) || user.credentialVersion !== token.credentialVersion) return null;
-      // Story 13.11: tự đăng ký xác minh email xong vẫn phải chờ QT/TB/CV duyệt.
-      // Sinh viên tự kích hoạt: xác minh email xong là dùng được ngay.
       const isStudent = user.systemRole === "STUDENT_USER";
       const status = user.status === "pending_email_verification" && !isStudent ? "pending_approval" : "active";
       const consumed = await tx.accountActivationToken.updateMany({
@@ -213,7 +206,6 @@ export class AuthStore {
       await tx.session.updateMany({ where: { userId: token.userId, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.passwordResetToken.updateMany({ where: { userId: token.userId, usedAt: null }, data: { usedAt: new Date() } });
       await tx.accountActivationToken.updateMany({ where: { userId: token.userId, usedAt: null }, data: { usedAt: new Date() } });
-      // Lời mời vào nhóm đề tài gửi tới email này trước khi có tài khoản.
       if (isStudent && user.credentialEmail) await tx.studentResearchTopicMember.updateMany({ where: { invitedEmail: user.credentialEmail, userId: null }, data: { userId: user.id, invitedEmail: null } });
       if (status === "pending_approval") await notifyRegistrationApprovers(tx, { id: user.id, displayName: user.displayName });
       return { userId: token.userId, status };
@@ -294,7 +286,6 @@ export class AuthStore {
       credentialEmail: user.credentialEmail ?? null,
       loginOtpEnabled: user.loginOtpEnabled ?? false,
       researcherProfileId: user.researcherProfile?.status === "ACTIVE" ? user.researcherProfile.id : undefined,
-      // Chức danh tại đơn vị (chỉ để hiển thị, không dùng để phân quyền).
       positions: (user.unitPositions ?? []).filter((position) => position.organizationUnit.status === "active").map((position) => positionDisplay(position.organizationUnit.unitType, position.positionCode, position.organizationUnit.name))
     };
   }

@@ -42,10 +42,6 @@ type Props = {
   onRefresh?: () => void;
 };
 
-/**
- * Story 22.5: Tờ trình cấp Giấy chứng nhận đạo đức (IRB_CERTIFICATE),
- * Ban giám đốc ký cấp / trả lại Thư ký sửa và xem trước / xuất file Word (.docx).
- */
 export function IrbCertificateSection({ projectId, view, busy, onUpdated, onRefresh }: Props) {
   const { t, tf } = useI18n();
   const [note, setNote] = useState("");

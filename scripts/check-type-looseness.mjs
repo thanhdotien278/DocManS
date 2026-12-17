@@ -1,7 +1,3 @@
-#!/usr/bin/env node
-// Chốt chặn nợ kiểu dữ liệu: đếm các chỗ "lỏng" (any, as never, as unknown as, AnyRecord, @ts-ignore) trong mã nguồn
-// và báo lỗi nếu số lượng tăng so với mốc trong scripts/type-looseness-baseline.json. Giảm thì luôn được phép;
-// sau khi dọn bớt, chạy `node scripts/check-type-looseness.mjs --update` để hạ mốc.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";

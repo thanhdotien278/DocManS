@@ -2,7 +2,6 @@ import { PasswordService } from "../auth/password.service.js";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-// @ts-ignore: runtime package is JavaScript; repository consumers use its TypeScript source contract.
 import type { ContextVersionTokenV1 } from "@rtms/permissions";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
@@ -509,7 +508,6 @@ export class ResearcherProfilesService {
     await this.auditLog.record({ action: "sync-display-name-from-researcher-profile", result: "success", actorId, targetEntity: "user", targetEntityId: profile.linkedUserId, correlationId, beforeFacts: { displayName: before }, afterFacts: { displayName } }, tx);
   }
 
-  /** Danh sách đang dùng đã chép tên người này (thành viên đề xuất và đề tài đang ACTIVE) đổi theo lý lịch. */
   private async propagateTitles(tx: Prisma.TransactionClient, profileId: string, actorId: string, correlationId?: string) {
     const changed = await propagateScientistTitles(tx, profileId);
     if (!Object.values(changed).some((count) => count > 0)) return;
@@ -528,7 +526,6 @@ export class ResearcherProfilesService {
       positions: (user.unitPositions ?? []).filter((item) => item.organizationUnit.status === "active").map((item) => positionDisplay(item.organizationUnit.unitType, item.positionCode, item.organizationUnit.name))
     };
   }
-
 
   private async deliverActivation(deliveryId: string, email: string, displayName: string, token: string, expiresAt: Date, actor: SafeUserContext, correlationId: string) {
     let status = "ACCEPTED";
@@ -658,7 +655,6 @@ export class ResearcherProfilesService {
         continue;
       }
       const current = await tx.researcherProfilePublication.findFirst({ where: { id: input.id, researcherProfileId: profileId } });
-      // The row path lets the CV workspace route the error to Tab 4 like a validation error.
       if (!current) throw new NotFoundException({ message: "Không tìm thấy công bố trong hồ sơ.", errors: [{ field: `publications.${index}.id`, message: "Công bố không còn trong hồ sơ. Vui lòng tải lại." }] });
       keptIds.push(input.id);
       await tx.researcherProfilePublication.update({ where: { id: input.id }, data: { ...this.publicationCreateData(input, actorId), createdById: current.createdById } });
@@ -708,7 +704,6 @@ export class ResearcherProfilesService {
     if (!projectResearcherProfileAuthorization(actor, profile).allowedActions.includes("researcher-profile.cv.update")) throw new ForbiddenException({ message: "Bạn không có quyền cập nhật lý lịch khoa học." });
   }
 
-  // Managers (researcher-profile.update) set the login name of a linked researcher account; owners cannot.
   private async setLinkedUsername(tx: Prisma.TransactionClient, actor: SafeUserContext, profile: ProfileWithRelations, username: string | null, correlationId: string) {
     const linked = profile.linkedUser;
     if (!profile.linkedUserId || !linked) throw new BadRequestException({ message: "Hồ sơ chưa liên kết tài khoản.", errors: [{ field: "username", message: "Hồ sơ chưa liên kết tài khoản nên chưa thể cấp tên đăng nhập." }] });

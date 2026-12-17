@@ -305,7 +305,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
     });
 
     try {
-      // 1. Create ACTIVE PLAN document -> both receive full event AND outsiderUser receives UserNotification
       const doc = await scientificDocuments.createDocument(
         headA,
         { documentNumber: "KH-21-01", title: "Kế hoạch NCKH 2026", category: "PLAN", planYear: 2026 },
@@ -321,7 +320,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
       const notifRegularActive = await notifications.list(outsiderUser, 50);
       assert.ok(notifRegularActive.notifications.some((n) => n.title.includes("KH-21-01")));
 
-      // 2. Transition ACTIVE -> INACTIVE (even with a new secret title in same PATCH)
       await scientificDocuments.updateDocument(headA, doc.id, {
         status: "INACTIVE",
         title: "Tiêu đề mật sau khi hết hiệu lực"
@@ -341,14 +339,12 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
       assert.equal(regularEvents[1].actorId, undefined);
       assert.equal(regularEvents[1].actorName, undefined);
 
-      // 3. Updating while already INACTIVE is completely filtered out for non-managers
       await scientificDocuments.updateDocument(headA, doc.id, { title: "Tiêu đề sửa kín" });
       await waitFor(() => managerEvents.length >= 3);
       await new Promise((resolve) => setTimeout(resolve, 40));
       assert.equal(managerEvents.length, 3);
       assert.equal(regularEvents.length, 2, "regular user must not receive updates on already-INACTIVE doc");
 
-      // 4. NotificationsService.authorized hides INACTIVE scientific_document notifications from non-manager, keeps for manager
       const rawUserNotifs = await db.userNotification.findMany({ where: { userId: outsiderUser.id, sourceType: "scientific_document", sourceId: doc.id } });
       assert.equal(rawUserNotifs.length, 1);
       assert.equal((await notifications.authorized(outsiderUser, rawUserNotifs)).length, 0);
@@ -375,7 +371,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
     });
 
     try {
-      // Attach DECISION to approved_project as officerA
       const projRel = await relatedDocuments.createRelatedDocument(
         officerA,
         {
@@ -387,7 +382,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         pdfFile("qd-21-1.pdf", "qd")
       );
 
-      // Attach PLAN to scientific_conference as officerA
       const confRel = await relatedDocuments.createRelatedDocument(
         officerA,
         {
@@ -407,19 +401,16 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
       assert.equal(acceptedGuestEvents[0].documentId, confRel.id);
       assert.equal(outsiderEvents.length, 0, "outsider must not receive project or conference related_document events");
 
-      // Check UserNotification created for project members & conference invitees (excluding actor officerA)
       const piInbox = await notifications.list(piUser, 50);
       assert.ok(piInbox.notifications.some((n) => n.title.includes("Quyết định giao đề tài 21.1")));
       const officerInbox = await notifications.list(officerA, 50);
       assert.ok(!officerInbox.notifications.some((n) => n.title.includes("Quyết định giao đề tài 21.1")), "actor excluded from own notification");
 
-      // NotificationsService.authorized check for related_document
       const projNotifRow = await db.userNotification.findFirst({ where: { sourceType: "related_document", sourceId: projRel.id } });
       assert.ok(projNotifRow);
       assert.equal((await notifications.authorized(piUser, [projNotifRow])).length, 1);
       assert.equal((await notifications.authorized(outsiderUser, [projNotifRow])).length, 0);
 
-      // Post-commit guarantee: if DB transaction fails, NO realtime event is published
       const failingPrisma = new Proxy(db, {
         get(target, prop) {
           if (prop === "$transaction") {
@@ -479,7 +470,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
     ];
 
     try {
-      // 1a. FilesService FUNDING_VOUCHER on approved_project: officer & PI (canViewFunding) see it, outsider does NOT
       const projectRow = await db.approvedProject.findUnique({ where: { id: project.id } });
       await filesService.uploadFile(officerA, {
         contextVersion: projectContextVersion(projectRow),
@@ -492,7 +482,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         content: pdfFile().buffer
       });
 
-      // 1b. FilesService general project file uploaded by PI: PI & officer see it, another member & outsider do NOT
       await filesService.uploadFile(piUser, {
         contextVersion: projectContextVersion(projectRow),
         relatedEntityType: "approved_project",
@@ -504,7 +493,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         content: pdfFile().buffer
       });
 
-      // 2. FilesService on scientific_conference: sent & accepted invitees + officer see it, outsider does NOT
       const confV = (await conferences.detail(officerA, conference.id)).conference.version;
       await filesService.uploadFile(officerA, {
         contextVersion: confV,
@@ -517,7 +505,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         content: pdfFile().buffer
       });
 
-      // 3. ConferencePapersService.submit with file: paper owner & officer see it, sent delegate & outsider do NOT
       await papers.submit(
         guestAcceptedUser,
         speakerPaper.id,
@@ -525,8 +512,6 @@ describe("Story 21.1 SSE realtime stream, permission filtering, notifications, a
         pdfFile("tom-tat.pdf", "abs")
       );
 
-      // 4. ConferenceProgramService.uploadProceedings: close submission, create/publish program, upload proceedings
-      //    -> accepted invitee & officer see it, sent-only invitee & outsider do NOT
       const confAfter = (await conferences.detail(officerA, conference.id)).conference;
       await conferences.transition(officerA, conference.id, "close-submission", { version: confAfter.version, reason: "Đủ bài" });
       await db.conferenceSession.create({
@@ -1685,11 +1670,9 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(env.sources[0].url, "https://api.example.test/api/v1/documents/stream");
     assert.equal(env.sources[0].init?.withCredentials, true);
 
-    // heartbeat recovers from "connecting" to "live" as well as connected
     env.sources[0].emit("heartbeat", { ts: "2026-12-04T02:00:00Z" });
     assert.equal(renderHook(opts).status, "live");
 
-    // Malformed JSON, empty eventId, non-string optional fields, and non-matching scope/entity are ignored
     env.sources[0].emit("document.changed", "{bad-json");
     env.sources[0].emit("related_document.changed", {
       eventId: "   ",
@@ -1762,7 +1745,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(received.length, 0);
     assert.equal(env.dispatchedEvents.length, 0);
 
-    // Matching event triggers onEvent and NOTIFICATIONS_CHANGED_EVENT; duplicate eventId is ignored
     const matching = {
       eventId: "e-match-1",
       type: "related_document.changed",
@@ -1781,7 +1763,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(received[0].documentId, "rd-1");
     assert.deepEqual([...env.dispatchedEvents], ["notifications-changed"]);
 
-    // SEEN_EVENT_IDS_LIMIT (200) eviction: emitting 200 more unique IDs evicts "e-match-1" while retaining recent IDs
     for (let i = 0; i < 200; i += 1) {
       env.sources[0].emit("related_document.changed", {
         ...matching,
@@ -1790,13 +1771,11 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
       });
     }
     assert.equal(received.length, 201);
-    // Recent ID still deduped; evicted "e-match-1" accepted again
     env.sources[0].emit("related_document.changed", { ...matching, eventId: "e-bulk-199", documentId: "rd-bulk-199" });
     assert.equal(received.length, 201);
     env.sources[0].emit("related_document.changed", matching);
     assert.equal(received.length, 202);
 
-    // Exponential backoff on repeated errors: 1000ms -> 2000ms -> reset after connected
     env.sources[0].emit("error");
     assert.equal(env.sources[0].closed, true);
     assert.equal(renderHook(opts).status, "reconnecting");
@@ -1813,13 +1792,11 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     env.sources[2].emit("connected", { connectedAt: "2026-12-04T02:00:10Z" });
     assert.equal(renderHook(opts).status, "live");
 
-    // Disabling closes the active EventSource cleanly
     renderHook({ ...opts, enabled: false });
     await runner.flush();
     assert.equal(env.sources[2].closed, true);
     assert.equal(renderHook({ ...opts, enabled: false }).status, "closed");
 
-    // Exhausting max reconnect attempts (8) caps at 30000ms and settles on "closed"
     renderHook(opts);
     await runner.flush();
     for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -1832,14 +1809,12 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     env.sources.at(-1).emit("error");
     assert.equal(renderHook(opts).status, "closed");
 
-    // window "online" event recovers from "closed"
     const countBeforeOnline = env.sources.length;
     env.emitWindowEvent("online");
     assert.equal(env.sources.length, countBeforeOnline + 1);
     env.sources.at(-1).emit("connected", { connectedAt: "2026-12-04T02:02:00Z" });
     assert.equal(renderHook(opts).status, "live");
 
-    // Changing entityId after hitting "closed" opens a fresh EventSource
     for (let attempt = 0; attempt <= 8; attempt += 1) {
       env.sources.at(-1).emit("error");
       const lastTimer = env.timers.at(-1);
@@ -1852,7 +1827,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(env.sources.length, countBeforeEntityChange + 1);
     assert.equal(renderHook({ ...opts, entityId: "proj-2" }).status, "connecting");
 
-    // Unmount closes source and clears pending reconnect timer
     const reopened = env.sources.at(-1);
     reopened.emit("error");
     const pendingTimer = env.timers.at(-1);
@@ -1873,7 +1847,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     const { jsx, jsxs } = jsxRuntime;
     const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
 
-    // 1. DocumentRealtimeBanner EN rendering, 5-entry cap, and dismiss
     const bannerEnv = createFakeSseEnvironment();
     const bannerRunner = createRealtimeHookRunner();
     const bannerRealtimeMod = loadWebModule(
@@ -1931,7 +1904,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     findWebElements(enBannerTree, (el) => el.type === "button")[0].props.onClick();
     assert.equal(dismissed, true);
 
-    // 2. Non-manager ScientificDocumentsPanel: 300ms debounce, removed-doc cleanup with pageError notice
     const viTr = makeTranslator("vi");
     const setupPanel = (account, customApi = {}) => {
       const runner = createRealtimeHookRunner();
@@ -2072,7 +2044,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(res.getCounts().listCalls, 2);
     assert.equal(res.getCounts().detailCalls, 2);
 
-    // "removed" closes detail modal, sets concise pageError preserved across debounced refresh
     res.setDocs(res.getDocs().filter((d) => d.id !== "d1"));
     res.env.sources[0].emit("document.changed", {
       eventId: "ev-3",
@@ -2090,7 +2061,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.doesNotMatch(view.html, /<dialog /);
     assert.match(view.html, /Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực\./);
 
-    // Tab switch repository -> related -> repository catches up when SSE was active
     findWebElements(view.tree, (el) => el.type === "button" && el.props?.id === "documents-tab-related")[0].props.onClick();
     view = res.renderPanel();
     await res.runner.flush();
@@ -2102,7 +2072,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(res.getCounts().listCalls, listBeforeReturn + 1);
     res.runner.unmount();
 
-    // 3. Manager role: status_changed INACTIVE keeps edit modal open; deleted skipped while isSubmitting, closes when idle with pageError; reconnecting->live catches up
     const mgr = setupPanel({ id: "u-mgr", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] });
     mgr.renderPanel();
     await mgr.runner.flush();
@@ -2110,7 +2079,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     mgr.env.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
     const listAfterMount = mgr.getCounts().listCalls;
 
-    // status_changed -> INACTIVE for manager leaves edit modal open
     findWebElements(mgrView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa 01/KH")[0].props.onClick();
     await mgr.runner.flushMicrotasks();
     mgrView = mgr.renderPanel();
@@ -2130,7 +2098,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     mgrView = mgr.renderPanel();
     assert.match(mgrView.html, /<dialog /);
 
-    // Start submit (isSubmitting=true) -> deleted event must NOT close edit modal mid-submit
     const editForm = findWebElements(mgrView.tree, (el) => el.type === "form")[0];
     const editFd = new FormData();
     editFd.set("category", "PLAN");
@@ -2156,7 +2123,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     await mgr.runner.flush();
     mgrView = mgr.renderPanel();
 
-    // Open edit again when idle -> deleted closes modal and sets pageError
     mgr.setDocs([{ id: "d1", documentNumber: "01/KH", title: "Kế hoạch 2026", category: "PLAN", status: "ACTIVE", fileName: "kh.pdf", fileSize: 100, version: 1 }]);
     mgr.env.firePendingTimers((tm) => tm.delayMs === 300);
     await mgr.runner.flush();
@@ -2181,7 +2147,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.doesNotMatch(mgrView.html, /<dialog /);
     assert.match(mgrView.html, /Văn bản bạn đang xem hoặc chỉnh sửa đã bị xóa hoặc ngừng hiệu lực\./);
 
-    // reconnecting -> live catches up missed events
     mgr.env.sources[0].emit("error");
     mgr.renderPanel();
     await mgr.runner.flush();
@@ -2219,7 +2184,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     const { jsx, jsxs } = jsxRuntime;
     const iconProxy = new Proxy({}, { get: (_, name) => (p) => jsx("svg", { "data-icon": String(name), ...p }) });
 
-    // 1. RelatedDocumentsDirectory skips logs/refresh for filtered-out entityType and catches up on reconnecting->live
     const dirRunner = createRealtimeHookRunner();
     const dirEnv = createFakeSseEnvironment();
     let dirListCalls = 0;
@@ -2283,7 +2247,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(dirListCalls, 1);
     dirEnv.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
 
-    // Filter to approved_project -> scientific_conference event must NOT log or schedule refresh
     const entitySelect = findWebElements(dirView.tree, (el) => el.type === "select" && el.props?.["aria-label"] === "Loại đối tượng")[0];
     entitySelect.props.onChange({ target: { value: "approved_project" } });
     dirView = renderDir();
@@ -2310,7 +2273,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(dirListCalls, 2);
     assert.doesNotMatch(dirView.html, /Hội nghị không khớp filter/);
 
-    // Matching entityType event logs & refreshes; reconnecting->live catches up
     dirEnv.sources[0].emit("related_document.changed", {
       eventId: "rd-ev-match",
       type: "related_document.changed",
@@ -2339,7 +2301,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(dirListCalls, 4);
     dirRunner.unmount();
 
-    // 2. RelatedDocumentsSection: entity-scoped, edit-modal auto-close + isSubmitting guard + reconnect catch-up
     const secRunner = createRealtimeHookRunner();
     const secEnv = createFakeSseEnvironment();
     let secListCalls = 0;
@@ -2442,7 +2403,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(secListCalls, 1);
     secEnv.sources[0].emit("connected", { connectedAt: "2026-12-04T02:00:00Z" });
 
-    // Open edit modal while isSubmitting -> deleted does NOT close mid-submit
     findWebElements(secView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa QĐ 100")[0].props.onClick();
     secView = renderSec("proj-1");
     assert.match(secView.html, /<dialog>/);
@@ -2466,7 +2426,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     await secRunner.flush();
     secView = renderSec("proj-1");
 
-    // Open edit modal when idle -> deleted closes modal and sets pageError preserved across refresh
     findWebElements(secView.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa QĐ 100")[0].props.onClick();
     secView = renderSec("proj-1");
     assert.match(secView.html, /<dialog>/);
@@ -2487,7 +2446,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.doesNotMatch(secView.html, /<dialog>/);
     assert.match(secView.html, /Văn bản liên quan đang chỉnh sửa đã bị xóa\./);
 
-    // entity_file.changed invokes callback; reconnecting -> live catches up
     secEnv.sources[0].emit("entity_file.changed", {
       eventId: "sec-file-1",
       type: "entity_file.changed",
@@ -2514,7 +2472,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(secListCalls, callsBeforeReconnect + 1);
     secRunner.unmount();
 
-    // 3. ProjectFundingSection real execution: refreshKey removes deleted vouchers & prunes incPicked; transient error keeps existing vouchers
     const fundRunner = createRealtimeHookRunner();
     let vouchersList = [
       { id: "v-1", fileName: "chung-tu-1.pdf", filePurpose: "FUNDING_VOUCHER" },
@@ -2574,7 +2531,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.match(fundView.html, /chung-tu-1\.pdf/);
     assert.match(fundView.html, /chung-tu-2\.pdf/);
 
-    // Select both v-1 and v-2 in incPicked ("Đề nghị nâng kinh phí")
     const getIncreaseBoxes = (tree) =>
       findWebElements(
         findWebElements(tree, (el) => el.props?.title === "Đề nghị nâng kinh phí")[0],
@@ -2587,7 +2543,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     getIncreaseBoxes(fundView.tree)[1].props.onChange({ target: { checked: true } });
     fundView = renderFund(0);
 
-    // Transient error on listProjectFiles keeps previous vouchers
     failVoucherList = true;
     renderFund(1);
     await fundRunner.flush();
@@ -2595,7 +2550,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.match(fundView.html, /chung-tu-1\.pdf/);
     assert.match(fundView.html, /chung-tu-2\.pdf/);
 
-    // Delete v-1 and increment refreshKey=2 -> v-1 disappears from vouchers and is pruned from incPicked
     failVoucherList = false;
     vouchersList = [{ id: "v-2", fileName: "chung-tu-2.pdf", filePurpose: "FUNDING_VOUCHER" }];
     renderFund(2);
@@ -2606,7 +2560,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     const checkedBoxes = getIncreaseBoxes(fundView.tree).filter((c) => c.props.checked);
     assert.equal(checkedBoxes.length, 1);
 
-    // 4. ProjectDetail real setFiles rendering + stale listProjectFiles guard + evidence pruning
     const projRunner = createRealtimeHookRunner();
     let capturedProjectProps;
     let projectFilesResolveQueue = [];
@@ -2688,11 +2641,9 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     await projRunner.flush();
     let projView = renderProj();
     assert.match(projView.html, /tep-cu\.pdf/);
-    // Select pf-1 in report evidence checkbox
     findWebElements(projView.tree, (el) => el.type === "input" && el.props?.type === "checkbox")[0].props.onChange({ target: { checked: true } });
     projView = renderProj();
 
-    // Two overlapping onEntityFileChanged calls: slow request (index 1) must NOT overwrite fast newer request (index 2)
     capturedProjectProps.onEntityFileChanged({ eventId: "ef-slow", type: "entity_file.changed", scope: "entity_file", entityType: "approved_project", entityId: "proj-1", documentId: "pf-2", action: "created", occurredAt: "2026-12-04T02:01:00Z" });
     capturedProjectProps.onEntityFileChanged({ eventId: "ef-fast", type: "entity_file.changed", scope: "entity_file", entityType: "approved_project", entityId: "proj-1", documentId: "pf-2", action: "created", occurredAt: "2026-12-04T02:01:01Z" });
     assert.equal(projectFilesResolveQueue.length, 3);
@@ -2704,11 +2655,9 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.match(projView.html, /tep-moi-nhat\.pdf/);
     assert.doesNotMatch(projView.html, /tep-lac-hau\.pdf/);
     assert.doesNotMatch(projView.html, /tep-cu\.pdf/);
-    // Deleted pf-1 was pruned from evidence checkboxes
     const remainingChecked = findWebElements(projView.tree, (el) => el.type === "input" && el.props?.type === "checkbox").filter((c) => c.props.checked);
     assert.equal(remainingChecked.length, 0);
 
-    // 5. ConferenceProgramPanel real execution: refreshKey renders updated proceedings, preserves dirty minutes, and keeps state on silent error
     const progRunner = createRealtimeHookRunner();
     let proceedingsData = [{ id: "proc-1", fileName: "ky-yeu-v1.pdf", versionNumber: 1, uploadedAt: "2026-12-01T00:00:00Z", isbn: null }];
     let failProgramLoad = false;
@@ -2773,11 +2722,9 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.match(progView.html, /ky-yeu-v1\.pdf/);
     const minutesInput = findWebElements(progView.tree, (el) => el.type === "input" && el.props?.type === "number")[0];
     assert.equal(minutesInput.props.value, "15");
-    // User edits minutes to 25 (dirty)
     minutesInput.props.onChange({ target: { value: "25" } });
     progView = renderProg(0);
 
-    // Background refreshKey=1 updates proceedings to v2 WITHOUT overwriting dirty minutes="25"
     proceedingsData = [{ id: "proc-2", fileName: "ky-yeu-v2.pdf", versionNumber: 2, uploadedAt: "2026-12-04T00:00:00Z", isbn: null }];
     renderProg(1);
     await progRunner.flush();
@@ -2785,7 +2732,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.match(progView.html, /ky-yeu-v2\.pdf/);
     assert.equal(findWebElements(progView.tree, (el) => el.type === "input" && el.props?.type === "number")[0].props.value, "25");
 
-    // Transient background error on refreshKey=2 keeps existing program & proceedings visible
     failProgramLoad = true;
     renderProg(2);
     await progRunner.flush();
@@ -2793,7 +2739,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.match(progView.html, /ky-yeu-v2\.pdf/);
     assert.doesNotMatch(progView.html, /Transient program error/);
 
-    // 6. ConferenceDetail: participant mode has no onEntityFileChanged; management mode forwards refreshKey and silent error handling
     let confCalls = 0;
     let failNextConf = false;
     const programRefreshKeys = [];
@@ -2884,7 +2829,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(confCalls, 1);
     assert.equal(programRefreshKeys.at(-1), 0);
 
-    // Background failure on onEntityFileChanged does not wipe page with error alert
     failNextConf = true;
     capturedConfProps.onEntityFileChanged({
       eventId: "ef-conf-1",
@@ -2902,7 +2846,6 @@ describe("Story 21.2 useDocumentRealtime hook, UI realtime sync, and EN translat
     assert.equal(programRefreshKeys.at(-1), 1);
     assert.doesNotMatch(confHtmlAfterTransientErr, /Background conference error/);
 
-    // Participant mode does not pass onEntityFileChanged
     const partRunner = createRealtimeHookRunner();
     let capturedPartProps;
     const partMod = loadWebModule("apps/web/src/components/conferences/conference-detail.tsx", (specifier) => {

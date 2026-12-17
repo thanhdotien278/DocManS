@@ -1,4 +1,3 @@
-// Bản dịch EN cho nhóm này; khóa là câu tiếng Việt gốc.
 export const EN: Record<string, string> = {
   "Cần tên hội nghị, đơn vị chủ trì và địa điểm.": "Conference name, host unit and venue are required.",
   "Cần ngày tổ chức và hai hạn nộp.": "The event dates and both submission deadlines are required.",

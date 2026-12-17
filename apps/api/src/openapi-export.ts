@@ -1,12 +1,3 @@
-/**
- * Export the OpenAPI document without starting the server or touching a database.
- *
- *   npm run openapi:export           # writes ./openapi.json
- *   OPENAPI_OUTPUT=out.json npm run openapi:export
- *
- * The app module is created with a dummy DATABASE_URL (never connected to) so the route
- * metadata is available for SwaggerModule to read. onModuleInit/onModuleDestroy never run.
- */
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { writeFileSync } from "node:fs";

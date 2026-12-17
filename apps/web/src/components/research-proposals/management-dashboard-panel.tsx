@@ -32,10 +32,6 @@ type Variant = "staff" | "lead";
 type ApprovalQueue = { submissions: ApprovalSubmission[]; pendingByStage: Partial<Record<string, number>> };
 type Loaded = { variant: Variant; role: string | null; approvals: ApprovalQueue | null; irbSeats: IrbCouncilSeat[]; summary: ManagementSummary; tasks: Array<{ proposal: ResearchProposal; waiting: string; action: string }>; natureLabels: Map<string, string>; registrations: number; generatedAt: string; failed: string[] };
 
-/**
- * Dashboard Phòng KHQS từ các API nghiệp vụ; backend lọc theo phạm vi người xem.
- * "staff" (CV): hồ sơ được giao. "lead" (TP, TB): thêm tờ trình chờ duyệt và phân bổ theo CV phụ trách (FR45a).
- */
 export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Variant }) {
   const { t } = useI18n();
   const { account } = useSession();
@@ -57,7 +53,6 @@ export function ManagementDashboardPanel({ variant = "staff" }: { variant?: Vari
       optional("đề tài", listProjects(), []),
       optional("đợt tiếp nhận", loadProposalIntakePeriods(), []),
       optional("danh mục", loadProposalCatalogs(), []),
-      // Không phải vai trò nào cũng được duyệt đăng ký: backend từ chối thì bỏ qua phần này, không coi là lỗi tải.
       listRegistrationRequests().catch(() => null),
       variant === "lead" ? optional("tờ trình", loadApprovalQueue(), null) : Promise.resolve(null),
       listMyIrbSeats().catch(() => [])

@@ -51,7 +51,6 @@ function show(value: string | number | null | undefined) {
   return value === null || value === undefined || value === "" ? EMPTY : value;
 }
 
-// Splits the ISO string instead of using Date so the printed day never shifts with the viewer's timezone.
 function formatDate(value: string | null | undefined) {
   if (!value) return EMPTY;
   const [year, month, day] = value.slice(0, 10).split("-");
@@ -62,7 +61,6 @@ function joined(values: Array<string | number | null | undefined>, separator: st
   return values.filter((value) => value !== null && value !== undefined && value !== "").join(separator) || EMPTY;
 }
 
-// One-sided ranges keep both sides ("— – 2010") so start and end are never confused.
 function range(start: string | number | null | undefined, end: string | number | null | undefined) {
   return start || end ? `${show(start)} – ${show(end)}` : EMPTY;
 }

@@ -1,6 +1,5 @@
 import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-// @ts-ignore Runtime and TypeScript contracts share the same registry.
 import { isContextVersionTokenV1 } from "@rtms/permissions";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import type { PrismaService } from "../infrastructure/prisma/prisma.service.js";
@@ -16,8 +15,6 @@ export function assertProposalContext(expected: unknown, proposal: Parameters<ty
   }
 }
 
-// Existing domain operations compose transactions. Inside this scope they join the same
-// transaction, so relationship changes, workflow evidence and audit commit together.
 export function joinedTransaction(tx: Prisma.TransactionClient): PrismaService {
   return new Proxy(tx, { get(target, key) { return key === "$transaction" ? (work: (client: Prisma.TransactionClient) => unknown) => work(tx) : Reflect.get(target, key); } }) as PrismaService;
 }
@@ -43,7 +40,6 @@ export async function runProposalMutation<T>(prisma: PrismaService, actor: SafeU
   }
 }
 
-/** Transaction Serializable bị hủy do tranh chấp; lỗi từ `$queryRaw` (SELECT ... FOR UPDATE) về dạng P2010 kèm SQLSTATE 40001, không phải P2034. */
 export function isSerializationFailure(error: unknown) {
   const failure = error as { code?: string; message?: string } | null;
   return failure?.code === "P2034" || (failure?.code === "P2010" && !!failure.message?.includes("40001"));

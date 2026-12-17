@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSession } from "@/components/auth/session-provider";
 import { useI18n } from "@/lib/i18n";
 import { AdminDashboardPanel } from "@/components/admin/admin-dashboard-panel";
@@ -11,28 +11,10 @@ import { StudentResearchPanel } from "@/components/student-research/student-rese
 
 type DashboardTab = "analytics" | "work";
 
-const MONITORING_FIRST_ROLES = new Set(["RESEARCH_OVERSIGHT_AUTHORITY", "RESEARCH_MANAGEMENT_DEPUTY_HEAD"]);
-
 export default function DashboardPage() {
   const { account } = useSession();
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<DashboardTab>("analytics");
-  const manualTabRef = useRef(false);
-
-  useEffect(() => {
-    if (!account) return;
-    const syncTab = () => {
-      if (manualTabRef.current) return;
-      const activeTheme = document.documentElement.dataset.theme ?? "classic";
-      if (activeTheme === "clarity" && !MONITORING_FIRST_ROLES.has(account.systemRole)) {
-        setActiveTab("work");
-      }
-    };
-    syncTab();
-    const observer = new MutationObserver(syncTab);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, [account]);
 
   if (!account) return null;
   if (account.systemRole === "SYSTEM_ADMIN") return <AdminDashboardPanel />;
@@ -62,7 +44,6 @@ export default function DashboardPage() {
           aria-controls="dash-panel-analytics"
           className={`dash-tab ${activeTab === "analytics" ? "is-active" : ""}`}
           onClick={() => {
-            manualTabRef.current = true;
             setActiveTab("analytics");
           }}
         >
@@ -76,7 +57,6 @@ export default function DashboardPage() {
           aria-controls="dash-panel-work"
           className={`dash-tab ${activeTab === "work" ? "is-active" : ""}`}
           onClick={() => {
-            manualTabRef.current = true;
             setActiveTab("work");
           }}
         >

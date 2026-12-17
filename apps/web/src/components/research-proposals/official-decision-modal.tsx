@@ -39,7 +39,6 @@ export interface OfficialDecisionModalProps {
   };
 }
 
-/** Xem trước, in/PDF và xuất Word quyết định phê duyệt đề tài. */
 export function OfficialDecisionModal({ isOpen, onClose, proposal }: OfficialDecisionModalProps) {
   const { tf } = useI18n();
   if (!isOpen) return null;

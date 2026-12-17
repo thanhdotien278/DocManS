@@ -17,7 +17,6 @@ import { PROJECT_STATUSES, projectContextVersion } from "./project-capability-v1
 
 type AnyRecord = Record<string, any>;
 
-/** Biên bản họp hội đồng nghiệm thu: chủ tịch tải lên khi hội đồng đã thành lập và chưa có kết quả; kết quả ghim id tệp. */
 export const ACCEPTANCE_MINUTES = "ACCEPTANCE_MINUTES";
 export const ACCEPTANCE_COUNCIL_ROLES = ["council_chair", "council_secretary", "committee_member"] as const;
 export type AcceptanceCouncilRole = (typeof ACCEPTANCE_COUNCIL_ROLES)[number];
@@ -25,10 +24,8 @@ const ROLE_LABELS: Record<AcceptanceCouncilRole, string> = { council_chair: "Ch�
 const RESULT_ACTION = "project.acceptance.result";
 const councilKey = (projectId: string): ApprovalKey => ({ kind: "ACCEPTANCE_COUNCIL", subjectType: "project", subjectId: projectId });
 
-/** Cơ cấu cố định: 1 chủ tịch, 1 thư ký, còn lại ủy viên; tổng bằng `memberCount` của cấu hình ACCEPTANCE. */
 export const ACCEPTANCE_COUNCIL_STRUCTURE = (memberCount: number): Record<AcceptanceCouncilRole, number> => ({ council_chair: 1, council_secretary: 1, committee_member: Math.max(memberCount - 2, 0) });
 
-/** Chặn trình và ký: sai cơ cấu, còn người chưa nhận lời hoặc đã từ chối (phải thu hồi rồi mời người khác). */
 export function acceptanceCouncilBlockers(rows: AnyRecord[], memberCount: number) {
   const structure = ACCEPTANCE_COUNCIL_STRUCTURE(memberCount);
   const blockers: string[] = [];
@@ -44,15 +41,9 @@ export function acceptanceCouncilBlockers(rows: AnyRecord[], memberCount: number
 }
 
 const liveRows = (project: AnyRecord): AnyRecord[] => (project.acceptanceCouncilMembers ?? []).filter((row: AnyRecord) => row.invitationStatus !== "revoked");
-/** Ghế còn hiệu lực (đang mời hoặc đã nhận lời); hàng đã từ chối chỉ chờ thu hồi. */
 export const ACCEPTANCE_SEAT_STATUSES = ["invited", "accepted"];
 const projectMember = (project: AnyRecord, userId: string) => (project.members ?? []).some((member: AnyRecord) => member.userId === userId && isRelationshipActiveAt(member, new Date()));
 
-/**
- * Story 6.9 (D-034, D-035): một hội đồng nghiệm thu cho mỗi đề tài. Người được cấu hình lập hội đồng mời; khi đủ cơ cấu và mọi người
- * nhận lời thì TP/TB/CV phụ trách trình tờ trình ACCEPTANCE_COUNCIL (TB → TP → GĐ/PGĐ-KH). Ký xong thì thành viên đã nhận lời đọc
- * được hồ sơ; chủ tịch ghi kết quả: đạt → `accepted`, không đạt → `failed`. Mỗi bước một transaction (state, lịch sử, audit, thông báo).
- */
 @Injectable()
 export class AcceptanceCouncilService {
   constructor(private readonly prisma: PrismaService, private readonly projects: ApprovedProjectsService) {}
@@ -61,7 +52,6 @@ export class AcceptanceCouncilService {
     return this.view(this.prisma, actor, projectId);
   }
 
-  /** Ghế còn hiệu lực (đang mời hoặc đã nhận lời) của chính người xem, khi đề tài còn chờ nghiệm thu; cho mục ở /my-reviews. */
   async mySeats(actor: SafeUserContext) {
     const rows = await (this.prisma as any).acceptanceCouncilMember.findMany({ where: { userId: actor.id, invitationStatus: { in: ACCEPTANCE_SEAT_STATUSES }, project: { status: PROJECT_STATUSES.pendingAcceptance } }, include: { project: { select: { id: true, title: true, status: true } } }, orderBy: { invitedAt: "desc" } });
     return rows.map((row: AnyRecord) => ({
@@ -71,7 +61,6 @@ export class AcceptanceCouncilService {
     }));
   }
 
-  /** Ứng viên: tài khoản đang hoạt động có lý lịch khoa học, không phải QT, không phải thành viên đề tài, chưa có ghế. */
   async candidates(actor: SafeUserContext, projectId: string, query = "") {
     const { project, capability } = await this.projects.loadAuthorized(this.prisma, actor, projectId);
     const denial = capabilityError(capability, "acceptance-council.invite");
@@ -109,7 +98,6 @@ export class AcceptanceCouncilService {
     });
   }
 
-  /** Thu hồi bắt buộc lý do; hàng được giữ (status `revoked`) làm lịch sử. */
   async revoke(actor: SafeUserContext, projectId: string, memberId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.assertFormation(tx, current, project);
@@ -123,16 +111,11 @@ export class AcceptanceCouncilService {
     });
   }
 
-  /**
-   * Người được mời nhận lời hoặc từ chối (từ chối bắt buộc lý do). Người được mời không đọc được đề tài nên không có contextVersion:
-   * cập nhật có điều kiện trên hàng còn `invited` dưới khóa đề tài (như 5.11).
-   */
   async respond(actor: SafeUserContext, projectId: string, memberId: string, input: AnyRecord) {
     const accepting = input.decision === "accept";
     if (!accepting && !input.reason) throw new BadRequestException({ code: "DECLINE_REASON_REQUIRED", message: "Nhập lý do từ chối lời mời." });
     return this.projects.mutate(actor, projectId, SKIP_CONTEXT, async (tx, current, project) => {
       const row = liveRows(project).find((item) => item.id === memberId && item.userId === current.id);
-      // Người khác nhận NotFound như hàng không tồn tại: không lộ ai được mời.
       if (!row) throw new NotFoundException({ message: "Không tìm thấy lời mời." });
       await this.authorize(tx, current, project.id, "acceptance-council.respond");
       if (projectMember(project, current.id)) throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Thành viên đề tài không thể nhận lời mời hội đồng nghiệm thu." });
@@ -142,12 +125,10 @@ export class AcceptanceCouncilService {
       if (moved.count !== 1) throw new BadRequestException({ code: "INVITATION_NOT_PENDING", message: "Lời mời đã được trả lời hoặc không còn hiệu lực." });
       await this.record(tx, current, project, now, { action: `acceptance-council.${accepting ? "accept" : "decline"}`, fromStatus: "invited", toStatus: invitationStatus, reason: accepting ? null : input.reason, facts: { memberId: row.id, councilRole: row.councilRole }, audit: accepting ? "accept-acceptance-council-invitation" : "decline-acceptance-council-invitation", targetId: row.id });
       await notifyUsers(tx, { userIds: [row.invitedById], exclude: [current.id], type: `acceptance-council.${invitationStatus}`, title: accepting ? "Thành viên đã nhận lời hội đồng nghiệm thu" : "Thành viên từ chối lời mời hội đồng nghiệm thu", body: `${project.title} — ${ROLE_LABELS[row.councilRole as AcceptanceCouncilRole] ?? row.councilRole}`, link: `/projects/${project.id}/acceptance-council`, sourceType: "acceptance_council", sourceId: project.id, idempotencyKey: `acceptance-council-${invitationStatus}:${row.id}` });
-      // Từ chối thì không còn ghế nên không đọc lại được hội đồng.
       return accepting ? this.view(tx, current, project.id) : { memberId: row.id, invitationStatus };
     });
   }
 
-  /** Lập tờ trình ACCEPTANCE_COUNCIL (Story 5.9) chỉ khi đủ cơ cấu và mọi thành viên đã nhận lời. */
   async submit(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.authorize(tx, current, project.id, "acceptance-council.submit");
@@ -165,10 +146,6 @@ export class AcceptanceCouncilService {
     });
   }
 
-  /**
-   * GĐ/PGĐ-KH ký (thành lập hội đồng) hoặc từ chối. Trả lại/từ chối giữ nguyên danh sách: người lập thu hồi/mời thêm rồi trình lại.
-   * Ký kiểm tra lại cơ cấu trong chính transaction ký; người ký không thuộc đề tài và không là thành viên hội đồng.
-   */
   async decide(actor: SafeUserContext, projectId: string, decision: "approve" | "reject", input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
       if (project.status !== PROJECT_STATUSES.pendingAcceptance) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề tài không ở trạng thái chờ nghiệm thu." });
@@ -189,7 +166,6 @@ export class AcceptanceCouncilService {
       await this.assertNoIrbRejection(tx, project.id);
       const blockers = acceptanceCouncilBlockers(rows, config.memberCount);
       if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Không thể ký: ${blockers.join(" ")}`, blockers });
-      // Thành viên đã nhận lời có thể vừa vào đề tài hoặc bị khóa tài khoản sau khi trình.
       const ineligible = rows.filter((row) => projectMember(project, row.userId) || row.user?.status !== "active");
       if (ineligible.length) throw new BadRequestException({ code: "COUNCIL_MEMBER_INELIGIBLE", message: "Có thành viên hội đồng không còn hợp lệ (thuộc đề tài hoặc tài khoản không hoạt động): thu hồi và mời người khác.", memberIds: ineligible.map((row) => row.id) });
       const now = await readTransactionClockV1(tx);
@@ -210,10 +186,8 @@ export class AcceptanceCouncilService {
     });
   }
 
-  /** Chủ tịch của hội đồng đã thành lập ghi kết quả (nhận xét và biên bản bắt buộc): `pending_acceptance → accepted|failed`. */
   async recordResult(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, current, project) => {
-      // Capability tính lại trong transaction: ghế chủ tịch đã nhận lời, không là thành viên đề tài (không áp "Phụ trách").
       await this.authorize(tx, current, project.id, "acceptance-council.record-result");
       await this.assertNoIrbRejection(tx, project.id);
       const comment = typeof input.comment === "string" ? input.comment.trim() : "";
@@ -236,7 +210,6 @@ export class AcceptanceCouncilService {
     });
   }
 
-  /** CV chỉ được lập khi đang phụ trách và được tick trong cấu hình; mã lỗi riêng COUNCIL_FORMATION_DENIED (D-035). */
   private async assertFormation(tx: any, actor: SafeUserContext, project: AnyRecord) {
     const config = await readCouncilFormationConfig(tx, "ACCEPTANCE");
     const officer = await this.projects.currentOfficer(tx, project.id);
@@ -269,7 +242,6 @@ export class AcceptanceCouncilService {
     await new AuditLogService(tx).record({ action: step.audit, result: "success", actorId: actor.id, targetEntity: "acceptance-council", targetEntityId: step.targetId, username: actor.username, reason: step.reason ?? undefined, afterFacts: { projectId: project.id, ...step.facts } });
   }
 
-  /** Người đọc đề tài thấy cả hội đồng và tờ trình; người chỉ có ghế (không đọc đề tài) chỉ thấy ghế của mình. */
   private async view(tx: any, actor: SafeUserContext, projectId: string) {
     const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { councilSeat: true });
     const readsProject = capability.allowedActions.includes("project.read");
@@ -315,7 +287,6 @@ export class AcceptanceCouncilService {
       startDate: readsProject ? (project.startDate?.toISOString?.() ?? null) : null,
       endDate: readsProject ? (project.endDate?.toISOString?.() ?? null) : null,
       readsProject,
-      // Cùng luật với GET /approval-submissions/subject, để PI không gọi rồi nhận 403.
       readsApproval: !!latest && canViewApproval(actor, latest),
       dossierId: project.acceptanceDossier?.id ?? null,
       config: { memberCount: config.memberCount, structure: ACCEPTANCE_COUNCIL_STRUCTURE(config.memberCount) },

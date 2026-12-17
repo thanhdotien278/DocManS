@@ -31,7 +31,6 @@ function proposalItems(proposals: ResearchProposal[], queue: ResearchProposal[])
   const waitingDecision = queue.filter((proposal) => proposal.status === "ready_for_approval");
   const rest = proposals.filter((proposal) => !waitingDecision.some((item) => item.id === proposal.id));
   return [...waitingDecision, ...rest].flatMap((proposal) => {
-    // Hàng đợi quyết định đã được backend lọc theo thẩm quyền nên luôn là việc đang chờ người xem.
     const step = proposalNextStep(proposal) ?? (waitingDecision.includes(proposal) ? { waiting: "Chờ bạn quyết định phê duyệt", action: "Xem và quyết định" } : null);
     return step ? [{
       key: `proposal-${proposal.id}`, record: proposal.title, meta: "Hồ sơ đề xuất {code} · {status}", vars: { code: proposal.code, status: proposal.statusLabel ?? "" },
@@ -132,7 +131,6 @@ function projectItems(projects: ProjectRecord[]): WorkItem[] {
 
 type HomeData = { items: WorkItem[]; proposals: ResearchProposal[] | null; projects: ProjectRecord[] | null; notifications: UserNotification[] };
 
-/** Trang đầu của theme "Không gian làm việc": việc cần xử lý, hạn và bước tiếp theo, lấy từ các API nghiệp vụ theo quyền. */
 export function WorkspaceHome() {
   const { account } = useSession();
   const { t, tf, lang } = useI18n();
@@ -141,7 +139,6 @@ export function WorkspaceHome() {
 
   useEffect(() => {
     let cancelled = false;
-    // Nguồn nào backend từ chối (403) thì bỏ qua phần đó; không suy diễn quyền ở trình duyệt.
     const optional = <T,>(request: Promise<T>) => request.catch(() => null);
     void Promise.all([
       optional(loadResearchProposals()), optional(loadDecisionQueue()), optional(loadMyReviewAssignments()),
@@ -150,7 +147,6 @@ export function WorkspaceHome() {
       if (cancelled) return;
       const pendingAccounts = registrations?.requests.length ?? 0;
       const recordItems = [...proposalItems(proposals ?? [], queue ?? []), ...reviewItems(reviews ?? []), ...irbSeatItems(irbSeats ?? []), ...projectItems(projects ?? [])];
-      // Tờ trình đang ở bước của người xem; bỏ qua khi đề xuất đó đã nằm ở hàng chờ quyết định.
       const routingItems = (approvals?.submissions ?? [])
         .filter((item) => !(item.kind === "DECISION_PACKAGE" && recordItems.some((row) => row.key === `proposal-${item.subjectId}`)))
         .map((item) => ({
@@ -175,7 +171,6 @@ export function WorkspaceHome() {
   }, []);
 
   const count = (records: Array<{ viewerAuthorization?: ViewerAuthorizationV1 }> | null, types: string[]) => records?.filter((record) => hasRelationship(record.viewerAuthorization, types)).length ?? 0;
-  // Giá trị biến (nhãn từ API) được dịch nếu có bản dịch, còn lại giữ nguyên.
   const fill = (text: string, vars: Record<string, string> = {}) => tf(text, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, t(v)])));
   const isResearcherOnly = account?.systemRole === "RESEARCHER_INTERNAL_USER" || account?.systemRole === "EXTERNAL_RESEARCHER_USER";
   const summary = data ? [

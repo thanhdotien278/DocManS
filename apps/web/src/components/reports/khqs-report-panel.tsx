@@ -27,11 +27,6 @@ import { buildKhqsAppendixHtml, buildKhqsReportHtml } from "@/lib/khqs-report-wo
 import { exportHtmlToWord } from "@/lib/word-export";
 import { INSTITUTION_NAME, INSTITUTION_SHORT_NAME } from "@/lib/institution";
 
-/**
- * Báo cáo kết quả công tác KHQS 6 tháng đầu năm / cả năm theo mẫu Phòng KHQS (Cục KHQS):
- * văn bản báo cáo + Biểu KQ-1, KQ-2 (tự lấy từ đề tài) + KQ-3, KQ-4, KQ-6 (nhập tay). Xuất Word và Excel.
- */
-
 const DOCUMENT_FIELDS: Array<{ key: NarrativeField; label: string; placeholder?: string; multiline?: boolean }> = [
   { key: "documentNumber", label: "Số văn bản", placeholder: `/BC-${INSTITUTION_SHORT_NAME}` },
   { key: "documentPlace", label: "Địa danh", placeholder: "Hà Nội" },
@@ -337,7 +332,6 @@ export function KhqsReportPanel() {
     setPeriod(nextPeriod);
   };
 
-  // Nhãn kỳ do API trả ("6 tháng đầu năm 2026"): tách năm để dịch phần chữ.
   const periodText = (label: string) => { const m = label.match(/^(.*) (\d{4})$/); return m ? tf(`${m[1]} {year}`, { year: m[2] }) : t(label); };
   const years = Array.from({ length: 6 }, (_, index) => thisYear() + 1 - index);
   const canEdit = report?.canEdit === true;

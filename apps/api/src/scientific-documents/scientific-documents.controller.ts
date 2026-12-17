@@ -19,7 +19,6 @@ import { ScientificDocumentsService } from "./scientific-documents.service.js";
 
 type DownloadResponse = ObjectContentResponse;
 
-// Chặn ngay khi body đang truyền, tệp quá cỡ không bị nạp hết vào bộ nhớ.
 const uploadInterceptor = () => FileInterceptor("file", uploadInterceptorOptions());
 
 @Controller("api/v1/scientific-documents")

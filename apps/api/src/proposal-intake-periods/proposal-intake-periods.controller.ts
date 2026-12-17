@@ -17,8 +17,6 @@ import {
 } from "./proposal-intake-periods.dto.js";
 import { ProposalIntakePeriodsService } from "./proposal-intake-periods.service.js";
 
-// Enforced while the body streams in, so an oversized or over-numerous upload is never buffered in memory.
-// File mẫu của đợt tiếp nhận không theo giới hạn tải lên chung (có mẫu trên 10 MB) nên dùng trần riêng.
 const MAX_TEMPLATE_FILES = 30;
 const TEMPLATE_UPLOAD_OPTIONS = uploadInterceptorOptions(50 * 1024 * 1024, MAX_TEMPLATE_FILES);
 

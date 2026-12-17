@@ -11,7 +11,6 @@ const users = {
 };
 const actor = (id) => ({ id, username: id, displayName: id, systemRole: "RESEARCHER_INTERNAL_USER", unit: "u", organizationScopes: [{ id: "unit-1", code: "UNIT", name: "Unit" }] });
 
-// Minimal in-memory Prisma: only the tables ApprovedProjectsService touches for requests.
 function fakePrisma(requests, piId = "pi") {
   const store = { requests, revisions: [], requestHistory: [], projectHistory: [], audit: [], submissions: [], steps: [] };
   const project = { id: "p1", proposalId: "prop-1", hostOrganizationUnitId: "unit-1", status: "executing", updatedAt: past, aggregateVersion: 1, relationshipVersion: 1, conflictVersion: 0, delegationVersion: 0, endDate: new Date("2030-01-01T00:00:00Z"), scopeSnapshot: {}, planSnapshot: {}, milestones: [], checkpoints: [], reports: [], history: [],

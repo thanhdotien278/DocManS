@@ -1,5 +1,4 @@
 import { ForbiddenException } from "@nestjs/common";
-// @ts-ignore: runtime package is JavaScript; repository consumers use its TypeScript source contract.
 import type { PermissionActionV1, ViewerAuthorizationV1 } from "@rtms/permissions";
 import type { SafeUserContext } from "../auth/auth.types.js";
 
@@ -24,7 +23,6 @@ export const RESEARCHER_PROFILE_ACTIONS = [
 
 export const RESEARCHER_PROFILE_MANAGER_ROLES = ["SYSTEM_ADMIN", "RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"] as const;
 
-// Only a SYSTEM_ADMIN may link elevated (HEAD/STAFF) accounts, and only to INTERNAL profiles.
 export function linkableAccountRoles(actor: SafeUserContext, profileType?: string | null) {
   if (profileType === "EXTERNAL") return ["EXTERNAL_RESEARCHER_USER"];
   return actor.systemRole === "SYSTEM_ADMIN" ? ["RESEARCHER_INTERNAL_USER", "RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"] : ["RESEARCHER_INTERNAL_USER"];
@@ -32,7 +30,6 @@ export function linkableAccountRoles(actor: SafeUserContext, profileType?: strin
 
 const ELEVATED_LINKED_WRITE_ACTIONS: readonly string[] = ["researcher-profile.update", "researcher-profile.activate", "researcher-profile.deactivate", "researcher-profile.cv.update", "researcher-profile.publication.manage", "researcher-profile.participation.manage"];
 
-// Manager writes on a profile linked to a HEAD/STAFF account belong to SYSTEM_ADMIN only (Story 13.10).
 export function deniesElevatedLinkedWrite(actor: SafeUserContext, action: string, profile: { linkedUser?: { systemRole: string | null } | null }) {
   return actor.systemRole !== "SYSTEM_ADMIN" && ELEVATED_LINKED_WRITE_ACTIONS.includes(action) && ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"].includes(profile.linkedUser?.systemRole ?? "");
 }

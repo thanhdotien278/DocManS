@@ -3,11 +3,6 @@ import { sanitizeSpreadsheetText } from "../dashboard/dashboard-export.service.j
 import { institutionName } from "../infrastructure/institution.js";
 import { periodLabel, type KhqsPeriod, type ManualTables, type ReportRow } from "./khqs-report.js";
 
-/**
- * Tệp Excel các biểu phụ lục: mỗi biểu một sheet, khổ ngang, tiêu đề cột hai tầng như mẫu của Phòng KHQS
- * (nhóm "Kinh phí (Triệu đồng)" gộp ô), dòng số thứ tự cột (1), (2)… và các dòng nhóm in đậm.
- */
-
 type Column = { header: string; group?: string; width: number; money?: boolean };
 type Cell = string | number | null;
 type SheetRow = { kind: "group" | "data"; values: Cell[] };
@@ -60,7 +55,6 @@ function addSheet(workbook: ExcelJS.Workbook, input: { name: string; code: strin
   line(1, `BIỂU ${input.code}`, { bold: true, align: "right", from: half + 1, to: width });
   line(2, input.title, { bold: true, size: 13 });
 
-  // Tiêu đề cột: tầng 1 là nhóm (gộp ngang) hoặc tên cột (gộp dọc), tầng 2 là tên cột trong nhóm.
   const top = 4;
   input.columns.forEach((column, index) => {
     const col = index + 1;

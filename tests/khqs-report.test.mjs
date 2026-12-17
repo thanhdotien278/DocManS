@@ -80,7 +80,6 @@ describe("KHQS periodic report domain & Excel export", () => {
     const h1Money = allocation(proj, 2026, "H1");
     assert.equal(h1Money.totalBudget, 250);
     assert.equal(h1Money.before, 50);
-    // entryId "disb-2" v2 (110M) supersedes v1 (80M), and H2 disbursement (40M on 2026-08-01) is excluded in H1
     assert.equal(h1Money.inYear, 110);
 
     const fyMoney = allocation(proj, 2026, "FY");

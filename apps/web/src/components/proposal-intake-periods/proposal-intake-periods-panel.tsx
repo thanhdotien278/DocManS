@@ -50,7 +50,6 @@ export function ProposalIntakePeriodsPanel() {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [editingId, setEditingId] = useState("");
-  // Phạm vi phải được chọn rõ: "Toàn Học viện" hoặc danh sách đơn vị, không suy ra từ danh sách trống.
   const [unitScoped, setUnitScoped] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState("");
@@ -143,7 +142,6 @@ export function ProposalIntakePeriodsPanel() {
       const uploadIndex = file ? files.push(file) - 1 : undefined;
       return { ...item, fileName: file?.name || item.fileName, label: (file?.name || item.fileName || item.label).slice(0, 160), uploadIndex };
     });
-    // Chỉ TP gửi CV phụ trách; CV gửi giá trị khác hiện tại sẽ bị backend từ chối.
     const { responsibleOfficerUserId, ...fields } = form;
     const input = { ...fields, ...(options.canChooseOfficer ? { responsibleOfficerUserId: responsibleOfficerUserId || null } : {}) };
     setIsSubmitting(true);
@@ -351,7 +349,6 @@ export function ProposalIntakePeriodsPanel() {
             <label className="field">
               <span>{t("Chuyên viên phụ trách")}</span>
               <select value={form.responsibleOfficerUserId} onChange={(event) => setForm({ ...form, responsibleOfficerUserId: event.target.value })}>
-                {/* Không cho chọn "trống": chỉ hiện gợi ý khi đợt chưa có CV. */}
                 {!form.responsibleOfficerUserId ? <option value="" disabled hidden>{t("Chọn chuyên viên phụ trách")}</option> : null}
                 {form.responsibleOfficerUserId && !officerCandidates.some((user) => user.id === form.responsibleOfficerUserId) ? <option value={form.responsibleOfficerUserId}>{periods.find((p) => p.id === editingId)?.responsibleOfficer?.displayName || form.responsibleOfficerUserId}</option> : null}
                 {officerCandidates.map((user) => <option key={user.id} value={user.id}>{user.displayName}</option>)}

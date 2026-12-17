@@ -230,7 +230,6 @@ export class DocumentRealtimeService implements OnModuleDestroy {
           return deny;
         }
         if (envelope.action === "deleted" || (envelope.action === "status_changed" && envelope.status !== "ACTIVE")) {
-          // Người dùng thường chỉ nhận mã để gỡ khỏi danh sách hiển thị, tuyệt đối không lộ tiêu đề/metadata của bản INACTIVE/deleted.
           return {
             allowed: true,
             event: {

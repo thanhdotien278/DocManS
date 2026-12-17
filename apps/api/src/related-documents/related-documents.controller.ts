@@ -33,7 +33,6 @@ import { RelatedDocumentsService } from "./related-documents.service.js";
 
 type DownloadResponse = ObjectContentResponse;
 
-// Chặn ngay khi stream upload vượt ngưỡng để tránh nạp tệp lớn vào bộ nhớ.
 const uploadInterceptor = () => FileInterceptor("file", uploadInterceptorOptions());
 
 @Controller("api/v1/related-documents")

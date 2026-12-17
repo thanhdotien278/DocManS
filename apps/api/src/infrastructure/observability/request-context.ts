@@ -20,17 +20,11 @@ const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const SLOW_REQUEST_MS = 1000;
 const SSE_STREAM_PATH = "/api/v1/documents/stream";
 
-/** Request id nhận từ nginx (X-Request-Id) hoặc tự tạo; gắn vào request và trả lại trong header response. */
 export function readRequestId(header: string | string[] | undefined) {
   const value = Array.isArray(header) ? header[0] : header;
   return value && REQUEST_ID.test(value) ? value : randomUUID();
 }
 
-/**
- * Mặc định ("errors") chỉ log request lỗi 5xx hoặc chậm hơn 1 giây để giữ dung lượng log gọn.
- * Kết nối SSE mở dài hạn nên bỏ qua cảnh báo slow-request khi status < 500.
- * LOG_REQUESTS=all để điều tra, LOG_REQUESTS=off để tắt.
- */
 export function shouldLogRequest(mode: string | undefined, status: number, durationMs: number, path?: string) {
   if (mode === "off") return false;
   if (mode === "all") return true;

@@ -19,7 +19,6 @@ type ParticipationMemberRecord = {
   effectiveUntil: Date | null;
 };
 
-/** Source-owned relationship facts consumed by shared authorization projections. */
 export interface ProposalRelationshipFactProvider {
   findForProposals(proposalIds: string[], userId?: string, asOf?: Date): Promise<ParticipationMemberRecord[]>;
 }
@@ -30,18 +29,10 @@ type ProposalOwnerRecord = {
   createdAt: Date;
 };
 
-/**
- * ST-3.0 — the single backend seam for proposal participation.
- *
- * Both authorization (`canReadProposal`) and response shaping read participation from here, so
- * the frontend never has to infer a record role from the account-level system role
- * (TN-ST-3.0-02). ST-3.2 (reviewer assignment) and ST-3.5 (approval) consume `evaluateConflict`.
- */
 @Injectable()
 export class ProposalParticipationService implements ProposalRelationshipFactProvider {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Resolves one user's participation on one proposal. Pass `members` to avoid a second query. */
   async resolveForProposal(
     userId: string | undefined,
     proposal: { id: string; ownerId: string; createdAt: Date },
@@ -58,10 +49,6 @@ export class ProposalParticipationService implements ProposalRelationshipFactPro
     });
   }
 
-  /**
-   * Batch variant for list responses: one query for the whole page, narrowed to this user's own
-   * participation rows since nobody else's relationships affect what this user is on the record.
-   */
   async resolveForProposals(userId: string | undefined, proposals: ProposalOwnerRecord[], asOf = new Date()): Promise<Map<string, ProposalParticipation>> {
     const resolved = new Map<string, ProposalParticipation>();
     if (proposals.length === 0) {
@@ -102,11 +89,6 @@ export class ProposalParticipationService implements ProposalRelationshipFactPro
     return resolved;
   }
 
-  /**
-   * The shared conflict primitive as consumed over the database (AC-ST-3.0-04). Fails closed:
-   * a missing candidate or an unreadable proposal reports a conflict rather than an approval
-   * (TN-ST-3.0-03).
-   */
   async evaluateConflict(candidateUserId: string | undefined | null, proposalId: string): Promise<ProposalConflictDecision> {
     if (!candidateUserId || !proposalId) {
       return evaluateProposalConflict(null);
@@ -130,12 +112,6 @@ export class ProposalParticipationService implements ProposalRelationshipFactPro
     return evaluateProposalConflict(participation);
   }
 
-  /**
-   * Turns submitted member entries into persistable rows, resolving `userId`/`username` to a real
-   * account (AC-ST-3.0-01). Entries carrying neither stay valid as descriptive external
-   * participants; entries naming an account that does not exist are rejected rather than silently
-   * saved unlinked, because a silently-unlinked participant defeats the conflict rule.
-   */
   async resolveMemberAccounts(members: ProposalMemberInput[]): Promise<ProposalMemberPersistInput[]> {
     const profileIds = members.map((member) => member.researcherProfileId).filter((value): value is string => Boolean(value));
     if (new Set(profileIds).size !== profileIds.length) {
@@ -148,7 +124,6 @@ export class ProposalParticipationService implements ProposalRelationshipFactPro
         })) as Array<{ id: string; fullName: string; profileType: string; externalAffiliation: string | null; linkedUserId: string | null; managementOrganizationUnit: { name: string } | null }>)
       : [];
     const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-    // The profile is the trusted source: client-sent name/organization/userId/username are ignored.
     members = members.map((member) => {
       if (!member.researcherProfileId) return member;
       const profile = profileById.get(member.researcherProfileId);

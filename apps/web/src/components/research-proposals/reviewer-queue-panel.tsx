@@ -24,10 +24,6 @@ function getDueMeta(t: (vi: string) => string, tf: (vi: string, vars: Record<str
   return { label: tf("Còn {days} ngày", { days: diffDays }), tone: "info" as const };
 }
 
-/**
- * ST-3.2 — the reviewer's queue. It is built from assignment records, so it can only ever contain
- * proposals this reviewer was assigned to; there is no client-side filter of a wider list.
- */
 export function ReviewerQueuePanel() {
   const { t, tf } = useI18n();
   const noDue = t("Không đặt hạn");
@@ -51,7 +47,6 @@ export function ReviewerQueuePanel() {
     void load();
   }, []);
 
-  // Ném lỗi lại để dialog hiển thị ngay tại chỗ; thành công thì đóng dialog và tải lại hàng đợi.
   async function respond(reason: string) {
     if (!responding) return;
     const { invitation, decision } = responding;
@@ -122,7 +117,6 @@ export function ReviewerQueuePanel() {
     return <p className="state-message error">{t("Không thể tải danh sách hồ sơ được phân công.")}</p>;
   }
 
-  // Lời mời đã từ chối/đã nhận chỉ hiện nhãn trạng thái: không có nút trả lời, không có liên kết mở hồ sơ.
   const replyCell = (invitation: ReviewInvitationPreview) => invitation.invitationStatus === "invited" ? (
     <>
       <button className="button primary" type="button" onClick={() => setResponding({ invitation, decision: "accept" })}>{t("Chấp nhận")}</button>{" "}

@@ -25,7 +25,6 @@ export function DrillLink({ label, onClick }: { label: string; onClick: () => vo
 
 export const BUDGET_COLUMN = { header: "Kinh phí được cấp", value: (bucket: { totalBudget: number }) => formatMoneyVnd(bucket.totalBudget) };
 
-/** Thẻ phân bố đơn giản: bảng (nhãn mở drill-down, số lượng, một cột phụ tuỳ chọn) và biểu đồ cột một chuỗi. */
 export function BucketChartCard<Bucket extends { key: string; label: string; count: number }>({
   title,
   subtitle,

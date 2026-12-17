@@ -11,7 +11,6 @@ function formatDate(value: string | null) {
   return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : "";
 }
 
-/** Ghế hội đồng đạo đức (IRB) còn hiệu lực của người xem; rỗng thì ẩn, lỗi thì báo một dòng. */
 export function IrbCouncilSeats() {
   const { t, tf } = useI18n();
   const [seats, setSeats] = useState<IrbCouncilSeat[]>([]);

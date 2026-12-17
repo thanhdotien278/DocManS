@@ -136,7 +136,6 @@ export function readMembers(value: unknown): ProposalMemberInput[] | undefined {
     }
 
     const researcherProfileId = readOptionalText(record.researcherProfileId, `members[${index}].researcherProfileId`, 80);
-    // Catalog members get name/organization from the profile server-side, so the client copy is optional.
     return {
       name: researcherProfileId ? readOptionalText(record.name, `members[${index}].name`, 160) ?? "" : readText(record.name, `members[${index}].name`, 160),
       role,
