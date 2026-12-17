@@ -2,17 +2,6 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { logJson } from "../infrastructure/observability/log.js";
 import { readSessionCookie } from "./session-cookie.js";
 
-/**
- * Chống giả mạo yêu cầu (CSRF) cho mọi yêu cầu ghi tới /api/:
- *  1. Chỉ nhận thân JSON hoặc multipart (tải tệp): biểu mẫu HTML của trang khác không gửi được JSON.
- *  2. Nguồn gửi (Origin, hoặc Referer nếu thiếu) phải là một trong các nguồn web được phép (WEB_ORIGIN);
- *     trình duyệt báo Sec-Fetch-Site: cross-site thì từ chối. Thiếu cả hai header cũng từ chối.
- *  3. Yêu cầu mang cookie phiên phải gửi kèm X-CSRF-Token = HMAC(CSRF_SECRET, giá trị cookie phiên). Mã trả về ở
- *     /auth/login và /auth/me; không lưu thêm gì trong CSDL và tự đổi khi phiên đổi.
- * Các endpoint không cần phiên (đăng nhập, đăng xuất, quên/đặt lại mật khẩu, kích hoạt, tự đăng ký) chỉ kiểm tra
- * bước 1–2: người dùng có thể còn giữ cookie của phiên đã hết hạn khi dùng các trang này.
- */
-
 export const CSRF_HEADER = "x-csrf-token";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -36,19 +25,16 @@ function csrfSecret() {
   if (configured && configured.length >= 32 && !/^change_me/i.test(configured)) {
     secret = Buffer.from(configured, "utf8");
   } else {
-    // Nếu chưa khai báo CSRF_SECRET (hoặc còn giá trị mẫu CHANGE_ME / < 32 ký tự): dùng khoá ngẫu nhiên theo tiến trình.
     logJson("warn", "csrf_secret_ephemeral", { reason: "CSRF_SECRET chưa được cấu hình hợp lệ (cần ít nhất 32 ký tự và không dùng giá trị mẫu); dùng khoá ngẫu nhiên theo tiến trình." });
     secret = randomBytes(32);
   }
   return secret;
 }
 
-/** Khởi tạo sớm cấu hình CSRF khi API boot. */
 export function assertCsrfConfigured() {
   csrfSecret();
 }
 
-/** `sessionToken` là giá trị cookie phiên (CSDL chỉ lưu băm của nó). */
 export function csrfTokenForSession(sessionToken: string) {
   return createHmac("sha256", csrfSecret()).update(`csrf:${sessionToken}`).digest("base64url");
 }

@@ -9,7 +9,7 @@ import { ProjectPlanSection } from "@/components/projects/project-plan-section";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import { IRB_COUNCIL_STATUS_LABELS, IRB_RECOMMENDATION_LABELS } from "@/lib/irb-council-api";
-import { vnd, acceptanceDossierStatusLabel, canItem, canProject, deleteProjectFile, ethicsDossierStatusLabel, getProject, historyActionLabel, memberStatusLabel, participationRoleLabel, projectStatusLabel, reportStatusLabel, requestStatusLabel, listProjectFiles, projectAction, projectCapability, projectDenial, projectFileUrl, projectOfficerCandidates, uploadProjectFile, type ProjectRecord } from "@/lib/projects-api";
+import { vnd, acceptanceDossierStatusLabel, canItem, canProject, deleteProjectFile, ethicsDossierStatusLabel, getProject, historyActionLabel, memberStatusLabel, participationRoleLabel, projectStatusLabel, reportStatusLabel, requestStatusLabel, listProjectFiles, projectAction, projectCapability, projectDenial, projectFileUrl, projectOfficerCandidates, updateProjectFile, uploadProjectFile, type ProjectRecord } from "@/lib/projects-api";
 
 function day(value?: string | null) { return value?.slice(0, 10) ?? ""; }
 function formatDate(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : ""; }
@@ -23,15 +23,13 @@ export function ProjectDetail({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [candidates, setCandidates] = useState<Array<{ id: string; displayName: string; username: string }>>([]);
-  const [files, setFiles] = useState<Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canDelete?: boolean }>>([]);
+  const [files, setFiles] = useState<Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canEdit?: boolean; canDelete?: boolean }>>([]);
   const [archiveDesc, setArchiveDesc] = useState("");
   const [officerUserId, setOfficerUserId] = useState("");
   const emptyReport = { checkpointId: "", progressResults: "", issuesRecommendations: "", reportingPeriodStart: "", reportingPeriodEnd: "" };
   const [report, setReport] = useState(emptyReport);
-  // Evidence picked per report/request id, so a file chosen for one item is never submitted with another.
   const [evidence, setEvidence] = useState<Record<string, string[]>>({});
   const [revokeReason, setRevokeReason] = useState("");
-  // Corrections reuse the PI's proposal unless the adjustment form was edited since the last save.
   const [adjustmentDirty, setAdjustmentDirty] = useState(false);
   const [reviewReason, setReviewReason] = useState("");
   const [responseDeadline, setResponseDeadline] = useState("");
@@ -49,11 +47,13 @@ export function ProjectDetail({ id }: { id: string }) {
   const [memberName, setMemberName] = useState("");
   const [memberRole, setMemberRole] = useState("TOPIC_MEMBER");
   const [fileSyncTick, setFileSyncTick] = useState(0);
+  const [editingArchiveId, setEditingArchiveId] = useState<string | null>(null);
+  const [editingArchiveDesc, setEditingArchiveDesc] = useState("");
   const activeProjectIdRef = useRef(id);
   activeProjectIdRef.current = id;
   const filesRequestIdRef = useRef(0);
 
-  function applyProjectFiles(next: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canDelete?: boolean }>) {
+  function applyProjectFiles(next: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canEdit?: boolean; canDelete?: boolean }>) {
     setFiles(next);
     const validIds = new Set(next.map((item) => item.id));
     setEvidence((current) => {
@@ -118,13 +118,18 @@ export function ProjectDetail({ id }: { id: string }) {
     try {
       const saved = await uploadProjectFile(project, file, purpose, description);
       if (targetId) setEvidence((current) => ({ ...current, [targetId]: [...(current[targetId] ?? []), saved.id] }));
-      if (purpose === "HISTORICAL_ARCHIVE") setArchiveDesc("");
-      const filesReqId = ++filesRequestIdRef.current;
-      const nextFiles = await listProjectFiles(id);
-      if (filesRequestIdRef.current === filesReqId && activeProjectIdRef.current === id) {
-        applyProjectFiles(nextFiles);
+      if (purpose === "HISTORICAL_ARCHIVE") {
+        setArchiveDesc("");
+        await refresh();
+        setNotice(tf("Đã tải hồ sơ lưu trữ: {name}", { name: saved.fileName }));
+      } else {
+        const filesReqId = ++filesRequestIdRef.current;
+        const nextFiles = await listProjectFiles(id);
+        if (filesRequestIdRef.current === filesReqId && activeProjectIdRef.current === id) {
+          applyProjectFiles(nextFiles);
+        }
+        setNotice(tf("Đã tải minh chứng: {name}", { name: saved.fileName }));
       }
-      setNotice(tf("Đã tải minh chứng: {name}", { name: saved.fileName }));
     }
     catch (error) { setNotice(message(error)); }
     finally { setBusy(false); }
@@ -138,6 +143,22 @@ export function ProjectDetail({ id }: { id: string }) {
       await deleteProjectFile(project, fileId);
       await refresh();
       setNotice(tf("Đã xoá tệp lưu trữ: {name}", { name: fileName }));
+    } catch (error) {
+      setNotice(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveArchiveDescription(fileId: string) {
+    if (!project) return;
+    setBusy(true); setNotice("");
+    try {
+      await updateProjectFile(project, fileId, editingArchiveDesc);
+      setEditingArchiveId(null);
+      setEditingArchiveDesc("");
+      await refresh();
+      setNotice(t("Đã cập nhật mô tả tệp lưu trữ."));
     } catch (error) {
       setNotice(message(error));
     } finally {
@@ -163,9 +184,10 @@ export function ProjectDetail({ id }: { id: string }) {
       allowed("project.report.review"));
   const disabled = (action: Parameters<typeof canProject>[1]) => busy || !allowed(action);
   const title = (action: Parameters<typeof canProject>[1]) => allowed(action) ? undefined : projectDenial(project, action);
+  const evidenceFiles = files.filter((file) => file.filePurpose !== "HISTORICAL_ARCHIVE" && file.filePurpose !== "FUNDING_VOUCHER");
   function evidencePicker(targetId: string) {
     const picked = evidence[targetId] ?? [];
-    return <><label className="field"><span>{t("Tải minh chứng cho lần nộp")}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file, "PROJECT_EVIDENCE", targetId); }} /></label>{files.map((file) => <label className="field" key={file.id}><span><input type="checkbox" disabled={busy} checked={picked.includes(file.id)} onChange={(event) => setEvidence((current) => ({ ...current, [targetId]: event.target.checked ? [...picked, file.id] : picked.filter((fileId) => fileId !== file.id) }))} /> {file.fileName}</span></label>)}</>;
+    return <><label className="field"><span>{t("Tải minh chứng cho lần nộp")}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file, "PROJECT_EVIDENCE", targetId); }} /></label>{evidenceFiles.map((file) => <label className="field" key={file.id}><span><input type="checkbox" disabled={busy} checked={picked.includes(file.id)} onChange={(event) => setEvidence((current) => ({ ...current, [targetId]: event.target.checked ? [...picked, file.id] : picked.filter((fileId) => fileId !== file.id) }))} /> {file.fileName}</span></label>)}</>;
   }
   const requestAction = (item: ProjectRecord["requests"][number], verb: string) => canItem(item, `project.${item.requestType}.${verb}` as Parameters<typeof canProject>[1]);
   function withdraw(item: ProjectRecord["requests"][number]) {
@@ -174,11 +196,9 @@ export function ProjectDetail({ id }: { id: string }) {
     void run(`requests/${item.requestType}/${item.id}/withdraw`, { reason }, t("Rút yêu cầu này? Yêu cầu sẽ kết thúc và không thể tiếp tục xử lý."));
   }
 
-  // Việc của giai đoạn hiện tại: ai đang giữ việc, cần làm gì và hạn nào áp dụng (tách khỏi hạn kết thúc đề tài).
   const pendingReport = project.reports.find((item) => item.awaitingAction);
   const reportMine = !!pendingReport && pendingReport.allowedActions.length > 0;
   const awaitingPi = pendingReport?.awaitingAction === "pi";
-  // Bản nháp sửa không mang lý do và hạn; lấy từ phiên bản bị yêu cầu bổ sung gần nhất.
   const supplement = pendingReport?.responseDeadline ? pendingReport : project.reports.find((item) => item.responseDeadline) ?? pendingReport;
   const liquidation = project.liquidation;
   const signed = liquidation?.current?.status === "SIGNED" ? liquidation.current : null;
@@ -234,6 +254,9 @@ export function ProjectDetail({ id }: { id: string }) {
         </div>
       ) : null}
       <h3>{t("Phạm vi đã duyệt")}</h3><p>{String(project.scope?.summary ?? t("Chưa có tóm tắt"))}</p>
+      {project.origin === "historical_import" && project.scope?.objectives ? (
+        <p><strong>{t("Mục tiêu nghiên cứu:")}</strong> {String(project.scope.objectives)}</p>
+      ) : null}
       {project.origin === "historical_import" && (project.scope?.approvalDecisionNumber || project.scope?.acceptanceResult || project.scope?.archiveNote) ? (
         <div className="meta-grid">
           {project.scope?.approvalDecisionNumber ? fact("Số quyết định", String(project.scope.approvalDecisionNumber)) : null}
@@ -254,6 +277,26 @@ export function ProjectDetail({ id }: { id: string }) {
               <li key={file.id}>
                 <a href={projectFileUrl(file.id)}>{file.fileName}</a>
                 {file.description ? ` — ${file.description}` : ""}
+                {file.canEdit ? (
+                  editingArchiveId === file.id ? (
+                    <>
+                      {" "}
+                      <input
+                        value={editingArchiveDesc}
+                        maxLength={500}
+                        placeholder={t("Mô tả tài liệu (tuỳ chọn)")}
+                        onChange={(event) => setEditingArchiveDesc(event.target.value)}
+                      />{" "}
+                      <button className="button primary" type="button" disabled={busy} onClick={() => void saveArchiveDescription(file.id)}>{t("Lưu mô tả")}</button>{" "}
+                      <button className="button" type="button" disabled={busy} onClick={() => { setEditingArchiveId(null); setEditingArchiveDesc(""); }}>{t("Huỷ")}</button>
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <button className="button" type="button" disabled={busy} onClick={() => { setEditingArchiveId(file.id); setEditingArchiveDesc(file.description ?? ""); }}>{t("Sửa mô tả")}</button>
+                    </>
+                  )
+                ) : null}
                 {file.canDelete ? <> {" "} <button className="button" type="button" disabled={busy} onClick={() => void removeArchiveFile(file.id, file.fileName)}>{t("Xoá tệp")}</button></> : null}
               </li>
             ))}
@@ -273,8 +316,7 @@ export function ProjectDetail({ id }: { id: string }) {
     <ProjectPlanSection project={project} busy={busy} canSetup={project.status === "preparing" && allowed("project.setup.configure")} canMaintain={allowed("project.plan.maintain")} run={run} />
     {project.status === "preparing" ? <SectionCard title="Thiết lập và kích hoạt"><p>{t("Mốc và điểm báo cáo được ghi nhận trước khi bắt đầu thực hiện.")}</p><button className="button primary" disabled={disabled("project.setup.confirm")} title={title("project.setup.confirm")} onClick={() => void run("setup/confirm", {}, t("Xác nhận thiết lập và bắt đầu thực hiện đề tài?"))}>{t("Xác nhận bắt đầu thực hiện")}</button></SectionCard> : null}
 
-
-    {allowed("project.evidence.contribute") && !allowed("project.report.draft") ? <SectionCard title="Đóng góp minh chứng"><p>{t("Chỉ tệp của thành viên phụ trách mốc được hiển thị tại đây. PI quyết định tệp nào được nộp cùng báo cáo.")}</p><label className="field"><span>{t("Tải tệp đóng góp")}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file, "PROJECT_CONTRIBUTION"); }} /></label><ul>{files.map((file) => <li key={file.id}><a href={projectFileUrl(file.id)}>{file.fileName}</a></li>)}</ul></SectionCard> : null}
+    {allowed("project.evidence.contribute") && !allowed("project.report.draft") ? <SectionCard title="Đóng góp minh chứng"><p>{t("Chỉ tệp của thành viên phụ trách mốc được hiển thị tại đây. PI quyết định tệp nào được nộp cùng báo cáo.")}</p><label className="field"><span>{t("Tải tệp đóng góp")}</span><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file, "PROJECT_CONTRIBUTION"); }} /></label><ul>{evidenceFiles.map((file) => <li key={file.id}><a href={projectFileUrl(file.id)}>{file.fileName}</a></li>)}</ul></SectionCard> : null}
     {allowed("project.report.draft") ? <div id="report-form" className="anchor-target"><SectionCard title="Báo cáo tiến độ" subtitle={openDraft ? tf("Đang sửa bản nháp phiên bản {revision}", { revision: openDraft.revision }) : undefined}><label className="field"><span>{t("Điểm báo cáo")}</span><select value={report.checkpointId} onChange={(event) => setReport({ ...report, checkpointId: event.target.value })}><option value="">{t("Báo cáo chung")}</option>{project.checkpoints.map((item) => <option key={item.id} value={item.id}>{item.title} · {date(item.dueDate)}</option>)}</select></label><div className="form-grid two"><label className="field"><span>{t("Đầu kỳ")}</span><input type="date" value={report.reportingPeriodStart} onChange={(event) => setReport({ ...report, reportingPeriodStart: event.target.value })} /></label><label className="field"><span>{t("Cuối kỳ")}</span><input type="date" value={report.reportingPeriodEnd} onChange={(event) => setReport({ ...report, reportingPeriodEnd: event.target.value })} /></label></div><label className="field"><span>{t("Kết quả và tiến độ")}</span><textarea value={report.progressResults} onChange={(event) => setReport({ ...report, progressResults: event.target.value })} /></label><label className="field"><span>{t("Khó khăn / kiến nghị")}</span><textarea value={report.issuesRecommendations} onChange={(event) => setReport({ ...report, issuesRecommendations: event.target.value })} /></label><button className="button primary" disabled={busy || !report.progressResults.trim() || !report.reportingPeriodStart || !report.reportingPeriodEnd} onClick={() => void (openDraft ? run(`reports/${openDraft.id}`, { ...report, checkpointId: report.checkpointId || null }, undefined, "PATCH") : run("reports", { ...report, checkpointId: report.checkpointId || undefined }))}>{openDraft ? tf("Cập nhật bản nháp (phiên bản {revision})", { revision: openDraft.revision }) : t("Lưu bản nháp báo cáo")}</button>{openDraft ? <button className="button" disabled={busy || !report.progressResults.trim() || !report.reportingPeriodStart || !report.reportingPeriodEnd} onClick={() => void run("reports", { ...report, checkpointId: report.checkpointId || undefined })}>{t("Lưu thành báo cáo mới")}</button> : null}{openDraft ? <p><a href={`#report-${openDraft.id}`}>{tf("Đến phiên bản {revision} để đính minh chứng và nộp", { revision: openDraft.revision })}</a></p> : null}</SectionCard></div> : null}
 
     <SectionCard title="Các phiên bản báo cáo">{!project.reports.length ? <p>{t("Chưa có báo cáo.")}</p> : <div className="project-list">{project.reports.map((item) => <article className="list-card anchor-target" id={`report-${item.id}`} key={item.id}><h3>{tf("Phiên bản {revision}", { revision: item.revision })} · {t(reportStatusLabel(item.status))}{item.awaitingAction === "officer" ? t(" · Chờ chuyên viên xem xét") : item.awaitingAction === "pi" ? ` ${t("· Chờ chủ nhiệm bổ sung")}${item.responseOverdue ? ` ${t("(quá hạn bổ sung)")}` : ""}` : ""}</h3>{item.progressResults ? <p>{item.progressResults}</p> : null}{item.reviewReason ? <p>{item.responseDeadline ? tf("Yêu cầu bổ sung: {reason} (hạn {deadline})", { reason: item.reviewReason, deadline: date(item.responseDeadline) }) : tf("Ghi chú xem xét: {reason}", { reason: item.reviewReason })}</p> : null}{item.unresolvedIssues ? <p>{t("Vấn đề còn tồn đọng:")} {item.unresolvedIssues}</p> : null}{item.internalNote ? <p>{t("Ghi chú nội bộ (không hiển thị với chủ nhiệm, thành viên):")} {item.internalNote}</p> : null}<ul>{item.evidence?.map((file) => <li key={file.id}><a href={projectFileUrl(file.fileRecordId)}>{file.file?.originalFileName ?? t("Minh chứng")}</a></li>)}</ul>{canItem(item, "project.report.submit") ? <div className="form-section-inline">{evidencePicker(item.id)}<button className="button primary" disabled={busy} onClick={() => void run(`reports/${item.id}/submit`, { evidenceFileIds: evidence[item.id] ?? [] }, t("Nộp báo cáo và khóa phiên bản này?"))}>{t("Nộp báo cáo")}</button></div> : null}{item.status === "supplement_requested" && canItem(item, "project.report.draft") ? <button className="button" disabled={busy} onClick={() => void run(`reports/${item.id}`, { progressResults: item.progressResults ?? "", issuesRecommendations: item.issuesRecommendations ?? undefined }, undefined, "PATCH")}>{t("Tạo bản sửa theo yêu cầu")}</button> : null}{canItem(item, "project.report.review") || canItem(item, "project.report.request-supplement") || canItem(item, "project.report.accept") ? <div className="button-row">{canItem(item, "project.report.review") ? <button className="button" disabled={busy} onClick={() => void run(`reports/${item.id}/review`, {}, t("Bắt đầu xem xét báo cáo này?"))}>{t("Bắt đầu xem xét")}</button> : null}{canItem(item, "project.report.request-supplement") ? <button className="button" disabled={busy || !reviewReason || !responseDeadline} onClick={() => void run(`reports/${item.id}/supplement`, { reason: reviewReason, responseDeadline, internalNote: internalNote || undefined }, t("Yêu cầu PI bổ sung báo cáo?"))}>{t("Yêu cầu bổ sung")}</button> : null}{canItem(item, "project.report.accept") ? <button className="button primary" disabled={busy} onClick={() => void run(`reports/${item.id}/accept`, { reason: reviewReason || undefined, unresolvedIssues: unresolvedIssues || undefined, internalNote: internalNote || undefined }, t("Chấp nhận báo cáo hành chính này?"))}>{t("Chấp nhận báo cáo")}</button> : null}</div> : null}</article>)}</div>}</SectionCard>

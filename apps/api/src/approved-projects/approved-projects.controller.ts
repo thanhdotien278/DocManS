@@ -15,7 +15,7 @@ import { IrbCouncilService } from "./irb-council.service.js";
 
 function filters(value: Record<string, string>) {
   const parse = (input?: string) => input === undefined ? undefined : input === "true" ? true : input === "false" ? false : (() => { throw new BadRequestException({ message: "Bộ lọc không hợp lệ." }); })();
-  const origin = value.origin === undefined ? undefined : (value.origin === "proposal" || value.origin === "historical_import" ? value.origin : (() => { throw new BadRequestException({ message: "Bộ lọc nguồn đề tài không hợp lệ." }); })());
+  const origin = value.origin === undefined || value.origin === "" ? undefined : (value.origin === "proposal" || value.origin === "historical_import" ? value.origin : (() => { throw new BadRequestException({ message: "Bộ lọc nguồn đề tài không hợp lệ." }); })());
   let year: number | undefined;
   if (value.year !== undefined && value.year !== "") {
     if (!/^\d{4}$/.test(value.year)) throw new BadRequestException({ message: "Bộ lọc năm thực hiện không hợp lệ." });
@@ -31,7 +31,13 @@ export class ApprovedProjectsController {
   constructor(private readonly projects: ApprovedProjectsService, private readonly ethics: EthicsDossiersService, private readonly acceptance: AcceptanceDossiersService, private readonly council: AcceptanceCouncilService, private readonly irbCouncil: IrbCouncilService, private readonly historical: HistoricalProjectsService) {}
 
   @Get()
-  async list(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, string>) { return { projects: await this.projects.listProjects(req.currentUser!, filters(query)) }; }
+  async list(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, string>) {
+    const [projects, canImportHistorical] = await Promise.all([
+      this.projects.listProjects(req.currentUser!, filters(query)),
+      this.historical.canImport(req.currentUser!)
+    ]);
+    return { projects, canImportHistorical };
+  }
 
   @Get("funding/summary")
   async fundingSummary(@Req() req: RequestWithCurrentUser) { return { summary: await this.projects.fundingSummary(req.currentUser!) }; }

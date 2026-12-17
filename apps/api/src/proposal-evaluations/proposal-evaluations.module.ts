@@ -11,11 +11,6 @@ import { ProposalEvaluationsController } from "./proposal-evaluations.controller
 import { ProposalReviewAssignmentsService } from "./proposal-review-assignments.service.js";
 import { ProposalReviewsService } from "./proposal-reviews.service.js";
 
-/**
- * EP-03 stories 3.2 to 3.5. `ProposalParticipationService` and `ProposalReviewAccessService` depend
- * on Prisma alone, so they are provided directly rather than imported from `ResearchProposalsModule`
- * — that keeps the two proposal modules free of a circular import.
- */
 @Module({
   imports: [AuthModule],
   controllers: [ProposalEvaluationsController],

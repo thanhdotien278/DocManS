@@ -14,7 +14,6 @@ export const DOCUMENT_CATEGORIES = {
 
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[keyof typeof DOCUMENT_CATEGORIES];
 
-/** Trạng thái người quản lý đặt được; "DELETED" chỉ do thao tác xoá ghi (kèm deletedAt). */
 export const DOCUMENT_STATUSES = ["ACTIVE", "INACTIVE"] as const;
 
 export type CreateScientificDocumentDto = {
@@ -144,7 +143,6 @@ function parsePlanYear(value: unknown, emptyAsUndefined: boolean): number | null
   return parsed;
 }
 
-/** Ngày dạng YYYY-MM-DD (hoặc ISO). Chuỗi rỗng hoặc null = xoá ngày, nên được giữ để service ghi null. */
 function date(input: Record<string, unknown>, key: "issuedDate" | "effectiveDate" | "expiryDate", label: string) {
   const value = input[key];
   if (value === undefined) return undefined;

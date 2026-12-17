@@ -70,7 +70,6 @@ export const createTopicPipe: PipeTransform<unknown, CreateTopicDto> = {
 
 export const updateTopicPipe: PipeTransform<unknown, TopicDto> = { transform: (value) => topicFields(record(value)) };
 
-/** Email hoặc tên đăng nhập của sinh viên được thêm vào nhóm. */
 export const memberPipe: PipeTransform<unknown, { identifier: string }> = {
   transform: (value) => ({ identifier: readText(record(value).identifier, "Email hoặc tên đăng nhập", 254).toLowerCase() })
 };
@@ -79,7 +78,6 @@ export const rejectTopicPipe: PipeTransform<unknown, { reason: string }> = {
   transform: (value) => ({ reason: readText(record(value).reason, "Lý do từ chối", 1000) })
 };
 
-/** null = bỏ hạn riêng, quay về hạn chung của đợt. */
 export const topicDeadlinePipe: PipeTransform<unknown, { deadlineOverride: Date | null }> = {
   transform(value) {
     const deadline = record(value).deadlineOverride;
@@ -113,7 +111,6 @@ export const topicFilePurposePipe: PipeTransform<unknown, TopicFilePurpose> = {
   }
 };
 
-/** Hồ sơ sinh viên: đủ cả bốn trường mới lưu được, nên có hàng StudentProfile nghĩa là hồ sơ đã đầy đủ. */
 export const studentProfilePipe: PipeTransform<unknown, StudentProfileDto> = {
   transform(value) {
     const input = record(value);

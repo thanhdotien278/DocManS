@@ -50,7 +50,6 @@ export const ethicsSupplementPipe: PipeTransform<unknown, EthicsSupplementDto> =
   return { reason: readOptionalText(rawReason, "reason", 2000), deadline, responseDeadline: deadline, contextVersion: context(input) };
 } };
 export const projectMutationPipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) { const input = record(value ?? {}); return { contextVersion: context(input) }; } };
-// Nội dung `changes` được service kiểm theo loại mốc (Story 6.2).
 export const projectPlanItemPipe: PipeTransform<unknown, { changes: Record<string, unknown>; reason?: string; contextVersion: ProjectMutationDto["contextVersion"] }> = { transform(value) { const input = record(value); return { changes: record(input.changes), reason: readOptionalText(input.reason, "reason", 1000), contextVersion: context(input) }; } };
 export const assignProjectOfficerPipe: PipeTransform<unknown, AssignProjectOfficerDto> = { transform(value) { const input = record(value); return { officerUserId: readText(input.officerUserId, "officerUserId", 80), reason: readOptionalText(input.reason, "reason", 1000), contextVersion: context(input) }; } };
 export const revokeProjectOfficerPipe: PipeTransform<unknown, RevokeProjectOfficerDto> = { transform(value) { const input = record(value); return { reason: readText(input.reason, "reason", 1000), contextVersion: context(input) }; } };
@@ -59,7 +58,6 @@ export const projectReportPipe: PipeTransform<unknown, ProjectReportDto> = { tra
   const input = record(value);
   const result: ProjectReportDto = {
     reportId: input.reportId === undefined ? undefined : readText(input.reportId, "reportId", 80),
-    // null moves an existing draft to a general report (no checkpoint).
     checkpointId: input.checkpointId === null ? null : input.checkpointId === undefined || input.checkpointId === "" ? undefined : readText(input.checkpointId, "checkpointId", 80),
     reportingPeriodStart: readOptionalDate(input.reportingPeriodStart, "reportingPeriodStart"),
     reportingPeriodEnd: readOptionalDate(input.reportingPeriodEnd, "reportingPeriodEnd"),
@@ -115,7 +113,6 @@ export const projectLiquidationPipe: PipeTransform<unknown, ProjectMutationDto> 
   return { report: readText(input.report, "report", 10000), recoveredAmount: input.recoveredAmount ?? 0, fileRecordIds: ids(input.fileRecordIds, "fileRecordIds"), contextVersion: context(input) } as ProjectMutationDto;
 } };
 
-// Story 6.9: hội đồng nghiệm thu. Nhận xét/biên bản của kết quả kiểm trong service (READINESS_INCOMPLETE).
 export const acceptanceCouncilInvitePipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) {
   const input = record(value);
   const councilRole = readCode(input.councilRole, "councilRole");
@@ -159,7 +156,6 @@ function readCouncilRespond(value: unknown): IrbCouncilRespondDto {
 
 export const acceptanceCouncilRespondPipe: PipeTransform<unknown, ProjectMutationDto> = { transform: readCouncilRespond };
 
-// Story 22.2: hội đồng IRB (bản nháp kèm ngày họp dự kiến, mời theo 4 vai trò và phản hồi lời mời).
 export const irbCouncilDraftPipe: PipeTransform<unknown, IrbCouncilDraftDto> = { transform(value) {
   const input = record(value ?? {});
   const raw = input.plannedMeetingDate;

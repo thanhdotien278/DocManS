@@ -14,7 +14,6 @@ const USERS = [person("pi", "RESEARCHER_INTERNAL_USER"), person("member", "RESEA
 const actor = (id) => { const user = USERS.find((item) => item.id === id); return { ...user, organizationScopes: [{ id: unit.id, code: unit.code, name: unit.name }] }; };
 const code = (expected) => (error) => (error?.response?.code ?? error?.code) === expected;
 
-// Generic in-memory table: equality / {in} / {not} filters, {increment} updates, single-key orderBy.
 function table(name, rows = []) {
   const match = (row, where = {}) => Object.entries(where).every(([key, value]) => {
     if (key === "requestId_revision") return row.requestId === value.requestId && row.revision === value.revision;
@@ -84,7 +83,6 @@ function world({ status = "executing", milestones, checkpoints } = {}) {
   return { db, service, ctx, project };
 }
 
-// Bước TB/TP do approval-routing kiểm thử riêng (tests/approval-routing-db.test.mjs); ở đây đặt tờ trình tới BGĐ.
 const atLeadership = (w) => { for (const row of w.db.approvalSubmission.rows) if (row.status === "PENDING") row.stage = "LEADERSHIP"; };
 
 async function extensionReady(w, requestedEndDate = "2030-06-01") {
@@ -309,7 +307,6 @@ test("each request and report carries the viewer's own allowed actions", async (
   const head = await w.service.getProject(actor("head"), "p1");
   assert.deepEqual(head.requests[0].allowedActions, []);
   assert.ok(!head.viewerAuthorization.allowedActions.includes("project.extension.request-supplement"), "TP no longer asks for supplements; routing returns the tờ trình");
-  // The PI's submit and correction buttons depend only on these per-report actions.
   await w.service.requestReportSupplement(actor("staff"), "p1", { reportId: report, reason: "Bổ sung", responseDeadline: "2027-07-15", contextVersion: await w.ctx() });
   const own = await reportDraft(w);
   const piAgain = await w.service.getProject(actor("pi"), "p1");
@@ -438,7 +435,6 @@ test("6.5: per-item flags and awaiting-action use the project deadline rule", as
   assert.deepEqual([pi.reports[0].awaitingAction, pi.reports[0].responseOverdue], ["pi", false]);
   w.db.projectReportRevision.rows.find((item) => item.id === draft.id).responseDeadline = new Date(today.getTime() - 2 * DAY);
   assert.equal((await w.service.getProject(actor("member"), "p1")).reports[0].responseOverdue, true);
-  // An unsubmitted correction draft still owes the response and keeps the source deadline.
   const correction = await w.service.updateReportDraft(actor("pi"), "p1", { reportId: draft.id, progressResults: "Đã bổ sung", contextVersion: await w.ctx() });
   const row = (await w.service.getProject(actor("staff"), "p1")).reports.find((item) => item.id === correction.id);
   assert.deepEqual([row.awaitingAction, row.responseOverdue], ["pi", true]);
@@ -458,7 +454,6 @@ test("6.5: leadership has no report accept action", async () => {
 test("6.5: a project that cannot resolve scope fails the whole monitoring list closed", async () => {
   const w = world();
   assert.equal((await w.service.listMonitoring(actor("staff"))).length, 1);
-  // Anything other than a per-record ForbiddenException aborts the list: no partial result.
   w.db.approvedProject.findUnique = async () => { throw new Error("CONTEXT_UNRESOLVED"); };
   await assert.rejects(w.service.listMonitoring(actor("staff")), /CONTEXT_UNRESOLVED/);
   await assert.rejects(w.service.listMonitoring(actor("pi")), code("ACTION_NOT_GRANTED"));

@@ -1,8 +1,6 @@
 import { INSTITUTION_NAME } from "@/lib/institution";
 
-// Bản dịch EN cho nhóm này; khóa là câu tiếng Việt gốc.
 export const EN: Record<string, string> = {
-  // Phần dùng chung xác thực / API
   "Đã gửi mã mới tới {email}.": "A new code has been sent to {email}.",
   "Mã xác thực 6 chữ số đã được gửi tới thư công vụ": "A 6-digit verification code has been sent to your official email",
   "Mã có hiệu lực trong 10 phút.": "The code is valid for 10 minutes.",
@@ -17,7 +15,6 @@ export const EN: Record<string, string> = {
   "Không thể kích hoạt tài khoản.": "Unable to activate the account.",
   "Không thể xử lý yêu cầu. Vui lòng thử lại.": "Unable to process the request. Please try again.",
 
-  // Đăng ký tài khoản
   "Nhà khoa học": "Scientist",
   "Cán bộ, giảng viên, nhà nghiên cứu trong hoặc ngoài học viện": "Staff, lecturers and researchers inside or outside the academy",
   "Sinh viên": "Student",
@@ -68,7 +65,6 @@ export const EN: Record<string, string> = {
   "Cán bộ quản lý khoa học sẽ xác nhận đơn vị khi duyệt tài khoản.": "A research management officer will confirm the unit when approving the account.",
   "Đang gửi...": "Sending...",
 
-  // Mật khẩu / quên mật khẩu
   "Xác thực hai lớp": "Two-factor authentication",
   "Chính sách xác thực hai lớp qua thư đang tạm tắt trên máy chủ (LOGIN_OTP_MODE=off).": "Email two-factor authentication is currently turned off on the server (LOGIN_OTP_MODE=off).",
   "Vai trò của đồng chí bắt buộc xác thực hai lớp: mỗi lần đăng nhập, hệ thống gửi mã 6 chữ số tới thư công vụ.": "Your role requires two-factor authentication: each time you sign in, the system sends a 6-digit code to your official email.",
@@ -120,7 +116,6 @@ export const EN: Record<string, string> = {
   "Vui lòng nhập tên đăng nhập hoặc email.": "Please enter your username or email.",
   "Gửi liên kết đặt lại": "Send reset link",
 
-  // Thành phần UI
   "Vai trò của bạn với hồ sơ này": "Your role on this record",
   "Chủ nhiệm": "Principal investigator",
   "Thư ký": "Secretary",
@@ -129,14 +124,12 @@ export const EN: Record<string, string> = {
   "Chưa xác định": "Undetermined",
   "Chưa có dữ liệu.": "No data yet.",
 
-  // Trang: chung
   "Quản trị": "Administration",
   "Quản lý khoa học": "Research management",
   "Chế độ xem Dashboard": "Dashboard view",
   "Thống kê & Phân tích": "Statistics & Analytics",
   "Đang tải thống kê...": "Loading statistics...",
 
-  // Thông báo
   "Thông báo về tờ trình, hồ sơ và lời mời đánh giá liên quan đến bạn. Mở thông báo để đến trang xử lý.": "Notifications about submissions, records and review invitations related to you. Open a notification to go to the page where you can act on it.",
   "Danh sách thông báo": "Notification list",
   "{count} chưa đọc": "{count} unread",
@@ -150,11 +143,9 @@ export const EN: Record<string, string> = {
   "Chưa có thông báo": "No notifications yet",
   "Thông báo mới sẽ xuất hiện khi có việc liên quan đến bạn.": "New notifications will appear when something relevant to you comes up.",
 
-  // Đổi mật khẩu / hội nghị
   "Đổi mật khẩu sẽ đăng xuất mọi phiên đang hoạt động.": "Changing your password will sign you out of all active sessions.",
   "Thư mời tham dự hội nghị": "Conference invitation",
 
-  // Báo cáo
   "Tình hình kinh phí đề tài": "Project funding status",
   "Báo cáo tình hình kinh phí đề tài": "Project funding status report",
   [`Tổng hợp, phân tích và xuất Excel tình hình phân bổ, phê duyệt và thực hiện kinh phí các đề tài nghiên cứu khoa học tại ${INSTITUTION_NAME}.`]: `Summarize, analyze and export to Excel the allocation, approval and execution of funding for research projects at ${INSTITUTION_NAME}.`,
@@ -176,7 +167,6 @@ export const EN: Record<string, string> = {
   "Báo cáo công tác KHQS": "Military Science Work Report",
   "Báo cáo Hội nghị khoa học": "Scientific Conference Report",
 
-  // Tiêu đề trang
   "Bổ sung mã sinh viên, lớp, số điện thoại và điểm tổng kết học kỳ trước. Cần đủ thông tin này trước khi đăng ký hoặc tham gia đề tài.": "Add your student ID, class, phone number and last semester's GPA. This information is required before registering for or joining a project.",
   "Mở sẵn danh sách hồ sơ chờ kiểm tra đầy đủ; đổi bộ lọc Công việc đánh giá để xem các bước khác.": "The list of records awaiting completeness checks is open by default; change the Review task filter to see other steps.",
   "Danh sách hồ sơ đề tài": "Project proposal list",
@@ -251,7 +241,6 @@ export const EN: Record<string, string> = {
   "Đơn vị tổ chức": "Organizational units",
   "Theo dõi đơn vị dùng để gán phạm vi dữ liệu cho tài khoản và kiểm soát truy cập theo tổ chức.": "Review the units used to assign data scope to accounts and control access by organization.",
 
-  // Trang placeholder [...segments]
   "Phan he": "Module",
   "Nghiệp vụ": "Operations",
   "Thông tin trong phân hệ này được trình bày theo vai trò và phạm vi truy cập hiện hành.": "Information in this module is presented according to your current role and access scope.",
@@ -262,7 +251,6 @@ export const EN: Record<string, string> = {
   "Thông tin điều hướng và hiển thị ngữ cảnh": "Navigation and contextual display information",
   "Sẵn sàng tiếp tục mở rộng nghiệp vụ": "Ready for further expansion",
   "Khung điều hướng, ngữ cảnh tài khoản và bố cục trang đã được kích hoạt theo vai trò đang đăng nhập.": "The navigation shell, account context and page layout are enabled for the role currently signed in.",
-  // Các tuyến chưa có trang riêng
   "Tập trung các báo cáo sắp đến hạn, đã gửi và cần bổ sung trong kỳ báo cáo hiện hành.": "Gathers reports that are coming due, already sent or needing supplements in the current reporting period.",
   "Lịch báo cáo": "Reporting calendar",
   "Tiến độ nộp báo cáo và các yêu cầu bổ sung được quản lý theo chu kỳ đề tài và đơn vị chủ trì.": "Report submission progress and supplement requests are managed by project cycle and host unit.",
@@ -282,7 +270,6 @@ export const EN: Record<string, string> = {
   "Theo dõi nhật ký": "Log monitoring",
   "Nhật ký được tập hợp theo thời điểm và loại sự kiện để hỗ trợ vận hành và truy vết thông tin.": "Logs are collected by time and event type to support operations and information tracing.",
 
-  // Kho văn bản, kế hoạch, pháp lý & phiên bản (Story 19.2)
   "1. Văn bản quy phạm pháp luật & quản lý nhà nước": "1. Legal normative and state management documents",
   "3. Kế hoạch KH&CN & Kế hoạch triển khai": "3. S&T plans and implementation plans",
   "3. Kế hoạch KH&CN": "3. S&T plans",
@@ -342,7 +329,6 @@ export const EN: Record<string, string> = {
   "Đơn vị áp dụng không tồn tại.": "The applicable unit does not exist.",
   "Chỉ được nhập ghi chú phiên bản khi tải lên tệp thay thế mới.": "Version change note is only allowed when uploading a replacement file.",
 
-  // Văn bản liên quan đề tài & hội nghị (Story 20.2)
   "Văn bản liên quan đề tài": "Project related documents",
   "Quyết định giao nhiệm vụ, hợp đồng, kế hoạch, báo cáo, biên bản và văn bản pháp lý gắn với đề tài.": "Assignment decisions, contracts, plans, reports, minutes and legal documents attached to the project.",
   "Văn bản liên quan hội nghị": "Conference related documents",
@@ -443,7 +429,6 @@ export const EN: Record<string, string> = {
   "Không có quyền xoá văn bản liên quan của đối tượng này.": "You do not have permission to delete related documents for this record.",
   "Không tìm thấy tệp văn bản liên quan.": "Related document file not found.",
 
-  // Tab tra cứu tập trung văn bản Đề tài & Hội nghị trên /documents (Story 20.3)
   "Danh mục văn bản và biểu mẫu": "Document and form sections",
   "Kho Kế hoạch, Pháp lý & Biểu mẫu": "Plans, Legal & Forms Repository",
   "Văn bản Đề tài & Hội nghị": "Project & Conference Documents",
@@ -463,7 +448,6 @@ export const EN: Record<string, string> = {
   "Chưa có văn bản nào được gắn với các đề tài, hồ sơ đề xuất hoặc hội nghị thuộc phạm vi truy cập của bạn.": "No documents have been linked to projects, proposals, or conferences within your access scope yet.",
   "Danh sách văn bản Đề tài & Hội nghị": "Project and conference documents list",
 
-  // Đồng bộ thời gian thực văn bản qua SSE (Story 21.2)
   "Trực tiếp (Real-time)": "Live (Real-time)",
   "Đang kết nối lại": "Reconnecting",
   "Đang kết nối...": "Connecting...",

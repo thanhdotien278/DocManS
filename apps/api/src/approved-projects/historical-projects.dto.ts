@@ -86,7 +86,7 @@ function readMembers(value: unknown): HistoricalMemberInput[] {
     }
     const row = item as Record<string, unknown>;
     const userId = readOptionalText(row.userId, "Mã tài khoản thành viên", 80);
-    const name = readText(row.name, "Họ tên thành viên", 200);
+    const name = userId ? (readOptionalText(row.name, "Họ tên thành viên", 200) ?? "") : readText(row.name, "Họ tên thành viên", 200);
     const roleRaw = row.participationRole === undefined || row.participationRole === null || row.participationRole === "" ? "TOPIC_MEMBER" : row.participationRole;
     if (roleRaw !== "TOPIC_MEMBER" && roleRaw !== "TOPIC_SECRETARY") {
       throw new BadRequestException({ message: "Vai trò thành viên chỉ nhận TOPIC_MEMBER hoặc TOPIC_SECRETARY." });
@@ -118,7 +118,9 @@ export const createHistoricalProjectPipe: PipeTransform<unknown, CreateHistorica
     }
     const startDate = readDayString(input.startDate, "Ngày bắt đầu");
     const endDate = readDayString(input.endDate, "Ngày kết thúc");
-    if (startDate && endDate && startDate > endDate) {
+    const effectiveStart = startDate ?? `${historicalYear}-01-01`;
+    const effectiveEnd = endDate ?? `${historicalYear}-12-31`;
+    if (effectiveStart > effectiveEnd) {
       throw new BadRequestException({ message: "Ngày kết thúc không được trước ngày bắt đầu." });
     }
 

@@ -55,14 +55,11 @@ type CvGeneralTabProps = {
   onChange: <K extends keyof CvGeneralDraft>(key: K, value: CvGeneralDraft[K]) => void;
 };
 
-// Only same-origin paths and inline images: an external URL would let its host see every viewer's IP.
 export const PORTRAIT_PREVIEW = /^data:image\/(jpeg|png|webp);base64,/;
 const PORTRAIT_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-// Same comparison key as the API's normalizeResearcherKey (unique per profile), so near-duplicates never reach the server.
 const keywordKey = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLocaleLowerCase("vi").replace(/\s+/g, " ").trim();
 
-// Commits comma-separated text as keywords, ignoring blanks and duplicates (case/diacritic-insensitive).
 export function mergeKeywords(keywords: string[], text: string) {
   const result = [...keywords];
   for (const raw of text.split(",")) {
@@ -90,7 +87,6 @@ export function CvGeneralTab({ draft, catalogs, editable, owner, profileType, ha
     onChange("researchFieldIds", draft.researchFieldIds.includes(id) ? draft.researchFieldIds.filter((value) => value !== id) : [...draft.researchFieldIds, id]);
   }
 
-  // Typed text becomes a bubble: a catalog name selects that item, anything else is kept as a free-text field.
   function commitResearchFields(text: string) {
     let ids = draft.researchFieldIds;
     const others: string[] = [];

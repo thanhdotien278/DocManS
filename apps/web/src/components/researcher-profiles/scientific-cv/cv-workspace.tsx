@@ -65,13 +65,11 @@ function draftFromProfile(profile: ResearcherProfile): CvDraft {
   };
 }
 
-// Trims strings, adds https:// to scheme-less proofUrl, and drops empty optional values so rows match the API contract.
 function compactRow<Row extends object>(row: Row): Row {
   const entries = Object.entries(row).map(([key, value]) => [key, typeof value === "string" ? (key === "proofUrl" ? withScheme(value) : value.trim()) : value] as const);
   return Object.fromEntries(entries.filter(([, value]) => value !== "" && value !== null && value !== undefined)) as Row;
 }
 
-// Typing into an empty optional field and clearing it leaves "" where the saved row had no value; that is not an edit.
 function draftKey(draft: CvDraft) {
   return JSON.stringify(draft, (_key, value) => value === "" || value === null ? undefined : value);
 }
@@ -98,7 +96,7 @@ function cvFromDraft(profile: ResearcherProfile, draft: CvDraft): ScientificCurr
   setOptional("bankName", draft.bankName);
   setOptional("bankBranch", draft.bankBranch);
   setOptional("smartCaSerial", draft.smartCaSerial);
-  delete personalInfo.scientistType; // legacy key; the type is derived from profileType
+  delete personalInfo.scientistType;
   if (draft.languages.length || Object.prototype.hasOwnProperty.call(previousPersonalInfo, "languages")) personalInfo.languages = draft.languages;
   else delete personalInfo.languages;
   const otherResearchFields = draft.otherResearchFields;
@@ -184,7 +182,6 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
 
   const allowed = (action: string) => profile?.viewerAuthorization.allowedActions.some((value) => value === action) ?? false;
   const editable = allowed("researcher-profile.cv.update") && allowed(owner ? "researcher-profile.self.update" : "researcher-profile.update");
-  // The API only lets managers rename linked researcher accounts (never their own or other roles).
   const usernameEditable = !owner && ["RESEARCHER_INTERNAL_USER", "EXTERNAL_RESEARCHER_USER"].includes(profile?.account?.systemRole ?? "");
 
   async function loadProfile() {
@@ -222,7 +219,6 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
     field?.focus({ preventScroll: true });
   }, [fieldErrors, tab, busy]);
 
-  // Loosely typed so both tab components (each owning a slice of CvDraft) can pass their own typed onChange.
   function changeDraft(key: keyof CvDraft, value: unknown) {
     setMessage("");
     setDraft((current) => current ? { ...current, [key]: value } : current);
@@ -257,7 +253,6 @@ export function ScientificCvWorkspace({ target, onSaved }: ScientificCvWorkspace
     return blockSave(errors);
   }
 
-  // Keeps the user on the current tab and says plainly that nothing was saved and where to fix it.
   function blockSave(errors: Record<string, string>) {
     const tabs = errorTabsOf(errors);
     setErrorTabs(tabs);

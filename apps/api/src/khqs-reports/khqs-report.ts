@@ -1,16 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import { latestFunding, readApprovedBudget } from "../approved-projects/project-funding.js";
 
-/**
- * Báo cáo kết quả công tác khoa học quân sự (KHQS) 6 tháng đầu năm / cả năm theo mẫu Phòng KHQS:
- * văn bản báo cáo + các biểu phụ lục KQ-1…KQ-6.
- *
- * - Biểu KQ-1 (nhiệm vụ cấp Quốc gia) và KQ-2 (cấp Bộ Quốc phòng, Ngành/Cục, cơ sở) dựng tự động
- *   từ đề tài đang theo dõi; cột "Kết quả" và "Ghi chú" sửa được theo kỳ, không đổi dữ liệu đề tài.
- * - Biểu KQ-3, KQ-4, KQ-6 nhập tay trên trang báo cáo, lưu theo kỳ.
- * Kinh phí trong các biểu tính bằng triệu đồng.
- */
-
 export const KHQS_PERIODS = ["H1", "FY"] as const;
 export type KhqsPeriod = (typeof KHQS_PERIODS)[number];
 
@@ -36,7 +26,6 @@ export function parsePeriod(yearRaw: unknown, periodRaw: unknown): { year: numbe
   return { year, period: periodRaw as KhqsPeriod };
 }
 
-/** Kỳ báo cáo theo ngày lịch Việt Nam: [01/01, 30/06] hoặc [01/01, 31/12]; cột DATE lưu 00:00Z của ngày. */
 export function periodBounds(year: number, period: KhqsPeriod) {
   return { start: new Date(Date.UTC(year, 0, 1)), end: new Date(Date.UTC(year, period === "H1" ? 5 : 11, period === "H1" ? 30 : 31)) };
 }
@@ -45,12 +34,10 @@ export function periodLabel(year: number, period: KhqsPeriod) {
   return period === "H1" ? `6 tháng đầu năm ${year}` : `năm ${year}`;
 }
 
-/** Kỳ kế tiếp dùng cho phần "Nhiệm vụ trọng tâm". */
 export function nextPeriodLabel(year: number, period: KhqsPeriod) {
   return period === "H1" ? `6 tháng cuối năm ${year}` : `năm ${year + 1}`;
 }
 
-/** Ngày lịch của một giá trị: cột DATE giữ nguyên, thời điểm (timestamp) đổi sang giờ Việt Nam. */
 function calendarDay(value: Date | string | null | undefined, isDateColumn = true) {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
@@ -72,7 +59,6 @@ const millions = (value: unknown) => Math.round((toNumber(value) / MILLION) * 10
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value);
 
-/** Dữ liệu một đề tài đã nạp cho báo cáo (truy vấn chọn trường trong KhqsReportsService). */
 export type ReportProjectSource = {
   id: string;
   code: string | null;
@@ -100,13 +86,11 @@ export type ReportRow = {
   hostAndPi: string;
   period: string;
   result: string;
-  /** Kết quả tự dựng từ dữ liệu đề tài (để khôi phục khi bỏ phần sửa tay). */
   suggestedResult: string;
   totalBudget: number | null;
   allocatedBeforeYear: number | null;
   allocatedInYear: number | null;
   note: string;
-  /** Kết quả / ghi chú đã được sửa tay cho kỳ này. */
   edited: boolean;
 };
 
@@ -127,7 +111,6 @@ function readDate(values: unknown, ...keys: string[]) {
   return null;
 }
 
-/** "03/2021 – 02/2024 (gia hạn 02/2026)": ngày kết thúc ban đầu lấy từ lần gia hạn được duyệt đầu tiên. */
 export function periodText(project: Pick<ReportProjectSource, "startDate" | "endDate" | "requests">) {
   const extensions = project.requests
     .filter((request) => request.requestType === "extension" && request.status === "approved")
@@ -149,7 +132,6 @@ const STATUS_RESULT: Record<string, string> = {
   closed: "Đã nghiệm thu, thanh lý và đóng đề tài."
 };
 
-/** Kết quả gợi ý: trạng thái, biên bản thanh lý nếu có, rồi kết quả và tồn tại của báo cáo tiến độ gần nhất đã nộp. */
 export function suggestedResult(project: Pick<ReportProjectSource, "status" | "reports" | "liquidations">) {
   const parts: string[] = [];
   const signedLiquidation = [...project.liquidations]
@@ -177,7 +159,6 @@ function piName(project: Pick<ReportProjectSource, "members">, at: Date) {
   return pi ? pi.user?.displayName ?? pi.name : null;
 }
 
-/** Kinh phí được cấp và đã cấp (giải ngân) trước năm báo cáo và trong kỳ báo cáo của năm theo phiên bản mới nhất của `ProjectFundingRecord`. */
 export function allocation(
   project: Pick<ReportProjectSource, "fundingRecords" | "scopeSnapshot">,
   year: number,
@@ -255,8 +236,6 @@ export function buildTables(projects: ReportProjectSource[], year: number, perio
     }))
   };
 }
-
-// ---- Dữ liệu nhập tay ---------------------------------------------------------------------------------
 
 type FieldType = "text" | "number" | "choice";
 type FieldSpec = { type: FieldType; max?: number; choices?: readonly string[] };
@@ -373,7 +352,6 @@ export function readNarrative(input: unknown): Narrative {
   return result;
 }
 
-/** Đọc lại dữ liệu đã lưu (cột JSON) mà không ném lỗi: bản ghi cũ hỏng không được làm hỏng cả báo cáo. */
 export function storedManualTables(value: unknown): ManualTables {
   try {
     return readManualTables(value ?? {});
@@ -390,7 +368,6 @@ export function storedNarrative(value: unknown): Narrative {
   }
 }
 
-/** Số liệu tổng hợp để gợi ý đoạn "Công tác quản lý nhiệm vụ KH&CN" trong văn bản báo cáo. */
 export function managementFacts(projects: ReportProjectSource[], year: number, period: KhqsPeriod) {
   const { start, end } = periodBounds(year, period);
   const inPeriod = (value: Date | null | undefined, isDateColumn = false) => {

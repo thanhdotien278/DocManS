@@ -1,12 +1,10 @@
 import { INestApplication } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from "@nestjs/swagger";
 
-/** Swagger is off unless explicitly enabled, and never exposed in production by accident. */
 export function swaggerEnabled() {
   return process.env.SWAGGER_ENABLED === "true";
 }
 
-/** Build the OpenAPI document for the app (paths, tags and the session security schemes). */
 export function createApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle("DocManS API")
@@ -36,18 +34,10 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
       },
       "csrf-token"
     )
-    // Security is intentionally not applied globally: auth endpoints, registration, health checks and the public
-    // invitation routes are reachable without a session. The schemes are declared here so integrators can see them;
-    // the per-operation requirements are documented in the description and in docs/openapi.md.
     .build();
   return SwaggerModule.createDocument(app, config);
 }
 
-/**
- * Mount the interactive docs at /api/docs when SWAGGER_ENABLED=true.
- * Off by default; in production an explicit opt-in still logs a loud warning at boot.
- * Returns true when the docs were mounted.
- */
 export function mountApiDocs(app: INestApplication): boolean {
   if (!swaggerEnabled()) return false;
   if (process.env.NODE_ENV === "production") {

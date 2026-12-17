@@ -9,7 +9,6 @@ type DependencyStatus = "up" | "down";
 const CHECK_TIMEOUT_MS = 3000;
 const READY_CACHE_MS = 10_000;
 
-/** Kiểm tra có giới hạn thời gian: một phụ thuộc treo không giữ request healthcheck mãi. */
 async function probe(check: () => Promise<unknown>): Promise<DependencyStatus> {
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -35,10 +34,6 @@ export class HealthController {
     private readonly storage: MinioObjectStorageService
   ) {}
 
-  /**
-   * Liveness cho Docker healthcheck: tiến trình chạy và kết nối được CSDL. Không kiểm tra MinIO để một sự
-   * cố kho tệp không làm API bị đánh dấu hỏng (đa số chức năng không cần tệp).
-   */
   @Get()
   async health(@Res() res: HealthResponse) {
     const database = await probe(() => this.prisma.$queryRaw`SELECT 1`);
@@ -50,10 +45,6 @@ export class HealthController {
     });
   }
 
-  /**
-   * Readiness cho giám sát: CSDL và kho tệp MinIO. Kết quả được dùng lại trong 10 giây để giám sát gọi dày
-   * cũng không tạo tải lên CSDL/MinIO.
-   */
   @Get("ready")
   async ready(@Res() res: HealthResponse) {
     const now = Date.now();

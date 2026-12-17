@@ -24,7 +24,6 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [missing, setMissing] = useState<AcceptanceMissing | null>(null);
   const [drafts, setDraftState] = useState<AcceptanceSections | null>(null);
-  // Cards with unsaved edits; every other card mirrors the latest server view.
   const [dirty, setDirty] = useState<Set<AcceptanceSectionKey>>(new Set());
   const [supplement, setSupplement] = useState({ reason: "", responseDeadline: "" });
   const dossier = view?.dossier ?? null;
@@ -41,7 +40,6 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
     finally { setLoading(false); }
   }
   useEffect(() => { void refresh(); }, [projectId]);
-  // Reseed every clean card from each new view so other editors' saves show up; dirty cards keep local edits.
   useEffect(() => {
     if (!dossier) { setDraftState(null); return; }
     setDraftState((current) => {
@@ -57,7 +55,6 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
     setBusy(true); setNotice(null); setMissing(null);
     try {
       const next = await task();
-      // File operations return no dossier view but bump the project version, so re-read it.
       if (next) setView(next); else setView(await getAcceptanceDossier(projectId));
     } catch (error) {
       const body = (error as { body?: Partial<AcceptanceMissing> & { code?: string } }).body;
@@ -71,7 +68,6 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
     const value = drafts[section];
     await act(async () => {
       const next = await saveAcceptanceSection(projectId, section, value, view.contextVersion);
-      // The saved card is clean again, so the view effect reseeds it from the server.
       setDirty((current) => { const left = new Set(current); left.delete(section); return left; });
       setNoticeText(tf("Đã lưu {section}.", { section: t(ACCEPTANCE_SECTION_LABELS[section]) }), false);
       return next;
@@ -89,12 +85,10 @@ export function AcceptanceDossierWorkspace({ projectId }: { projectId: string })
     return <div className="form-section-inline">{status}{back}<SectionCard title="Hồ sơ nghiệm thu" subtitle={tf("Đề tài: {status}", { status: t(projectStatusLabel(view.projectStatus)) })}><p>{t("Đề tài chưa có hồ sơ nghiệm thu.")}</p><button className="button primary" disabled={busy || !canCreate} onClick={() => void act(() => createAcceptanceDossier(projectId, view.contextVersion), t("Tạo hồ sơ nghiệm thu cho đề tài này?"))}>{t("Tạo hồ sơ nghiệm thu")}</button>{!canCreate ? <p>{ethicsDenial(view, "acceptance-dossier.create")}</p> : null}</SectionCard></div>;
   }
 
-  // Hồ sơ cần bổ sung (6.9 phần 3) sửa và nộp lại như bản nháp.
   const draft = dossier.status === "draft" || dossier.status === "supplement_requested";
   const request = dossier.supplementRequest;
   const canRequestSupplement = ethicsCan(view, "acceptance-dossier.request-supplement");
   const editable = !dossier.readOnly && !!drafts;
-  // Theo readOnly của server, không theo `drafts` (còn null ở lượt render đầu) để PI không bị coi là người đóng góp.
   const contributor = draft && dossier.readOnly && ethicsCan(view, "acceptance-dossier.contribute");
   const uploadable = (purpose: string) => !dossier.readOnly || (contributor && purpose === "ACCEPTANCE_CONTRIBUTION");
   const sections = dossier.sections;

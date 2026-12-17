@@ -18,16 +18,12 @@ import { CONFERENCE_CLOSED_STATUSES, CONFERENCE_INVITABLE_STATUSES } from "./con
 import { readEmail, readInvitationInput, type InvitationInputDto, type InvitationResponseDto, type MailingKind, type PublicInvitationResponseDto, type SendMailingDto, type UpdateInvitationDto } from "./conferences.dto.js";
 
 const ACTIVATION_TTL_MS = 48 * 60 * 60 * 1000;
-/** Mã trong thư dùng được tối thiểu 14 ngày, và tới khi hội nghị kết thúc nếu muộn hơn. */
 const MIN_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const PUBLIC_WINDOW_MS = 15 * 60 * 1000;
 const PUBLIC_MAX_FAILURES = 10;
-/** Khoá theo IP lấy từ yêu cầu không đăng nhập: vượt ngưỡng thì dọn khoá hết hạn để Map không phình mãi (như AuthRateLimitService). */
 const PUBLIC_MAX_TRACKED_IPS = 10_000;
-/** Ghi nhiều token/lời mời trong một giao dịch: mặc định 5 giây của Prisma không đủ cho đợt thư lớn. */
 const BULK_TRANSACTION_OPTIONS = { timeout: 30_000 };
 
-/** Trạng thái lời mời được chọn làm người nhận theo từng loại thư. */
 const MAILING_RECIPIENT_STATUSES: Record<MailingKind, string[]> = {
   invitation: ["draft", "sent"],
   reminder: ["sent", "accepted"],
@@ -42,7 +38,6 @@ type RequestContext = { ip?: string; userAgent?: string };
 
 export type UploadedSheet = { originalname: string; mimetype: string; size: number; buffer: Buffer };
 
-/** Thông tin hội nghị dùng trong thư. */
 function mailFacts(conference: ConferenceRecord): ConferenceMailFacts {
   return {
     title: conference.title,
@@ -56,11 +51,6 @@ function mailFacts(conference: ConferenceRecord): ConferenceMailFacts {
   };
 }
 
-/**
- * Đơn vị của người được mời có tài khoản: phạm vi chính, hoặc phạm vi duy nhất. Tài khoản nhiều phạm vi mà không có
- * phạm vi chính (lãnh đạo, chuyên viên phạm vi toàn Học viện) để trống: không tự chọn bừa một đơn vị. Đơn vị chỉ để
- * hiển thị và thống kê; tài khoản có sẵn không đổi.
- */
 export function accountUnitId(scopes: Array<{ organizationUnitId: string; isPrimary: boolean }>) {
   return scopes.find((scope) => scope.isPrimary)?.organizationUnitId ?? (scopes.length === 1 ? scopes[0].organizationUnitId : null);
 }
@@ -72,7 +62,6 @@ function uniqueViolation(error: unknown) {
 @Injectable()
 export class ConferenceInvitationsService {
   private readonly logger = new Logger(ConferenceInvitationsService.name);
-  /** Đếm lần dùng mã sai theo IP: đường link công khai không có đăng nhập. */
   private readonly publicFailures = new Map<string, { count: number; startedAt: number }>();
 
   constructor(
@@ -94,9 +83,6 @@ export class ConferenceInvitationsService {
     return conference;
   }
 
-  // ---- Khách mời ----
-
-  /** Tài khoản có thể mời (tìm theo tên, tên đăng nhập, email). */
   async userCandidates(actor: SafeUserContext, conferenceId: string, keyword: string) {
     await this.loadForAction(actor, conferenceId, "invitation.manage");
     const term = typeof keyword === "string" ? keyword.trim().slice(0, 120) : "";
@@ -113,10 +99,6 @@ export class ConferenceInvitationsService {
     });
   }
 
-  /**
-   * Đơn vị để chọn cho khách mời nội bộ chưa có tài khoản: chỉ đơn vị trong phạm vi của chuyên viên, vì nhận lời sẽ
-   * tạo tài khoản nội bộ thuộc đơn vị đó (chuyên viên chỉ cấp tài khoản trong phạm vi được giao).
-   */
   async organizationUnits(actor: SafeUserContext, conferenceId: string) {
     await this.loadForAction(actor, conferenceId, "invitation.manage");
     return this.prisma.organizationUnit.findMany({ where: { status: "active", id: { in: getOrganizationScopeIds(actor) } }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
@@ -126,7 +108,6 @@ export class ConferenceInvitationsService {
     if (!getOrganizationScopeIds(actor).includes(organizationUnitId)) throw new ForbiddenException({ code: "ORG_SCOPE_DENIED", message: `Đơn vị của ${fullName ?? "khách mời"} không thuộc phạm vi của bạn.` });
   }
 
-  /** Chuẩn hoá một khách mời: người có tài khoản lấy họ tên, email, đơn vị từ tài khoản. */
   private async resolveInvitee(tx: Prisma.TransactionClient, actor: SafeUserContext, input: InvitationInputDto) {
     if (input.userId) {
       const user = await tx.user.findUnique({ where: { id: input.userId }, include: { organizationScopes: { select: { organizationUnitId: true, isPrimary: true } } } });
@@ -142,7 +123,6 @@ export class ConferenceInvitationsService {
       const unit = await tx.organizationUnit.findUnique({ where: { id: input.organizationUnitId } });
       if (!unit || unit.status !== "active") throw new BadRequestException({ message: `Đơn vị của ${input.fullName} không tồn tại hoặc đã ngừng hoạt động.` });
     }
-    // Email đã thuộc một tài khoản: gắn luôn tài khoản để người đó nhận lời trong hệ thống (trừ quản trị hệ thống).
     const existing = input.email ? await tx.user.findUnique({ where: { credentialEmail: input.email } }) : null;
     return {
       kind: input.kind, userId: existing && existing.systemRole !== "SYSTEM_ADMIN" && ["active", "pending_activation"].includes(existing.status) ? existing.id : null,
@@ -162,7 +142,6 @@ export class ConferenceInvitationsService {
       const rows: { id: string; fullName: string }[] = [];
       for (const input of inputs) {
         const invitee = await this.resolveInvitee(tx, actor, input);
-        // Tách nhiệm vụ: chuyên viên phụ trách không là khách mời của chính hội nghị mình phụ trách.
         if (invitee.userId === officerId || (invitee.email && invitee.email === officer?.credentialEmail?.toLowerCase())) throw new ConflictException({ code: "CONFLICT_DENIED", message: "Chuyên viên phụ trách không thể là khách mời của hội nghị này." });
         try {
           const invitation = await tx.conferenceInvitation.create({ data: { conferenceId, ...invitee, status: "draft", createdById: actor.id } });
@@ -180,7 +159,6 @@ export class ConferenceInvitationsService {
     return { created };
   }
 
-  /** Mẫu Excel nhập khách mời. */
   async importTemplate() {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Khach_moi");
@@ -191,10 +169,6 @@ export class ConferenceInvitationsService {
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
-  /**
-   * Nhập khách mời từ Excel. Đọc hết rồi mới ghi: có dòng lỗi thì không thêm dòng nào và trả danh sách lỗi theo dòng.
-   * Cột "Mã đơn vị trong Học viện" có giá trị nghĩa là người trong Học viện (tài khoản nội bộ của đơn vị đó).
-   */
   async importInvitations(actor: SafeUserContext, conferenceId: string, file: UploadedSheet | undefined) {
     const conference = await this.loadForAction(actor, conferenceId, "invitation.manage");
     if (!file?.buffer?.length) throw new BadRequestException({ message: "Chưa chọn tệp Excel." });
@@ -247,7 +221,6 @@ export class ConferenceInvitationsService {
     return { ...result, errors: [] };
   }
 
-  /** Lỗi theo dòng khi ghi sẽ bị chặn: đã có trong danh sách khách mời (theo email hoặc tài khoản trùng email), hoặc là chuyên viên phụ trách. */
   private async importConflicts(conferenceId: string, officerId: string | undefined, inputs: InvitationInputDto[], rows: number[]) {
     const emails = inputs.map((input) => input.email!);
     const [invited, accounts] = await Promise.all([
@@ -274,7 +247,6 @@ export class ConferenceInvitationsService {
     return invitation;
   }
 
-  /** Sửa khách mời chưa nhận lời. Người đã có tài khoản chỉ đổi được loại (báo cáo viên/đại biểu). */
   async updateInvitation(actor: SafeUserContext, conferenceId: string, invitationId: string, input: UpdateInvitationDto) {
     const conference = await this.loadForAction(actor, conferenceId, "invitation.manage");
     const invitation = await this.loadInvitation(conferenceId, invitationId);
@@ -313,7 +285,6 @@ export class ConferenceInvitationsService {
         const current = await tx.conferenceInvitation.findFirst({ where: { id: invitationId, conferenceId }, select: { status: true } });
         if (!current || current.status !== invitation.status) stale();
         await tx.conferenceInvitation.update({ where: { id: invitationId }, data });
-        // Đổi email của thư đã gửi: thu hồi đường link cũ, cần gửi lại thư.
         if (typeof data.email === "string" && data.email !== invitation.email) await tx.conferenceInvitationToken.updateMany({ where: { invitationId, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
         await recordConferenceEvent(tx, { conferenceId, invitationId, actorId: actor.id, action: "invitation.update", facts: { fields: Object.keys(input) } });
         await touchConference(tx, conferenceId);
@@ -326,13 +297,11 @@ export class ConferenceInvitationsService {
     return { id: invitationId };
   }
 
-  /** Huỷ lời mời (kể cả đã nhận lời): đường link bị thu hồi, báo cáo đang có chuyển sang đã rút. */
   async revokeInvitation(actor: SafeUserContext, conferenceId: string, invitationId: string, reason: string) {
     await this.loadForAction(actor, conferenceId, "invitation.manage");
     const invitation = await this.loadInvitation(conferenceId, invitationId);
     if (!["draft", "sent", "accepted"].includes(invitation.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Lời mời đã bị từ chối hoặc đã huỷ." });
     await this.prisma.$transaction(async (tx) => {
-      // Khoá như setSessionSlots: báo cáo bị rút không thể được xếp vào phiên song song.
       await lockAndRecheck(tx, actor, conferenceId, "invitation.manage");
       const changed = await tx.conferenceInvitation.updateMany({ where: { id: invitationId, status: invitation.status }, data: { status: "revoked", revokedAt: new Date(), revokeReason: reason } });
       if (changed.count !== 1) throw new ConflictException({ code: "CONTEXT_VERSION_MISMATCH", message: "Lời mời vừa thay đổi. Vui lòng tải lại trang." });
@@ -354,15 +323,7 @@ export class ConferenceInvitationsService {
     return { id: invitationId, status: "revoked" };
   }
 
-  // ---- Gửi thư ----
-
-  /**
-   * Gửi một đợt thư. Người có tài khoản nhận thông báo trong hệ thống (kèm email tới địa chỉ của tài khoản, do dịch
-   * vụ thông báo gửi); người chưa có tài khoản nhận email kèm đường link trả lời mới (link cũ bị thu hồi).
-   * Người nhận không đúng trạng thái cho loại thư được bỏ qua và báo lại.
-   */
   async sendMailing(actor: SafeUserContext, conferenceId: string, input: SendMailingDto) {
-    // Kỷ yếu gửi được cả sau khi hội nghị kết thúc; các loại thư khác theo quyền gửi thư thông thường.
     const conference = await this.loadForAction(actor, conferenceId, input.kind === "proceedings" ? "proceedings.manage" : "mailing.send");
     const allowed = MAILING_RECIPIENT_STATUSES[input.kind];
     const programLines = await this.programPrecondition(conferenceId, input.kind);
@@ -382,7 +343,6 @@ export class ConferenceInvitationsService {
       for (const invitation of targets) {
         const viaAccount = Boolean(invitation.userId && activeIds.has(invitation.userId));
         let token: string | null = null;
-        // Chưa có tài khoản hoạt động và chưa trả lời: cấp đường link trả lời mới, thu hồi đường link cũ.
         if (!viaAccount && invitation.status !== "accepted") {
           const issued = this.passwords.createResetToken();
           await tx.conferenceInvitationToken.updateMany({ where: { invitationId: invitation.id, usedAt: null, revokedAt: null }, data: { revokedAt: now } });
@@ -392,7 +352,6 @@ export class ConferenceInvitationsService {
         if (input.kind === "invitation" && invitation.status === "draft") await tx.conferenceInvitation.update({ where: { id: invitation.id }, data: { status: "sent", sentAt: now } });
         deliveries.push({ invitation, token, viaAccount });
       }
-      // Thư mời đầu tiên mở giai đoạn mời và nhận bài.
       if (input.kind === "invitation" && current.status === "preparing") {
         await tx.scientificConference.update({ where: { id: conferenceId }, data: { status: "inviting" } });
         await recordConferenceEvent(tx, { conferenceId, actorId: actor.id, action: "open-invitations", fromStatus: "preparing", toStatus: "inviting" });
@@ -403,7 +362,6 @@ export class ConferenceInvitationsService {
       return { mailing, deliveries };
     }, BULK_TRANSACTION_OPTIONS);
 
-    // Gửi sau khi đã ghi: lỗi gửi một người không làm hỏng cả đợt, chỉ ghi nhận trạng thái từng người.
     const facts = mailFacts(conference);
     let sent = 0, failed = 0, skipped = 0;
     for (const { invitation, token, viaAccount } of prepared.deliveries) {
@@ -434,7 +392,6 @@ export class ConferenceInvitationsService {
     return { mailingId: prepared.mailing.id, recipients: prepared.deliveries.length, sent, failed, skipped, ignored: input.invitationIds.length - prepared.deliveries.length };
   }
 
-  /** Thư chương trình cần bản đã chốt (và trả về tóm tắt các phiên); thư kỷ yếu cần kỷ yếu đã tải lên. */
   private async programPrecondition(conferenceId: string, kind: MailingKind) {
     if (kind === "program") {
       const program = await this.prisma.conferenceProgramVersion.findFirst({ where: { conferenceId }, orderBy: { versionNumber: "desc" } });
@@ -445,9 +402,6 @@ export class ConferenceInvitationsService {
     return undefined;
   }
 
-  // ---- Trả lời thư mời ----
-
-  /** Người có tài khoản trả lời trong hệ thống. */
   async respondInApp(actor: SafeUserContext, invitationId: string, input: InvitationResponseDto) {
     const invitation = await this.prisma.conferenceInvitation.findUnique({ where: { id: invitationId } });
     if (!invitation || !isConferenceParticipant(actor, invitation)) throw new NotFoundException({ message: "Không tìm thấy lời mời." });
@@ -471,7 +425,6 @@ export class ConferenceInvitationsService {
     }
   }
 
-  /** Mã còn hiệu lực; mọi trường hợp sai, hết hạn, đã dùng, đã thu hồi đều trả cùng một lỗi. */
   private async findToken(token: string, context: RequestContext) {
     const ip = context.ip ?? "unknown";
     this.assertPublicAllowed(ip);
@@ -486,7 +439,6 @@ export class ConferenceInvitationsService {
     return record;
   }
 
-  /** Trang công khai: nội dung thư mời theo đường link (không cần đăng nhập). */
   async publicLookup(token: string, context: RequestContext) {
     const record = await this.findToken(token, context);
     const { invitation } = record;
@@ -501,10 +453,6 @@ export class ConferenceInvitationsService {
     };
   }
 
-  /**
-   * Trả lời qua đường link. Nhận lời: gắn tài khoản có sẵn theo email, hoặc tạo tài khoản mới (nội bộ theo đơn vị
-   * chuyên viên đã chọn, hoặc tài khoản ngoài) và trả về đường dẫn đặt mật khẩu.
-   */
   async publicRespond(input: PublicInvitationResponseDto, context: RequestContext) {
     const record = await this.findToken(input.token, context);
     const result = await this.applyResponse(record.invitation.id, input, { kind: "token", tokenId: record.id, context });
@@ -580,9 +528,7 @@ export class ConferenceInvitationsService {
     const pending = activation as { token: string; expiresAt: Date; email: string; displayName: string } | null;
     let activationPath: string | null = null;
     if (pending) {
-      // Mã nằm sau dấu # để trình duyệt không gửi lên máy chủ (không vào nhật ký truy cập).
       activationPath = `/password-reset#mode=activation&token=${encodeURIComponent(pending.token)}`;
-      // Gửi kèm email phòng khi người dùng đóng trang trước khi đặt mật khẩu.
       const url = absoluteLink(activationPath);
       if (url) {
         try {
@@ -595,7 +541,6 @@ export class ConferenceInvitationsService {
     return { status: input.decision === "accept" ? "accepted" : "declined", account: accountState, activationPath };
   }
 
-  /** Tài khoản mới cho người nhận lời: nội bộ theo đơn vị đã chọn, hoặc tài khoản ngoài. */
   private async createAccount(tx: Prisma.TransactionClient, invitation: { email: string | null; fullName: string; isInternal: boolean; organizationUnitId: string | null; externalOrganization: string | null }) {
     if (!invitation.email) throw new BadRequestException({ message: "Lời mời không có email để tạo tài khoản." });
     const email = readEmail(invitation.email)!;

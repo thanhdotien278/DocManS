@@ -19,7 +19,7 @@ describe("activation email", () => {
     const mail = await send(null);
     assert.equal(mail.subject, SUBJECT);
     assert.match(mail.html, /Kích hoạt tài khoản<\/a>/);
-    assert.equal(mail.html.split("&amp;token=abc123").length - 1, 3); // button href + fallback href + fallback text
+    assert.equal(mail.html.split("&amp;token=abc123").length - 1, 3);
     assert.match(mail.text, /mode=activation&token=abc123/);
     for (const part of [mail.html, mail.text]) {
       assert.match(part, /20:46 ngày 12\/11\/2026 \(giờ Việt Nam, UTC\+7\)/);
@@ -28,7 +28,7 @@ describe("activation email", () => {
       assert.match(part, /quản trị viên hệ thống/);
     }
     assert.equal(mail.html.match(/Research Management Office - DocManS Research Institute/g).length >= 3, true);
-    assert.doesNotMatch(mail.subject, /tài khoản DocManS/); // không quay lại tiêu đề cũ gắn tên sản phẩm
+    assert.doesNotMatch(mail.subject, /tài khoản DocManS/);
   });
 
   it("escapes dynamic values in HTML but not in plain text, including active template body", async () => {

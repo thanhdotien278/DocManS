@@ -44,7 +44,6 @@ export class FilesController {
   constructor(private readonly filesService: FilesService) {}
 
   @Post()
-  // Enforced while the body streams in, so an oversized upload is never buffered in memory.
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async uploadFile(
     @Req() request: RequestWithCurrentUser,

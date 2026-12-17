@@ -5,18 +5,6 @@ import { MailService } from "../notifications/mail.service.js";
 import { AuthRateLimitService } from "./auth-rate-limit.service.js";
 import type { InternalUser, SystemRole } from "./auth.types.js";
 
-/**
- * Xác thực hai lớp khi đăng nhập: sau khi mật khẩu đúng, hệ thống gửi mã 6 chữ số tới thư công vụ của tài khoản;
- * chỉ khi nhập đúng mã mới cấp phiên.
- *
- * - Bắt buộc cho Ban giám đốc, Phòng KHQS và quản trị (vai trò duyệt, ký, quản lý kinh phí, quản trị).
- *   Các vai trò khác tự bật được (users.login_otp_enabled).
- * - Mã chỉ lưu dạng băm, hết hạn sau 10 phút, sai tối đa 5 lần mỗi lượt, gửi lại sau 60 giây, tối đa 5 lần gửi.
- * - Mỗi tài khoản sai tối đa 10 lần trong 15 phút, cộng dồn qua mọi lượt: người đã biết mật khẩu không thể đăng nhập
- *   lại liên tục để có thêm lượt đoán mã.
- * - LOGIN_OTP_MODE: required-roles (mặc định ở production) | off (mặc định ngoài production; hoặc tắt tạm khi máy chủ thư chưa cấu hình).
- */
-
 export const LOGIN_OTP_REQUIRED_ROLES: readonly SystemRole[] = [
   "SYSTEM_ADMIN",
   "LEADERSHIP_APPROVAL_AUTHORITY",
@@ -45,7 +33,6 @@ export function isLoginOtpRequiredRole(role: SystemRole | string) {
   return (LOGIN_OTP_REQUIRED_ROLES as readonly string[]).includes(role);
 }
 
-/** Tài khoản này có phải nhập mã qua thư khi đăng nhập không (theo vai trò hoặc tự bật, khi chế độ không tắt). */
 export function loginOtpApplies(user: Pick<InternalUser, "systemRole" | "loginOtpEnabled">, mode = loginOtpMode()) {
   return mode !== "off" && (isLoginOtpRequiredRole(user.systemRole) || user.loginOtpEnabled === true);
 }
@@ -54,7 +41,6 @@ export function hashLoginOtp(challengeId: string, code: string) {
   return createHash("sha256").update(`login-otp:${challengeId}:${code}`).digest("hex");
 }
 
-/** "nguyenvan.a@example.edu.vn" → "ng•••••••@example.edu.vn": đủ để người dùng nhận ra hộp thư, không lộ địa chỉ. */
 export function maskEmail(email: string) {
   const [local, domain] = email.split("@");
   if (!domain) return "•••";
@@ -83,7 +69,6 @@ export class LoginOtpService {
     private readonly rateLimit: AuthRateLimitService
   ) {}
 
-  /** Mở lượt đăng nhập chờ mã và gửi mã. Tài khoản bắt buộc mà chưa có thư công vụ thì không đăng nhập được. */
   async start(user: InternalUser, context: { ip?: string; userAgent?: string }): Promise<LoginChallengeResult> {
     this.rateLimit.assertCanAttempt(failureKey(user.id), Date.now(), OTP_LOCKED_MESSAGE, LOGIN_OTP_MAX_FAILURES_PER_USER);
     if (!user.credentialEmail) {
@@ -115,7 +100,6 @@ export class LoginOtpService {
     return this.describe(challenge.id, user.credentialEmail, challenge.expiresAt);
   }
 
-  /** Gửi lại mã mới cho lượt đang chờ (mã cũ hết hiệu lực). */
   async resend(challengeId: string, loadUser: (userId: string) => Promise<InternalUser | null>): Promise<LoginChallengeResult> {
     const challenge = await this.openChallenge(challengeId);
     this.rateLimit.assertCanAttempt(failureKey(challenge.userId), Date.now(), OTP_LOCKED_MESSAGE, LOGIN_OTP_MAX_FAILURES_PER_USER);
@@ -133,7 +117,6 @@ export class LoginOtpService {
     const code = generateCode();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + LOGIN_OTP_TTL_MS);
-    // Chiếm chỗ gửi lại nguyên tử trước khi gọi SMTP để chặn race condition gửi hàng loạt thư cùng lúc.
     const claimed = await this.prisma.loginChallenge.updateMany({
       where: {
         id: challenge.id,
@@ -152,10 +135,6 @@ export class LoginOtpService {
     return this.describe(challenge.id, user.credentialEmail, expiresAt);
   }
 
-  /**
-   * Kiểm tra mã. Đúng thì đánh dấu lượt đã dùng (chỉ dùng được một lần) và trả userId + credentialVersion để cấp phiên;
-   * sai thì tăng số lần sai của lượt và của tài khoản, quá giới hạn thì lượt hết hiệu lực.
-   */
   async verify(challengeId: string, code: string) {
     const challenge = await this.openChallenge(challengeId);
     this.rateLimit.assertCanAttempt(failureKey(challenge.userId), Date.now(), OTP_LOCKED_MESSAGE, LOGIN_OTP_MAX_FAILURES_PER_USER);
@@ -171,7 +150,6 @@ export class LoginOtpService {
           : { code: "LOGIN_OTP_INVALID", message: "Nhập sai mã quá số lần cho phép. Vui lòng đăng nhập lại.", attemptsLeft: 0 }
       );
     }
-    // Đánh dấu đã dùng có điều kiện: kiểm tra cả consumedAt, attempts và hạn dùng để chặn race condition ở lần thử cuối.
     const consumed = await this.prisma.loginChallenge.updateMany({
       where: { id: challenge.id, consumedAt: null, attempts: { lt: LOGIN_OTP_MAX_ATTEMPTS }, expiresAt: { gt: new Date() } },
       data: { consumedAt: new Date() }
@@ -212,7 +190,6 @@ export class LoginOtpService {
       });
     } catch {
       if (process.env.NODE_ENV !== "production") {
-        // Môi trường phát triển chưa cấu hình SMTP: ghi mã ra log để đăng nhập thử được.
         this.logger.warn(`Chưa gửi được thư; mã đăng nhập của ${user.username}: ${code}`);
         return;
       }

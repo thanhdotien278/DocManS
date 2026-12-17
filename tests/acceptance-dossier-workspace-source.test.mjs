@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 const source = readFileSync("apps/web/src/components/projects/acceptance-dossier-workspace.tsx", "utf8");
 const api = readFileSync("apps/web/src/lib/projects-api.ts", "utf8");
 
-// Story 6.9 phần 3: hồ sơ cần bổ sung được sửa/nộp lại như nháp; người có quyền gửi yêu cầu bổ sung.
 describe("acceptance dossier workspace supplement request", () => {
   it("treats supplement_requested like draft for editing, contributing and resubmitting", () => {
     assert.match(source, /const draft = dossier\.status === "draft" \|\| dossier\.status === "supplement_requested";/);

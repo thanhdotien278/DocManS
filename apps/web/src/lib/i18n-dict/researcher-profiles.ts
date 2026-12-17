@@ -1,6 +1,4 @@
-// Bản dịch EN cho nhóm này; khóa là câu tiếng Việt gốc.
 export const EN: Record<string, string> = {
-  // Danh mục lĩnh vực, học hàm, học vị (dữ liệu seed)
   "Y học quân sự": "Military medicine",
   "Y học cơ sở": "Basic medicine",
   "Y học lâm sàng": "Clinical medicine",

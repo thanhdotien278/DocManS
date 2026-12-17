@@ -2,7 +2,6 @@ import Image from "next/image";
 import { LanguageSwitch, T } from "@/lib/i18n";
 import { INSTITUTION_NAME } from "@/lib/institution";
 
-// Thanh đầu trang xanh dùng chung cho các trang công khai, cùng nhận diện với topbar sau đăng nhập.
 export function PublicHeader() {
   return (
     <header className="public-header">

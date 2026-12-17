@@ -19,7 +19,6 @@ export function LoginForm() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [canRegister, setCanRegister] = useState(false);
-  // Bước 2 (xác thực hai lớp): mã gửi qua thư công vụ sau khi mật khẩu đúng.
   const [otp, setOtp] = useState<LoginOtpChallenge | null>(null);
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState("");
@@ -33,7 +32,6 @@ export function LoginForm() {
     }
 
     startTransition(() => {
-      // Science-management staff keep their dashboard landing even after their own CV profile is linked (Story 13.10).
       const managesScience = refreshedAccount.systemRole === "RESEARCH_MANAGEMENT_HEAD" || refreshedAccount.systemRole === "RESEARCH_MANAGEMENT_STAFF";
       router.replace(refreshedAccount.mustChangePassword ? "/change-password" : refreshedAccount.researcherProfileId && !managesScience ? "/my-profile" : "/dashboard");
       router.refresh();

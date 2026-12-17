@@ -65,7 +65,6 @@ const PAPER_STATUS_LABELS: Record<string, string> = {
   withdrawn: "Đã rút"
 };
 
-/** Ô văn bản trong Excel xuất ra: dữ liệu do khách nhập phải qua lớp chống formula injection và ký tự XML lỗi, như dashboard. */
 const cellText = (value: string | null | undefined) => sanitizeSpreadsheetText(value ?? "");
 
 const INVITATION_STATUS_LABELS: Record<string, string> = { draft: "Chưa gửi", sent: "Chờ trả lời", accepted: "Đã nhận lời", declined: "Từ chối", revoked: "Đã huỷ" };
@@ -77,7 +76,6 @@ export class ConferencesService {
     private readonly auditLog: AuditLogService
   ) {}
 
-  /** Thông tin chung: ai xem được hội nghị cũng thấy. */
   private presentInfo(conference: ConferenceRecord) {
     return {
       id: conference.id,
@@ -116,7 +114,6 @@ export class ConferencesService {
     return conference;
   }
 
-  /** Hội nghị mà người dùng được đọc bản quản lý; ngược lại báo không tìm thấy. */
   async loadManaged(actor: SafeUserContext, id: string) {
     const conference = await this.findRecord(id);
     if (!canReadConferenceManagement(actor, conferenceFacts(conference))) conferenceNotFound();
@@ -128,8 +125,6 @@ export class ConferencesService {
     if (!unit || unit.status !== "active") throw new BadRequestException({ message: "Đơn vị không tồn tại hoặc đã ngừng hoạt động." });
     return unit;
   }
-
-  // ---- Tạo, sửa ----
 
   async create(actor: SafeUserContext, input: ConferenceInfoDto) {
     if (!canCreateConference(actor, input.hostOrganizationUnitId)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng KHQS tạo hội nghị cho đơn vị trong phạm vi của mình." });
@@ -150,7 +145,6 @@ export class ConferencesService {
     if (!canConference(actor, facts, "edit")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng hoặc chuyên viên phụ trách sửa được hội nghị chưa kết thúc." });
     assertVersion(conference, input.version);
     if (input.hostOrganizationUnitId && input.hostOrganizationUnitId !== conference.hostOrganizationUnitId) {
-      // Đổi đơn vị chủ trì đổi phạm vi quản lý: chỉ Trưởng phòng, và chỉ sang đơn vị trong phạm vi của mình.
       if (!canCreateConference(actor, input.hostOrganizationUnitId)) throw new ForbiddenException({ code: "ORG_SCOPE_DENIED", message: "Chỉ Trưởng phòng đổi được đơn vị chủ trì, sang đơn vị trong phạm vi của mình." });
       await this.assertActiveUnit(input.hostOrganizationUnitId);
     }
@@ -164,19 +158,15 @@ export class ConferencesService {
     const after = Object.fromEntries(changed.map((key) => [key, iso(input[key]) || null]));
     const invitationsSent = await this.prisma.conferenceMailing.count({ where: { conferenceId: id } });
     await this.prisma.$transaction(async (tx) => {
-      // Bản chương trình đã chốt có ghi tên, địa điểm, thời gian hội nghị: đổi các trường này thì cần chốt lại.
       if (changed.some((key) => PROGRAM_SNAPSHOT_FIELDS.includes(key)) && (await tx.conferenceProgramVersion.count({ where: { conferenceId: id } }))) data.programChangedAt = new Date();
       if (!(await guardedConferenceUpdate(tx, conference, input.version, data))) stale();
       await recordConferenceEvent(tx, { conferenceId: id, actorId: actor.id, action: "update", fromStatus: conference.status, toStatus: conference.status, facts: { fields: [...changed], before, after } });
     });
     await this.auditLog.record({ action: "update-scientific-conference", result: "success", actorId: actor.id, targetEntity: "scientific-conference", targetEntityId: id, username: actor.username, beforeFacts: before, afterFacts: after });
     const detail = await this.detail(actor, id);
-    // Đã gửi thư mà đổi thời gian, địa điểm hoặc hạn: gợi ý chuyên viên gửi thông báo thay đổi.
     const noticeSuggested = invitationsSent > 0 && changed.some((key) => key === "startsAt" || key === "endsAt" || key === "location" || key === "responseDeadline" || key === "abstractDeadline" || key === "fullPaperDeadline");
     return { ...detail, changeNoticeSuggested: noticeSuggested };
   }
-
-  // ---- Chuyên viên phụ trách ----
 
   async officerCandidates(actor: SafeUserContext) {
     if (actor.systemRole !== "RESEARCH_MANAGEMENT_HEAD") throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
@@ -195,7 +185,6 @@ export class ConferencesService {
       await lockConference(tx, id);
       const current = await tx.scientificConference.findUnique({ where: { id } });
       if (!current || iso(current.updatedAt) !== input.version) stale();
-      // Tách nhiệm vụ: người đang là khách mời của hội nghị không phụ trách chính hội nghị đó.
       const invited = await tx.conferenceInvitation.findFirst({ where: { conferenceId: id, status: { in: ["draft", "sent", "accepted"] }, OR: [{ userId: officer.id }, ...(officer.credentialEmail ? [{ email: officer.credentialEmail.toLowerCase() }] : [])] } });
       if (invited) throw new ConflictException({ code: "CONFLICT_DENIED", message: "Người này đang là khách mời của hội nghị nên không thể làm chuyên viên phụ trách." });
       const now = new Date();
@@ -228,8 +217,6 @@ export class ConferencesService {
     return this.detail(actor, id);
   }
 
-  // ---- Chuyển trạng thái ----
-
   async transition(actor: SafeUserContext, id: string, action: ConferenceTransition, input: VersionedReasonDto) {
     const rule = CONFERENCE_TRANSITIONS[action];
     const conference = await this.loadManaged(actor, id);
@@ -246,8 +233,6 @@ export class ConferencesService {
     await this.auditLog.record({ action: `${action}-scientific-conference`, result: "success", actorId: actor.id, targetEntity: "scientific-conference", targetEntityId: id, username: actor.username, reason: input.reason, beforeFacts: { status: conference.status }, afterFacts: { status: rule.to } });
     return this.detail(actor, id);
   }
-
-  // ---- Đọc ----
 
   async list(actor: SafeUserContext) {
     const where = conferenceManagementFilter(actor);
@@ -276,7 +261,6 @@ export class ConferencesService {
     });
   }
 
-  /** Chi tiết: bản quản lý cho người quản lý/theo dõi, bản khách mời cho người được mời. */
   async detail(actor: SafeUserContext, id: string) {
     const conference = await this.findRecord(id);
     const facts = conferenceFacts(conference);
@@ -303,7 +287,6 @@ export class ConferencesService {
         email: invitation.email,
         isInternal: invitation.isInternal,
         organizationUnit: invitation.organizationUnit,
-        // Tài khoản phạm vi toàn Học viện không có đơn vị chính: hiện đơn vị ghi trên tài khoản.
         externalOrganization: invitation.externalOrganization ?? (!invitation.organizationUnit && invitation.user?.unit ? invitation.user.unit : null),
         hasAccount: !!invitation.userId,
         accountStatus: invitation.user?.status ?? null,
@@ -313,7 +296,6 @@ export class ConferencesService {
         respondedAt: invitation.respondedAt,
         declineReason: invitation.declineReason,
         revokeReason: invitation.revokeReason,
-        // Quá hạn trả lời chỉ là cờ để chuyên viên nhắc hoặc huỷ; lời mời không tự đổi trạng thái.
         responseOverdue: invitation.status === "sent" && !!conference.responseDeadline && conference.responseDeadline.getTime() < now,
         paper: paper ? {
           id: paper.id,
@@ -341,24 +323,16 @@ export class ConferencesService {
     return { ...this.presentSummary(actor, conference), invitations, mailings, events };
   }
 
-  /** Người xem có tạo được hội nghị không (Trưởng phòng còn đơn vị chủ trì đang hoạt động): giao diện chỉ hiển thị theo giá trị này. */
   async viewerCanCreate(actor: SafeUserContext) {
     return canCreateConference(actor) && (await this.hostUnits(actor)).length > 0;
   }
 
-  /** Đơn vị chủ trì Trưởng phòng được chọn khi tạo hội nghị. */
   async hostUnits(actor: SafeUserContext) {
     if (!canCreateConference(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
     const ids = actor.organizationScopes.map((scope) => scope.id);
     return this.prisma.organizationUnit.findMany({ where: { id: { in: ids }, status: "active" }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
   }
 
-  // ---- Thống kê ----
-
-  /**
-   * Thống kê trên đúng các hội nghị người xem được đọc bản quản lý (cùng điều kiện với danh sách). Người không có
-   * quyền xem hội nghị nào nhận `visible: false` để giao diện ẩn mục thống kê.
-   */
   async stats(actor: SafeUserContext, filters: StatsFilters) {
     const where = conferenceManagementFilter(actor);
     if (!where) return { visible: false as const };
@@ -413,8 +387,6 @@ export class ConferencesService {
     await this.auditLog.record({ action: "export-conference-stats", result: "success", actorId: actor.id, targetEntity: "scientific-conference", targetEntityId: "stats", username: actor.username, afterFacts: { ...filters, conferences: result.perConference.length } });
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
-
-  // ---- Xuất Excel ----
 
   async exportXlsx(actor: SafeUserContext, id: string) {
     const conference = await this.loadManaged(actor, id);

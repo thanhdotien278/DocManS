@@ -39,7 +39,6 @@ export class AuthController {
     @Res({ passthrough: true }) response: any
   ) {
     const result = await this.authService.login(body, requestContext(request));
-    // Cần mã xác thực qua thư: chưa có phiên, giao diện chuyển sang bước nhập mã.
     if ("challenge" in result) return { otpRequired: true, ...result.challenge };
     return issueSession(result, response);
   }

@@ -1,4 +1,3 @@
-// @ts-ignore TS7016: runtime package is JavaScript; API imports its TypeScript source contract.
 import type { AuthorizationDecisionCodeV1, PermissionActionV1, ViewerAuthorizationV1, ViewerRelationshipV1 } from "@rtms/permissions";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { evaluateProposalConflict, type ProposalParticipation } from "../proposals-shared/proposal-participation.js";
@@ -29,19 +28,9 @@ type ProposalCapabilityInput = {
   completenessCheckCompleted?: boolean;
   evaluationSummaryStatus?: string;
   allReviewsSubmitted?: boolean;
-  /**
-   * Cấu hình thành lập hội đồng đánh giá (D-035). Người gọi (research-proposals.service) nên đọc bằng `readCouncilFormationConfig`.
-   * shortcut: thiếu thì dùng mặc định TP/TB, chưa phản ánh cấu hình Admin, cho tới khi người gọi truyền vào.
-   */
   councilFormationConfig?: CouncilFormationConfig;
-  /** D-041: cấu hình "Xem dữ liệu quản lý" của vai trò người xem (`participantPolicyFor(...).view`). Thiếu = tắt. Chỉ nới quyền đọc. */
   participantView?: boolean;
-  /**
-   * D-041 phần 2: cấu hình "Phụ trách" của vai trò người xem (`participantPolicyFor(...).manage`). Thiếu = tắt.
-   * Bật thì bỏ chặn do tham gia ở các thao tác quản lý (trừ chấm điểm); xung đột phản biện/ngữ cảnh không xác định vẫn chặn.
-   */
   participantManage?: boolean;
-  /** Bước của tờ trình DECISION_PACKAGE đang mở; thiếu nghĩa là chưa có tờ trình. */
   decisionApprovalStage?: string;
 };
 
@@ -138,7 +127,6 @@ function blockFor(action: PermissionActionV1, input: ProposalCapabilityInput): {
   if (action === "proposal.read" || action === "file.read") return input.canRead ? null : blocked("ACTION_NOT_GRANTED");
   if (action === "proposal.review.progress.read") {
     if (!["submitted", "resubmitted", "supplement_requested", "under_review", "ready_for_approval", "approved", "rejected"].includes(input.proposal.status)) return blocked("WORKFLOW_STATE_DENIED");
-    // Story 5.4: người phản biện (mọi vòng) không đọc tiến độ, kể cả TP/PP/BGĐ — khớp với 403 ở backend.
     if (input.reviewAccess && (input.reviewAccess.isAssignedReviewer || input.reviewAccess.hasReviewConflict || input.reviewAccess.hasPersistedReview)) return blocked("CONFLICT_DENIED");
     if (isResearchManagementHead(input.actor) || isResearchBoardHead(input.actor) || isResearchOversightAuthority(input.actor) || isScienceDeputyDirector(input.actor) || isResearchManagementDeputyHead(input.actor) || input.actor.systemRole === "LEADERSHIP_APPROVAL_AUTHORITY") return null;
     if (!isResearchManagementStaff(input.actor) || !input.managementOfficer?.resolved || input.managementOfficer.officer?.officerUserId !== input.actor.id) return blocked("ACTION_NOT_GRANTED");
@@ -164,7 +152,6 @@ function blockFor(action: PermissionActionV1, input: ProposalCapabilityInput): {
   if (["proposal.decision.approve", "proposal.decision.reject"].includes(action) && input.actor.systemRole !== "LEADERSHIP_APPROVAL_AUTHORITY") return blocked("ACTION_NOT_GRANTED");
   if (["proposal.review.assign", "proposal.review.consolidate", "proposal.review.finalize", "proposal.review.submit-package", "proposal.completeness.check", "proposal.supplement.request", "proposal.management-officer.assign", "proposal.management-officer.revoke", "proposal.decision.approve", "proposal.decision.reject"].includes(action)) {
     if (!input.participation || input.participation.role === "unknown" || !input.reviewAccess || input.reviewAccess.conflictUnresolved) return blocked("CONTEXT_UNRESOLVED");
-    // D-038: TB/CV là PI/thành viên vẫn kiểm tra đầy đủ và yêu cầu bổ sung; xung đột phản biện vẫn chặn.
     const participationBlocks = !["proposal.completeness.check", "proposal.supplement.request"].includes(action) && !input.participantManage;
     if ((participationBlocks && input.participation.isParticipant) || input.reviewAccess.isAssignedReviewer || (input.reviewAccess.hasReviewConflict || input.reviewAccess.hasPersistedReview)) return blocked("CONFLICT_DENIED");
   }
@@ -235,7 +222,6 @@ function blockFor(action: PermissionActionV1, input: ProposalCapabilityInput): {
   return input.proposal.status === "ready_for_approval" ? null : blocked("WORKFLOW_STATE_DENIED");
 }
 
-/** TP¹/TB¹ trong unit scope, hoặc CV³ là cán bộ phụ trách hiện hành. Phạm vi/xung đột kiểm tra tiếp ở bước sau. */
 function canManageEvaluationPackage(input: ProposalCapabilityInput) {
   if (isResearchManagementHead(input.actor) || isResearchBoardHead(input.actor)) return true;
   return isResearchManagementStaff(input.actor) && input.managementOfficer?.resolved === true && input.managementOfficer.officer?.officerUserId === input.actor.id;

@@ -1,7 +1,3 @@
-/**
- * Tên hiển thị của tài khoản theo lý lịch khoa học: quân hàm, học hàm, học vị rồi họ tên,
- * ví dụ "Thượng tá, PGS. TS. Hoàng Minh Đức". Dùng chung mọi nơi hiện tên tài khoản.
- */
 
 type CatalogRef = { code?: string | null; name?: string | null } | null | undefined;
 
@@ -28,7 +24,6 @@ const ACADEMIC_DEGREE_ABBREVIATIONS: Record<string, string> = {
   "thạc sĩ": "ThS."
 };
 
-/** Tiền tố học hàm, học vị đã có sẵn trong họ tên (dữ liệu cũ nhập kèm "PGS. TS. ..."). */
 const LEADING_TITLE = /^(?:GS|PGS|TS|TSKH|ThS|BS|BSCKI{1,2}|CN|KS|DS)\.?\s+/i;
 
 function abbreviation(item: CatalogRef, table: Record<string, string>) {
@@ -39,7 +34,6 @@ function abbreviation(item: CatalogRef, table: Record<string, string>) {
   return table[name.toLocaleLowerCase("vi")] ?? name;
 }
 
-/** Tách học hàm, học vị gõ sẵn trước họ tên (dữ liệu cũ "PGS. TS. ...") khỏi họ tên. */
 export function splitTypedTitles(fullName: string) {
   let name = fullName.trim().replace(/\s+/g, " ");
   const typed: string[] = [];
@@ -55,7 +49,6 @@ export function splitTypedTitles(fullName: string) {
 export function formatResearcherDisplayName(source: DisplayNameSource) {
   const { name, typedTitles } = splitTypedTitles(source.fullName);
   const fromCatalog = [abbreviation(source.academicRankCatalogItem, ACADEMIC_RANK_ABBREVIATIONS), abbreviation(source.academicDegreeCatalogItem, ACADEMIC_DEGREE_ABBREVIATIONS)].filter(Boolean).join(" ");
-  // Đã chọn học hàm, học vị trong lý lịch thì lấy theo lý lịch; chưa chọn thì giữ phần đã gõ trong họ tên.
   const titles = fromCatalog || typedTitles;
   const withTitles = titles ? `${titles} ${name}` : name;
   const rank = source.militaryRank?.trim().replace(/\s+/g, " ");
@@ -66,10 +59,6 @@ export function formatResearcherDisplayName(source: DisplayNameSource) {
 
 export type AcademicTitleSource = DisplayNameSource & { title?: string | null };
 
-/**
- * Học hàm, học vị viết tắt để ghi ở cột riêng (danh sách hội đồng, biên bản), ví dụ "PGS. TS.". Theo lý lịch nếu đã
- * chọn; chưa chọn thì dùng chức danh khoa học đã gõ, rồi phần gõ sẵn trước họ tên. Không gồm quân hàm.
- */
 export function formatAcademicTitle(source: AcademicTitleSource) {
   const fromCatalog = [abbreviation(source.academicRankCatalogItem, ACADEMIC_RANK_ABBREVIATIONS), abbreviation(source.academicDegreeCatalogItem, ACADEMIC_DEGREE_ABBREVIATIONS)].filter(Boolean).join(" ");
   return fromCatalog || source.title?.trim() || splitTypedTitles(source.fullName).typedTitles;

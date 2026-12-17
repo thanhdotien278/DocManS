@@ -93,7 +93,6 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
     void loadProposalCatalogs().then(setCatalogs).catch(() => setMessage(t("Không tải được danh mục. Vui lòng tải lại.")));
     void refresh();
     if (!allowCreate) return;
-    // Mặc định đơn vị chủ trì = "Đơn vị quản lý / Đơn vị công tác" của PI (khớp theo tên), dự phòng đơn vị quản lý của hồ sơ.
     void loadResearcherProfileCatalogs().then((cat) => setUnitOptions(cat.organizationUnitOptions ?? [])).catch(() => setMessage(t("Không tải được danh sách đơn vị. Vui lòng tải lại.")));
     void getResearcherProfile("my-profile").then(({ profile }) => setPiUnit({ name: profile.curriculumVitae?.personalInfo?.organization?.trim() ?? "", id: profile.managementOrganization?.id ?? "" })).catch(() => undefined);
   }, []);
@@ -169,7 +168,6 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
     if (!state?.current) return { label: t("Chưa phân công"), detail: t("Cần Trưởng phòng phân công") };
     return { label: state.current.officerDisplayName, detail: `${state.current.officerUsername || t("Không có tài khoản")}` };
   }
-
 
   function validateForm() {
     const errors: Record<string, string> = {};

@@ -1,4 +1,3 @@
-// @ts-ignore TS7016: runtime package is JavaScript; web consumers use its TypeScript source entry.
 import { AUTHORIZATION_DECISION_CODE_ORDER_V1, AUTHORIZATION_SCHEMA_VERSION_V1, SYSTEM_ROLES, isAuthorizationDecisionCodeV1, isAuthorizationDimensionV1, isAuthorizationResolutionV1, isContextVersionTokenV1, isPermissionActionV1 } from "@rtms/permissions";
 
 type AuthorizationDecisionCodeV1 = (typeof AUTHORIZATION_DECISION_CODE_ORDER_V1)[number];

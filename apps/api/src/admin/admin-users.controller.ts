@@ -73,7 +73,6 @@ export class AdminUsersController {
     return { user: await this.usersService.setUserStatus(actor, id, body?.status) };
   }
 
-  /** Chức danh của tài khoản tại các đơn vị (chỉ để hiển thị). Thay toàn bộ danh sách. */
   @Put(":id/positions")
   async setUserPositions(@Req() request: RequestWithCurrentUser, @Param("id") id: string, @Body() body: unknown) {
     const actor = assertSystemAdmin(request.currentUser);
@@ -115,7 +114,6 @@ export class AdminOrganizationUnitsController {
     return { organizationUnits: await this.usersService.listOrganizationUnits({ includeInactive: includeInactive === "true" }) };
   }
 
-  /** Loại đơn vị và chức danh áp dụng cho từng loại. */
   @Get("position-catalog")
   async positionCatalog(@Req() request: RequestWithCurrentUser) {
     assertSystemAdmin(request.currentUser);

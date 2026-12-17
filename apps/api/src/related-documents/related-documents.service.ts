@@ -433,7 +433,6 @@ export class RelatedDocumentsService {
       select: { id: true }
     });
     if (!doc) {
-      // Thông điệp đồng nhất cho không tồn tại, đã xoá và INACTIVE (với người thường) để tránh lộ tồn tại văn bản.
       throw new BadRequestException({ message: "Văn bản trong kho không tồn tại hoặc không còn hiệu lực." });
     }
   }

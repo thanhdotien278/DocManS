@@ -4,7 +4,6 @@ import { pendingApprovalStages } from "../proposals-shared/approval-routing.js";
 import { toPublishedReviewSummaryV1 } from "../proposal-evaluations/proposal-decisions.service.js";
 import { proposalContextVersion, runProposalMutation } from "../proposals-shared/proposal-mutation.js";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-// @ts-ignore The runtime package is JavaScript; its TypeScript source entry supplies this contract.
 import { isContextVersionTokenV1, type ContextVersionTokenV1 } from "@rtms/permissions";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import { AuditLogService } from "../auth/audit-log.service.js";
@@ -167,12 +166,10 @@ type ProposalSupplementRequestRecord = {
   } | null;
 };
 
-/** Ẩn dữ liệu như với phản biện: phản biện hiện hành hoặc đã/đang phản biện ở vòng bất kỳ (Story 5.4). */
 function redactsAsReviewer(reviewAccess?: ProposalReviewAccess, participation?: ProposalParticipation) {
   return Boolean(reviewAccess?.isAssignedReviewer || reviewAccess?.hasReviewConflict) && !participation?.isParticipant;
 }
 
-/** Phản biện hiện hành hoặc từng phản biện/còn phiếu (fail closed) không thấy nhật ký thao tác. */
 function hidesActionLog(reviewAccess: ProposalReviewAccess, participation: ProposalParticipation) {
   return (reviewAccess.isAssignedReviewer || Boolean(reviewAccess.hasReviewConflict) || Boolean(reviewAccess.conflictUnresolved)) && !participation.isParticipant;
 }
@@ -198,7 +195,6 @@ export class ResearchProposalsService {
   }
 
   async listProposals(actor: SafeUserContext) {
-    // Chỉ thu hẹp số dòng tải về cho vai trò đọc theo quan hệ; `canReadProposal` bên dưới vẫn quyết định quyền.
     const byRelationship = ["RESEARCHER_INTERNAL_USER", "EXTERNAL_RESEARCHER_USER", "STUDENT_USER", "RESEARCH_MANAGEMENT_STAFF", "SYSTEM_ADMIN"].includes(actor.systemRole);
     const records = (await this.prisma.researchProposal.findMany({
       where: byRelationship ? { OR: [{ ownerId: actor.id }, { members: { some: { userId: actor.id } } }, { reviewAssignments: { some: { reviewerUserId: actor.id } } }, { managementOfficers: { some: { officerUserId: actor.id } } }] } : {},
@@ -219,7 +215,6 @@ export class ResearchProposalsService {
       orderBy: { createdAt: "desc" },
       include: { owner: { select: { displayName: true, researcherProfile: { select: { fullName: true } } } }, intakePeriod: { select: { title: true } }, hostOrganizationUnit: { select: { name: true, code: true } } }
     })) as ResearchProposalRecord[];
-    // Hồ sơ chờ phê duyệt chỉ vào hàng đợi của GĐ khi tờ trình đã qua TB và TP (5.7).
     const stages = await pendingApprovalStages(this.prisma as never, "proposal", records.filter((r) => r.status === "ready_for_approval").map((r) => r.id));
     return this.projectProposalList(actor, records.filter((r) => r.status !== "ready_for_approval" || stages.get(r.id)?.DECISION_PACKAGE?.stage === "LEADERSHIP"));
   }
@@ -238,7 +233,6 @@ export class ResearchProposalsService {
     ]);
     const councilFormationConfig = await this.readCouncilFormationConfigForView();
     const participantPolicy = await readParticipantPolicy(this.prisma);
-    // shortcut: per-visible-record evidence reads; batch these if proposal queues grow large.
     return Promise.all(records
       .filter((proposal) => canReadProposal(actor, proposal, participationByProposal.get(proposal.id), reviewAccessByProposal.get(proposal.id), managementOfficerByProposal.get(proposal.id)))
       .map(async (proposal) => {
@@ -265,7 +259,6 @@ export class ResearchProposalsService {
   async createDraft(actor: SafeUserContext, input: Record<string, unknown>): Promise<any> {
     if (!this.transactional) return this.mutate(actor, null, undefined, (service, a) => service.createDraft(a, input));
     const pi = assertCanCreateProposalDraft(actor);
-    // D-041: tắt "Được làm PI/thành viên" chỉ chặn tạo nháp mới; nháp đang có vẫn sửa/nộp được.
     if (!participantPolicyFor(pi, await readParticipantPolicy(this.prisma)).pi) {
       throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Vai trò của bạn hiện không được cấu hình làm chủ nhiệm hoặc thành viên đề tài." });
     }
@@ -288,8 +281,6 @@ export class ResearchProposalsService {
     }
 
     const members = readMembers(input.members);
-    // Account resolution runs before the write so an unknown account rejects the whole create
-    // rather than leaving a committed draft behind with no audit entry.
     const resolvedMembers = members?.length ? await this.participation.resolveMemberAccounts(members) : undefined;
     let proposal = (await this.prisma.researchProposal.create({
       data: {
@@ -331,7 +322,6 @@ export class ResearchProposalsService {
       try {
         return await this.mutate(actor, proposalId, input.contextVersion, (service, a) => service.updateDraft(a, proposalId, input));
       } catch (error) {
-        // Giao dịch đã rollback nên audit từ chối phải ghi ngoài giao dịch.
         if (error instanceof ForbiddenException) {
           await this.auditLog.record({ action: "update-proposal-draft", result: "failure", actorId: actor.id, targetEntity: "research-proposal", targetEntityId: proposalId, username: actor.username, reason: "ACTION_NOT_GRANTED" }).catch(() => undefined);
         }
@@ -341,7 +331,6 @@ export class ResearchProposalsService {
     const proposal = await this.findProposal(proposalId);
     const participation = await this.participation.resolveForProposal(actor.id, proposal);
     this.assertCanMutateProposalContent(actor, proposal, participation);
-    // Thư ký chỉ sửa tóm tắt: field khác thì từ chối toàn bộ trước khi ghi gì.
     if (proposal.ownerId !== actor.id && Object.keys(input).some((key) => key !== "summary" && key !== "contextVersion" && input[key] !== undefined)) {
       throw new ForbiddenException({ message: "Thư ký chỉ được sửa phần tóm tắt của hồ sơ." });
     }
@@ -389,7 +378,6 @@ export class ResearchProposalsService {
     }
 
     const members = readMembers(input.members);
-    // Account resolution runs before the write so an unknown account rejects the whole update.
     const resolvedMembers = members ? await this.participation.resolveMemberAccounts(members) : undefined;
     const expectedContextVersion = resolvedMembers ? this.readProposalContextVersion(input.contextVersion, proposalId) : undefined;
     if (resolvedMembers) {
@@ -419,12 +407,10 @@ export class ResearchProposalsService {
   async getReadiness(actor: SafeUserContext, proposalId: string) {
     const proposal = await this.findProposal(proposalId);
     await this.assertReadableProposal(actor, proposal);
-    // External researcher không có section được giao nên không nhận chi tiết thiếu sót (Story 4.5).
     if (actor.systemRole === "EXTERNAL_RESEARCHER_USER") {
       return { ready: false, missingFields: [], missingFiles: [], blockers: [], canSubmit: false, submitBlockedReason: "Chỉ chủ nhiệm đề xuất được nộp hồ sơ." };
     }
     const readiness = await this.computeReadiness(proposal);
-    // Đợt tính lại mỗi lần gọi, không cache; chỉ áp cho hồ sơ nháp (nộp lại không bị chặn bởi đợt).
     const blockers: ProposalMissingItem[] = [];
     if (proposal.status === "draft" && !isIntakeOpenForSubmission(await this.findIntakePeriod(proposal.intakePeriodId))) {
       blockers.push({ code: "intake-period", label: "Đợt tiếp nhận không còn mở" });
@@ -492,7 +478,6 @@ export class ResearchProposalsService {
         } as never
       });
 
-      // D-038: hồ sơ nhận CV của đợt khi nộp lần đầu; bỏ qua kiểm tra xung đột. Đợt chưa có CV hoặc CV không còn hoạt động thì fallback sang ManagementPortfolio.
       const intakeOfficerActive = intake.responsibleOfficerUserId
         ? await tx.user.findFirst({ where: { id: intake.responsibleOfficerUserId, status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF" }, select: { id: true } })
         : null;
@@ -532,7 +517,6 @@ export class ResearchProposalsService {
               reason: autoAssignment.reason,
               now
             });
-            // Version quyền vừa tăng: trả bản ghi mới để context token của client không lệch.
             updated = (await tx.researchProposal.findUnique({ where: { id: proposalId } })) as unknown as ResearchProposalRecord;
             await tx.auditLog.create({
               data: {
@@ -548,7 +532,6 @@ export class ResearchProposalsService {
         }
       }
 
-      // Story 11.1: CV phụ trách hiện hành (có thể vừa gán từ đợt hoặc mảng) nhận thông báo; không có CV thì không gửi.
       const officer = await new ProposalManagementOfficerService(tx as unknown as PrismaService).resolveForProposal(proposalId, now);
       await notifyUsers(tx, { userIds: [officer.officer?.officerUserId], exclude: [actor.id], type: "proposal.submitted", title: "Hồ sơ mới được nộp", body: proposal.title, link: `/proposals/${proposalId}`, sourceType: "proposal", sourceId: proposalId, idempotencyKey: `proposal-submit:${submissionEvent.id}` });
 
@@ -575,7 +558,6 @@ export class ResearchProposalsService {
 
     return this.toProposalDetailResponse(submitted, actor);
   }
-
 
   async requestSupplement(actor: SafeUserContext, proposalId: string, input: Record<string, unknown>): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, a) => service.requestSupplement(a, proposalId, input));
@@ -605,7 +587,6 @@ export class ResearchProposalsService {
           status: "open"
         } as never
       });
-      // Không chép lý do vào thông báo: PI mở hồ sơ để xem.
       await notifyUsers(tx, { userIds: [proposal.ownerId], exclude: [actor.id], type: "proposal.supplement-requested", title: "Hồ sơ cần bổ sung", body: `${proposal.title} — hạn bổ sung ${dueDate.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`, link: `/proposals/${proposalId}`, sourceType: "proposal", sourceId: proposalId, idempotencyKey: `supplement:${supplementRequest.id}` });
 
       await tx.proposalSubmissionEvent.create({
@@ -724,7 +705,6 @@ export class ResearchProposalsService {
     const proposal = await this.findProposal(proposalId);
     const participation = await this.assertReadableProposal(actor, proposal);
     const reviewAccess = await this.reviewAccess.resolveForProposal(actor.id, proposalId);
-    // Story 5.4 (matrix §9.9): người phản biện, kể cả vòng cũ, không xem nhật ký thao tác.
     if (hidesActionLog(reviewAccess, participation)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Người đánh giá không xem nhật ký thao tác của hồ sơ." });
     return this.listHistoryForProposal(proposalId);
   }
@@ -766,7 +746,6 @@ export class ResearchProposalsService {
 
     const proposal = await this.findProposal(proposalId);
     this.assertManagementOfficerAuthority(actor, proposal);
-    // Phân công mở quyền đọc cho chuyên viên: bản nháp chưa nộp chưa thuộc quy trình nên chưa phân công.
     if (!isWorkflowVisibleStatus(proposal.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ phân công chuyên viên cho hồ sơ đã nộp." });
     await this.assertNoProposalReviewConflict(actor, proposalId, "Người tham gia hoặc người đã phản biện không được phân công cán bộ quản lý cho hồ sơ.", "assign-proposal-management-officer");
 
@@ -837,7 +816,6 @@ export class ResearchProposalsService {
         authorizationContextUpdatedAt: now
       } as never
     });
-    // `this.prisma` là transaction của `mutate` ở nhánh này.
     await notifyUsers(this.prisma, { userIds: [officerUserId], exclude: [actor.id], type: "proposal.officer-assigned", title: "Bạn được giao phụ trách hồ sơ", body: proposal.title, link: `/proposals/${proposalId}`, sourceType: "proposal", sourceId: proposalId, idempotencyKey: `officer:${record.id}` });
     await this.auditLog.record({
       action: "assign-proposal-management-officer",
@@ -891,10 +869,6 @@ export class ResearchProposalsService {
     return this.toManagementOfficerResponse({ resolved: true, officer: null });
   }
 
-  /**
-   * Narrow member lookup for the proposal form (permission-matrix exception to "no directory"):
-   * name match only, ACTIVE profiles of every unit, and no contact fields in the projection.
-   */
   async listMemberCandidates(actor: SafeUserContext, keyword: string | undefined) {
     assertCanCreateProposalDraft(actor);
     const key = normalizeResearcherKey(keyword ?? "");
@@ -1053,7 +1027,6 @@ export class ResearchProposalsService {
     return pi;
   }
 
-  /** Kiểm tra đầy đủ và yêu cầu bổ sung: TB hoặc CV phụ trách hiện hành. D-038: là PI/thành viên vẫn được làm; chỉ xung đột phản biện chặn. */
   private async assertCanRequestSupplement(actor: SafeUserContext, proposal: ResearchProposalRecord) {
     if (!isResearchBoardHead(actor)) {
       if (!isResearchManagementStaff(actor)) {
@@ -1074,7 +1047,6 @@ export class ResearchProposalsService {
     }
   }
 
-  /** D-041 phần 2: "Phụ trách" của vai trò người thao tác bỏ qua xung đột do tham gia; `operation` (chỉ mutation) ghi audit khi dùng. */
   private async assertNoProposalReviewConflict(actor: SafeUserContext, proposalId: string, message: string, operation?: string) {
     const participationConflict = await this.participation.evaluateConflict(actor.id, proposalId);
     const waived = participationConflict.conflicted && isWaivableParticipation(participationConflict) && participantPolicyFor(actor, await readParticipantPolicy(this.prisma)).manage;
@@ -1085,7 +1057,6 @@ export class ResearchProposalsService {
     if (waived && operation) await recordParticipantWaiver(this.prisma, actor, { entity: "research-proposal", id: proposalId }, operation);
   }
 
-  /** D-041 phần 2: CV phụ trách (ứng viên hoặc hiện hành) là người tham gia được phép khi vai trò CV bật "Phụ trách". */
   private async officerMayParticipate() {
     return participantPolicyFor({ systemRole: "RESEARCH_MANAGEMENT_STAFF" }, await readParticipantPolicy(this.prisma)).manage;
   }
@@ -1099,7 +1070,6 @@ export class ResearchProposalsService {
     return pi;
   }
 
-  /** D-041: tài khoản mới vào nhóm (chưa là thành viên đang hiệu lực) phải thuộc vai trò được làm PI/thành viên. */
   private async assertNewMembersMayParticipate(proposalId: string, userIds: Set<string>) {
     const policy = await readParticipantPolicy(this.prisma);
     if (!userIds.size || Object.values(policy).every((entry) => entry.pi)) return;
@@ -1118,10 +1088,6 @@ export class ResearchProposalsService {
     }
   }
 
-  /**
-   * Synchronises the current participation set without deleting history. Rows removed from the
-   * draft end at one UTC instant; re-adding the same actor+role creates a successor row.
-   */
   private async replaceMembers(
     proposalId: string,
     members: ProposalMemberPersistInput[],
@@ -1199,8 +1165,6 @@ export class ResearchProposalsService {
             data: creating.map((member) => ({ proposalId, ...member, status: "ACTIVE", effectiveFrom: changedAt, effectiveUntil: null }))
           } as never);
         }
-        // A submitted membership payload is an authorization-context refresh even when its
-        // canonical set is unchanged; invalidate a capability obtained before this mutation.
         const contextUpdate = await tx.researchProposal.updateMany({
           where: {
             id: proposalId,
@@ -1376,7 +1340,6 @@ export class ResearchProposalsService {
     resolvedManagementOfficer?: ProposalManagementOfficerResolution,
     evaluationSummaryStatus?: string | null
   ) {
-    // Các luồng ghi (lưu nháp, nộp...) trả bản ghi không kèm chủ hồ sơ nên nạp lại để có tên hiển thị.
     if (proposal.owner === undefined) {
       proposal = { ...proposal, owner: await this.prisma.user.findUnique({ where: { id: proposal.ownerId }, select: { displayName: true, researcherProfile: { select: { fullName: true } } } }) };
     }
@@ -1387,7 +1350,6 @@ export class ResearchProposalsService {
     const participation = resolvedParticipation ?? (await this.participation.resolveForProposal(actor?.id, proposal, members));
     const reviewAccess = resolvedReviewAccess ?? (await this.reviewAccess.resolveForProposal(actor?.id, proposal.id));
     const managementOfficer = resolvedManagementOfficer ?? (await this.managementOfficers.resolveForProposal(proposal.id));
-    // Story 5.6: biên bản (có thể nêu danh tính người chấm) chỉ mở cho TP, TB, CV phụ trách, GĐ và thư ký hội đồng; luôn ẩn với người tham gia.
     const canReadMinutes = !participation.isParticipant && (isResearchManagementHead(actor) || isResearchBoardHead(actor) || isLeadership(actor)
       || reviewAccess.assignmentRole === "council_secretary"
       || (isResearchManagementStaff(actor) && managementOfficer.officer?.officerUserId === actor?.id));
@@ -1397,7 +1359,6 @@ export class ResearchProposalsService {
     const requiredPackage = await this.getRequiredPackageForProposal(proposal);
     const completenessCheckCompleted = await this.hasCurrentCompletenessCheck(proposal);
     const managementOfficerHistory = await this.managementOfficers.listHistory(proposal.id);
-    // Story 5.8: chỉ quyết định khớp trạng thái hiện tại mới được công bố, qua projection chung.
     const latestDecision = ["approved", "rejected"].includes(proposal.status)
       ? await this.prisma.proposalDecision.findFirst({
           where: { proposalId: proposal.id, toStatus: proposal.status },
@@ -1451,10 +1412,6 @@ export class ResearchProposalsService {
     };
   }
 
-  /**
-   * The viewer's role on this specific record plus the conflict statement behind it, so the UI can
-   * state the record role (UX-DR26) and explain a blocked control instead of hiding it (UX-DR27).
-   */
   private toViewerParticipation(participation?: ProposalParticipation) {
     const conflict = evaluateProposalConflict(participation);
 
@@ -1496,7 +1453,6 @@ export class ResearchProposalsService {
     return proposal.ownerId === actor.id || isSecretary;
   }
 
-  /** Chỉ để hiển thị capability; backend vẫn kiểm lại khi mời. Cấu hình hỏng → mặc định (hiển thị), không chặn danh sách. */
   private async readCouncilFormationConfigForView(): Promise<CouncilFormationConfig | undefined> {
     try {
       return await readCouncilFormationConfig(this.prisma, "EVALUATION");
@@ -1519,9 +1475,7 @@ export class ResearchProposalsService {
     participantPolicy?: ParticipantPolicy
   ) {
     const canEditDraft = this.canEditProposalDraft(actor, proposal);
-    // D-041: "Xem" bật thì người tham gia thấy dữ liệu quản lý như khi không tham gia (vẫn theo quyền đọc gốc của vai trò).
     const { view: participantView, manage: participantManage } = participantPolicyFor(actor, participantPolicy);
-    // CV chỉ được nới khi là CV phụ trách hiện hành (quyền đọc gốc); TP/TB không đổi.
     const liftsParticipantHide = participantView && (!isResearchManagementStaff(actor) || managementOfficer?.officer?.officerUserId === actor?.id);
     const hidesAsParticipant = Boolean(participation?.isParticipant) && !liftsParticipantHide;
     const canRead = canReadProposal(actor, proposal, participation, reviewAccess, managementOfficer);
@@ -1549,8 +1503,6 @@ export class ResearchProposalsService {
     return {
       viewerAuthorization,
       viewerParticipation: this.toViewerParticipation(participation),
-      // EP-03 UI hints. The backend stays authoritative — every evaluation endpoint re-checks
-      // authority, workflow state and conflict for itself.
       viewerReviewAssignment: {
         isAssignedReviewer: reviewAccess?.isAssignedReviewer ?? false,
         assignmentId: reviewAccess?.assignmentId ?? "",
@@ -1594,7 +1546,6 @@ export class ResearchProposalsService {
     };
   }
 
-  /** Bước hiện tại của tờ trình DECISION_PACKAGE đang mở (undefined nếu không có). */
   private async findDecisionApprovalStage(proposalId: string) {
     const stages = await pendingApprovalStages(this.prisma as never, "proposal", [proposalId]);
     return stages.get(proposalId)?.DECISION_PACKAGE?.stage ?? null;
@@ -1629,7 +1580,6 @@ export class ResearchProposalsService {
       return false;
     }
 
-    // Đơn vị chủ trì do PI tự chọn từ danh mục nên không đòi PI thuộc đơn vị đó.
     return true;
   }
 

@@ -10,7 +10,6 @@ import { useSession } from "@/components/auth/session-provider";
 import { useI18n, T } from "@/lib/i18n";
 import { changePassword, completeAccountActivation, completePasswordReset, requestPasswordReset, setLoginOtpEnabled } from "@/lib/auth-api";
 
-/** Xác thực hai lớp qua thư: vai trò bắt buộc chỉ xem trạng thái; vai trò khác tự bật, tắt. */
 export function LoginOtpSettings() {
   const { t } = useI18n();
   const { account, refreshCurrentUser } = useSession();
@@ -121,7 +120,6 @@ export function ResetPasswordForm() {
         if (password !== confirmPassword) { setConfirmError(t("Mật khẩu xác nhận không khớp.")); return; }
         setConfirmError(""); setBusy(true); try {
           if (activationToken) {
-            // Story 13.11: tài khoản tự đăng ký còn chờ duyệt nên ở lại trang và báo trạng thái.
             if ((await completeAccountActivation(token, password, confirmPassword)).status === "pending_approval") return setPendingApproval(true);
           } else await completePasswordReset(token, password);
           setSucceeded(true);

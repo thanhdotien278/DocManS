@@ -58,11 +58,6 @@ function formatUtcDate(value?: string | null) {
   return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : "—";
 }
 
-/**
- * Hội đồng Đạo đức (IRB) — Story 22.2.
- * Người có `project.read` thấy đầy đủ cơ cấu, lưu nháp ngày họp dự kiến và mời/thu hồi thành viên.
- * Người chỉ có ghế IRB (trước khi thành lập) chỉ thấy tên đề tài, mã, ngày họp dự kiến và thông tin lời mời của mình.
- */
 export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   const { account } = useSession();
   const { t, tf } = useI18n();
@@ -125,7 +120,6 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   const activeRole = openRoles.includes(role as IrbCouncilRole) ? role : "";
   const inviteBlocked = !activeRole ? t("Chọn vị trí còn trống để mời.") : !userId ? t("Chọn người được mời.") : "";
 
-  // Tìm ứng viên đủ điều kiện, debounce 300ms.
   useEffect(() => {
     if (!canInvite || !activeRole) {
       setCandidates([]);
@@ -295,7 +289,6 @@ export function IrbCouncilPanel({ projectId }: { projectId: string }) {
   const ownSeat = view.members.find((row) => row.userId === account?.id && row.invitationStatus !== "revoked") ?? null;
   const ownInvitation = can("respond") && ownSeat?.invitationStatus === "invited" ? ownSeat : null;
 
-  // Trước khi thành lập: người chỉ có ghế IRB (không có project.read) chỉ thấy thông tin tối giản + lời mời của mình.
   if (!view.readsProject && !view.establishedAt) {
     const seatTone = ownSeat ? INVITATION_TONE[ownSeat.invitationStatus] ?? "neutral" : "neutral";
     return (

@@ -29,7 +29,6 @@ import {
 } from "@/lib/conferences-api";
 import { ProceedingsLink, PublishedProgramView } from "./program-view";
 
-/** Giờ nhập theo lịch Việt Nam (ngày YYYY-MM-DD, giờ HH:MM) → thời điểm ISO. */
 function vietnamInstant(day: string, time: string) {
   return new Date(`${day}T${time}:00+07:00`).toISOString();
 }

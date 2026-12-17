@@ -5,11 +5,6 @@ import { Plus, Save, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { loadPositionCatalog, setAdminUserPositions, type AdminUser, type OrganizationUnit, type UnitTypeDefinition, type UserPosition } from "@/lib/admin-api";
 
-/**
- * Chức danh của tài khoản tại các đơn vị (Giám đốc/Phó Giám đốc Viện, Trưởng/Phó phòng, Trưởng/Phó khoa, Chủ nhiệm/
- * Phó Chủ nhiệm Bộ môn). Chỉ để hiển thị cùng tài khoản, không cấp quyền. Được kiêm nhiệm ở nhiều đơn vị; máy chủ
- * kiểm tra loại đơn vị và số người tối đa của từng chức danh.
- */
 export function UserPositionsEditor({ user, organizationUnits, onSaved }: { user: AdminUser; organizationUnits: OrganizationUnit[]; onSaved: (user: AdminUser) => void }) {
   const { t, tf } = useI18n();
   const [catalog, setCatalog] = useState<UnitTypeDefinition[]>([]);

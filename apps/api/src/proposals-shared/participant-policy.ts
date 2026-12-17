@@ -1,10 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 
-/**
- * D-041: QT cấu hình TP/TB/CV có được làm PI/thành viên (`pi`), có xem dữ liệu quản lý (`view`) và có
- * thực hiện thao tác quản lý (`manage`, phần 2) trên hồ sơ/đề tài mình tham gia hay không. Vai trò khác luôn theo mặc định.
- */
 export const PARTICIPANT_POLICY_KEY = "participant_policy";
 
 export const PARTICIPANT_POLICY_ROLES = ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_STAFF"] as const;
@@ -12,7 +8,6 @@ export type ParticipantPolicyRole = (typeof PARTICIPANT_POLICY_ROLES)[number];
 export type ParticipantPolicyEntry = { pi: boolean; view: boolean; manage: boolean };
 export type ParticipantPolicy = Record<ParticipantPolicyRole, ParticipantPolicyEntry>;
 
-/** Mặc định = hành vi trước D-041: được làm PI/thành viên, không xem, không phụ trách hồ sơ mình tham gia. */
 export const DEFAULT_PARTICIPANT_ENTRY: ParticipantPolicyEntry = Object.freeze({ pi: true, view: false, manage: false });
 
 export function defaultParticipantPolicy(): ParticipantPolicy {
@@ -29,10 +24,6 @@ function invalid(message: string): never {
   throw new BadRequestException({ code: "PARTICIPANT_POLICY_INVALID", message });
 }
 
-/**
- * Validate chặt: đủ ba vai trò, mỗi vai trò có `pi`, `view`, `manage` kiểu boolean. Ném 400 PARTICIPANT_POLICY_INVALID.
- * `legacy` (chỉ khi đọc giá trị đã lưu): cho phép thiếu `manage` (cấu hình phần 1) và coi là `false`.
- */
 export function parseParticipantPolicyValue(raw: unknown, { legacy = false }: { legacy?: boolean } = {}): ParticipantPolicy {
   let value = raw;
   if (typeof raw === "string") {
@@ -56,7 +47,6 @@ export function parseParticipantPolicyValue(raw: unknown, { legacy = false }: { 
   return policy;
 }
 
-/** Đọc mỗi request/mutation. Thiếu khóa, giá trị hỏng hoặc lỗi đọc → mặc định (fail closed về hành vi cũ), không bao giờ ném. */
 export async function readParticipantPolicy(prisma: Pick<PrismaService, "systemParameter">): Promise<ParticipantPolicy> {
   try {
     const row = await prisma.systemParameter.findUnique({ where: { key: PARTICIPANT_POLICY_KEY } });
@@ -66,10 +56,8 @@ export async function readParticipantPolicy(prisma: Pick<PrismaService, "systemP
   }
 }
 
-/** "Phụ trách" kéo theo "Xem": `view` trả về là `view || manage`. */
 export function participantPolicyFor(actor: { systemRole?: string | null } | undefined | null, policy?: ParticipantPolicy | null): ParticipantPolicyEntry {
   const role = actor?.systemRole;
-  // Sinh viên chỉ dùng phân hệ Sinh viên NCKH: không là chủ nhiệm/thành viên đề xuất.
   if (role === "STUDENT_USER") return { ...DEFAULT_PARTICIPANT_ENTRY, pi: false, view: false, manage: false };
   if (!role || !(PARTICIPANT_POLICY_ROLES as readonly string[]).includes(role)) return { ...DEFAULT_PARTICIPANT_ENTRY };
   const entry = { ...DEFAULT_PARTICIPANT_ENTRY, ...(policy?.[role as ParticipantPolicyRole] ?? {}) };

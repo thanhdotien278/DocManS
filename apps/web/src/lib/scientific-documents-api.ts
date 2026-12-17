@@ -57,7 +57,6 @@ export type ListScientificDocumentsFilters = {
   search?: string;
 };
 
-// Không đặt Content-Type: body là FormData, trình duyệt tự thêm boundary.
 async function request<T>(path: string, init: RequestInit | undefined, fallback: string): Promise<T> {
   let response: Response;
   try {

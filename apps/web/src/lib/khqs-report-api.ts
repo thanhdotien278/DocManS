@@ -1,8 +1,6 @@
 import { apiFetch } from "@/lib/csrf";
 import { getApiBaseUrl } from "@/lib/session";
 
-/** Báo cáo kết quả công tác KHQS theo kỳ: /api/v1/khqs-reports/:year/:period (apps/api/src/khqs-reports). */
-
 export type KhqsPeriod = "H1" | "FY";
 
 export type KhqsReportApiError = Error & { status?: number; code?: string };

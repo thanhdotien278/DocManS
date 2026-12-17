@@ -2,16 +2,6 @@ import type { ViewerAuthorizationV1 } from "@rtms/permissions";
 import { apiFetch } from "@/lib/csrf";
 import { getApiBaseUrl } from "@/lib/session";
 
-/**
- * EP-03 (ST-3.2 .. ST-3.5) client. Kept apart from `research-proposals-api.ts` because these
- * endpoints belong to the evaluation phase and are only ever called by staff, an assigned
- * reviewer, or an approval authority.
- *
- * Every visibility decision here is a hint for rendering. The backend re-checks authority, workflow
- * state and conflict on each call, so a stale flag can never widen what actually happens.
- */
-
-/** Vị trí trong hội đồng thẩm định (spec hội đồng §5). `reviewer` = Phản biện, `committee_member` = Ủy viên. */
 export type CouncilPosition = "council_chair" | "reviewer" | "committee_member" | "council_secretary";
 export type ReviewAssignmentRole = CouncilPosition;
 export const COUNCIL_POSITION_LABELS: Record<CouncilPosition, string> = {
@@ -53,11 +43,9 @@ export type ProposalReviewAssignment = {
   reviewTotalScore: number | null;
   reviewRecommendation: string;
   reviewRecommendationLabel: string;
-  /** false cho thư ký hội đồng: không chấm phiếu. */
   scoring?: boolean;
 };
 
-/** Trước khi chấp nhận / trước khi BGĐ ký hội đồng: chỉ tên hồ sơ, vai trò, hạn và người mời (Story 5.11). */
 export type ReviewInvitationPreview = Pick<ProposalReviewAssignment, "id" | "proposalId" | "assignmentRole" | "assignmentRoleLabel" | "invitationStatus" | "invitationStatusLabel" | "dueDate" | "assignedByDisplayName"> & {
   access: "preview";
   proposal: { title: string };
@@ -106,7 +94,6 @@ export type MyProposalReview = {
   criteria: ReviewScoreCriterion[];
   maxTotalScore: number;
   recommendations: ReviewRecommendationOption[];
-  /** Có sau khi lưu/nộp: token hồ sơ mới cho lần ghi kế tiếp. */
   contextVersion?: ViewerAuthorizationV1["contextVersion"];
 };
 
@@ -193,7 +180,6 @@ export type ProposalDecisionPackage = {
   proposalStatus: string;
   proposalStatusLabel: string;
   canDecide: boolean;
-  /** Tờ trình DECISION_PACKAGE gần nhất; GĐ chỉ quyết định khi stage là LEADERSHIP và status PENDING. */
   approval: { id: string; stage: string; stageLabel: string; status: string; statusLabel: string; lastNote: string } | null;
   conflict: {
     conflicted: boolean;
@@ -253,9 +239,7 @@ export type ProposalReviewPackage = {
   }>;
 };
 
-/** Field-level validation detail the reviewer form renders next to the offending input. */
 export type EvaluationApiError = Error & {
-  /** HTTP status, or 0 when the request never reached the API. */
   status?: number;
   code?: string;
   fieldErrors?: Record<string, string>;
@@ -263,11 +247,6 @@ export type EvaluationApiError = Error & {
   blockers?: string[];
 };
 
-/**
- * Only 401/403 mean "this panel does not apply to you". Anything else — a network failure, a 500,
- * a 404 — is a real error the user has to be told about, so panels must not treat it as a silent
- * "not entitled" and disappear.
- */
 export function isNotEntitled(error: unknown) {
   const status = (error as EvaluationApiError)?.status;
   return status === 401 || status === 403;
@@ -311,13 +290,6 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-// ST-3.2 --------------------------------------------------------------------------------------
-
-export async function loadProposalReviewAssignments(proposalId: string) {
-  const response = await requestJson<{ assignments: ProposalReviewAssignment[] }>(`/research-proposals/${proposalId}/review-assignments`);
-  return response.assignments;
-}
-
 export async function assignProposalReviewer(
   proposalId: string,
   input: { reviewerUserId: string; assignmentRole: ReviewAssignmentRole; dueDate?: string; contextVersion: ViewerAuthorizationV1["contextVersion"] }
@@ -345,11 +317,8 @@ export async function respondToReviewInvitation(proposalId: string, assignmentId
   return response.invitation;
 }
 
-// Story 5.10 — hội đồng đánh giá ----------------------------------------------------------------
-
 export type CouncilStatus = "NOT_APPLICABLE" | "FORMING" | "READY_TO_SUBMIT" | "IN_APPROVAL" | "ESTABLISHED";
 
-/** Hợp đồng spec §8.3. Mọi cờ `viewer.*` do backend quyết định; UI không tự suy quyền từ role. */
 export type EvaluationCouncil = {
   contextVersion: ViewerAuthorizationV1["contextVersion"];
   roundId: string;
@@ -393,7 +362,6 @@ export async function decideEvaluationCouncil(proposalId: string, decision: "sig
   return requestJson<{ submissionId: string; status: "APPROVED" | "RETURNED"; establishedAt?: string; decisionNumber?: string | null }>(`/research-proposals/${proposalId}/evaluation-council/decide`, { method: "POST", body: JSON.stringify({ decision, note, contextVersion, decisionNumber: decisionNumber?.trim() || undefined }) });
 }
 
-/** Chỉ thư ký (P7): phiếu ẩn danh "Phiếu 1..N", không có tên người chấm. */
 export type SecretarySummary = Pick<ProposalEvaluationSummary, "status" | "statusLabel" | "summary" | "recommendation" | "recommendationLabel" | "updatedByDisplayName" | "updatedAt">;
 
 export type CouncilAnonymousReviews = {
@@ -415,8 +383,6 @@ export async function loadProposalReviewPackage(proposalId: string) {
   const response = await requestJson<{ reviewPackage: ProposalReviewPackage }>(`/research-proposals/${proposalId}/review-package`);
   return response.reviewPackage;
 }
-
-// ST-3.3 --------------------------------------------------------------------------------------
 
 export async function loadMyProposalReview(proposalId: string) {
   const response = await requestJson<{ review: MyProposalReview }>(`/research-proposals/${proposalId}/my-review`);
@@ -444,8 +410,6 @@ export async function submitMyProposalReview(
   });
   return response.review;
 }
-
-// ST-3.4 --------------------------------------------------------------------------------------
 
 export async function loadProposalReviewProgress(proposalId: string) {
   const response = await requestJson<{ progress: ProposalReviewProgress }>(`/research-proposals/${proposalId}/review-progress`);
@@ -475,8 +439,6 @@ export async function submitCompletedProposalPackage(proposalId: string, context
     { method: "POST", body: JSON.stringify({ contextVersion }) }
   );
 }
-
-// ST-3.5 --------------------------------------------------------------------------------------
 
 export async function loadProposalDecisionPackage(proposalId: string) {
   const response = await requestJson<{ decisionPackage: ProposalDecisionPackage }>(`/research-proposals/${proposalId}/decision-package`);

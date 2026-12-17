@@ -45,7 +45,6 @@ function safeEntityHref(link?: string | null) {
   return /^\/(?![\\/])[^\r\n\t\0]*$/.test(link) ? link : null;
 }
 
-/** Bảng tra cứu tập trung văn bản liên quan của đề tài, hồ sơ đề xuất và hội nghị trên `/documents`. */
 export function RelatedDocumentsDirectory() {
   const { t, tf } = useI18n();
 

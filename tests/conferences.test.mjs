@@ -5,8 +5,6 @@ import { paperStatusAfterSubmit, submissionBlockReason } from "../dist/apps/api/
 import { createConferencePipe, readInvitationInput, readSubmitPaper, sendMailingPipe, updateConferencePipe } from "../dist/apps/api/conferences/conferences.dto.js";
 import { renderConferenceMailHtml, renderConferenceMailText } from "../dist/apps/api/conferences/conference-mail-templates.js";
 
-// Hội nghị khoa học: phân quyền, quy tắc nộp bài, kiểm tra dữ liệu, mẫu thư.
-
 const actor = (id, systemRole, scopes = ["unit-a"]) => ({ id, username: id, displayName: id, systemRole, unit: "", organizationScopes: scopes.map((scope) => ({ id: scope, code: scope, name: scope })) });
 const conference = (overrides = {}) => ({ status: "inviting", hostOrganizationUnitId: "unit-a", createdById: "head", activeOfficerId: "officer", ...overrides });
 
@@ -35,12 +33,9 @@ test("the head assigns the officer; only the assigned officer runs invitations a
     assert.equal(canConference(otherStaff, conference(), action), false, action);
     assert.equal(canConference(head, conference(), action), false, `Trưởng phòng không làm thay chuyên viên: ${action}`);
   }
-  // Tài khoản đổi vai trò thì mất quyền phụ trách dù dòng giao việc còn.
   assert.equal(canConference({ ...officer, systemRole: "RESEARCHER_INTERNAL_USER" }, conference(), "mailing.send"), false);
   assert.equal(canConference(officer, conference({ status: "draft" }), "mailing.send"), false);
-  // Kỷ yếu tải và gửi được cả sau khi hội nghị kết thúc; ngoài ra không còn thao tác nào.
   assert.deepEqual(conferenceActions(officer, conference({ status: "completed" })), ["export", "proceedings.manage"]);
-  // Chương trình chi tiết lập sau khi đóng nhận bài, chốt lại được sau khi đã gửi.
   for (const status of ["submission_closed", "program_published"]) assert.equal(canConference(officer, conference({ status }), "program.manage"), true, status);
   for (const status of ["preparing", "inviting", "completed"]) assert.equal(canConference(officer, conference({ status }), "program.manage"), false, status);
   assert.equal(canConference(head, conference({ status: "submission_closed" }), "program.manage"), false);
@@ -71,13 +66,11 @@ test("speakers submit before the deadline without abstract approval; afterwards 
   const before = new Date("2030-01-05T00:00:00Z");
   assert.equal(submissionBlockReason({ ...base, kind: "abstract", now: before }), null);
   assert.match(submissionBlockReason({ ...base, kind: "full_paper", now: before }), /tóm tắt trước/);
-  // Có tóm tắt là nộp toàn văn được ngay, không chờ chấp nhận.
   assert.equal(submissionBlockReason({ ...base, paperStatus: "abstract_submitted", hasAbstract: true, kind: "full_paper", now: before }), null);
   const late = new Date("2030-01-11T00:00:00Z");
   assert.match(submissionBlockReason({ ...base, kind: "abstract", now: late }), /quá hạn nộp tóm tắt/);
   const revision = [{ kind: "abstract", dueAt: new Date("2030-01-20T16:59:59Z") }];
   assert.equal(submissionBlockReason({ ...base, paperStatus: "abstract_submitted", hasAbstract: true, kind: "abstract", openRevisions: revision, now: late }), null);
-  // Yêu cầu sửa còn hạn vẫn cho nộp lại sau khi đã đóng nhận bài; không có yêu cầu thì không.
   assert.equal(submissionBlockReason({ ...base, conferenceStatus: "submission_closed", paperStatus: "abstract_submitted", hasAbstract: true, kind: "abstract", openRevisions: revision, now: late }), null);
   assert.match(submissionBlockReason({ ...base, conferenceStatus: "submission_closed", paperStatus: "abstract_submitted", hasAbstract: true, kind: "full_paper", openRevisions: revision, now: before }), /Đã đóng nhận bài/);
   assert.match(submissionBlockReason({ ...base, paperStatus: "withdrawn", kind: "abstract", now: before }), /đã rút/);
@@ -117,7 +110,6 @@ test("invitation mail carries time and location, deadlines for speakers, and esc
   assert.doesNotMatch(renderConferenceMailHtml({ kind: "invitation", conference: facts, recipient: { fullName: "B", academicTitle: null, kind: "delegate" } }), /<KH>/);
 });
 
-// ---- Đợt 2: xếp lịch ----
 import { scheduleProgram, scheduleSession } from "../dist/apps/api/conferences/conference-scheduling.js";
 import { sessionInputPipe } from "../dist/apps/api/conferences/conferences.dto.js";
 
@@ -170,7 +162,6 @@ test("session input keeps breaks inside the session", () => {
   assert.throws(() => sessionInputPipe.transform({ ...base, slotMinutes: 0 }), /từ 1 đến 240/);
 });
 
-// ---- Thống kê ----
 import { computeConferenceStats, rate } from "../dist/apps/api/conferences/conference-stats.js";
 import { readStatsFilters } from "../dist/apps/api/conferences/conferences.dto.js";
 
@@ -206,7 +197,6 @@ test("conference stats count sent invitations, active speakers and rates; cancel
 });
 
 test("conference stats filter by Vietnamese year, host unit and level, with options from the unfiltered set", () => {
-  // 31/12/2030 23:00 giờ Việt Nam là năm 2030 dù theo UTC vẫn là 31/12.
   const late = statsConference({ id: "a", startsAt: new Date("2030-12-31T16:00:00Z") });
   const next = statsConference({ id: "b", startsAt: new Date("2030-12-31T17:30:00Z"), hostUnitId: "u2", hostUnitName: "Khoa Nội", level: "national" });
   assert.deepEqual(computeConferenceStats([late, next], { year: 2030 }).perConference.map((row) => row.id), ["a"]);

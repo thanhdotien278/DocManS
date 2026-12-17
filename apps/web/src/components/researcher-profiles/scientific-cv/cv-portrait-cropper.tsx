@@ -13,7 +13,6 @@ type Offset = { x: number; y: number };
 
 type CvPortraitCropperProps = { file: File; onApply: (dataUrl: string) => void; onCancel: () => void };
 
-// Lets the researcher pan/zoom an uploaded photo inside a fixed 3:4 frame and exports a 300x400 JPEG data URL.
 export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropperProps) {
   const { t } = useI18n();
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -39,7 +38,6 @@ export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropper
   const width = image ? image.naturalWidth * scale : 0;
   const height = image ? image.naturalHeight * scale : 0;
 
-  // Keeps the frame fully covered by the image.
   function clamp(next: Offset, w = width, h = height): Offset {
     return { x: Math.min(0, Math.max(FRAME_WIDTH - w, next.x)), y: Math.min(0, Math.max(FRAME_HEIGHT - h, next.y)) };
   }
@@ -49,7 +47,6 @@ export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropper
     const base = Math.max(FRAME_WIDTH / image.naturalWidth, FRAME_HEIGHT / image.naturalHeight);
     const nextWidth = image.naturalWidth * base * value;
     const nextHeight = image.naturalHeight * base * value;
-    // Zoom around the frame centre.
     const centerX = (FRAME_WIDTH / 2 - offset.x) / width;
     const centerY = (FRAME_HEIGHT / 2 - offset.y) / height;
     setZoom(value);
@@ -64,7 +61,7 @@ export function CvPortraitCropper({ file, onApply, onCancel }: CvPortraitCropper
     const context = canvas.getContext("2d");
     if (!context) return;
     const ratio = OUTPUT_WIDTH / FRAME_WIDTH;
-    context.fillStyle = "#fff"; // transparent PNG areas would otherwise turn black in JPEG
+    context.fillStyle = "#fff";
     context.fillRect(0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
     context.drawImage(image, offset.x * ratio, offset.y * ratio, width * ratio, height * ratio);
     onApply(canvas.toDataURL("image/jpeg", 0.85));

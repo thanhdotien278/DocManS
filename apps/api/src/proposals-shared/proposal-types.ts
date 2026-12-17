@@ -21,19 +21,14 @@ export type IntakeStatus = "draft" | "open" | "closed" | "expired";
 
 export type ProposalMemberInput = {
   name: string;
-  /** Display-compatible field carrying the canonical team role code. */
   role: ProposalTeamRole;
   organization: string;
-  /** Account reference when the participant already has one; omitted for external participants. */
   userId?: string;
-  /** Alternative to `userId`: the API resolves it to an account id before persisting. */
   username?: string;
-  /** Catalog researcher; when set the API overwrites name/organization/userId from the profile. */
   researcherProfileId?: string;
   participationRole?: ProposalTeamRole;
 };
 
-/** A member row after account resolution, ready to persist. */
 export type ProposalMemberPersistInput = {
   name: string;
   role: ProposalTeamRole;

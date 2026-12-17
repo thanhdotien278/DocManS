@@ -17,26 +17,22 @@ test("assertValidUpload kiểm tra đuôi, MIME, dung lượng và chữ ký mag
     assertValidUpload({ fileName: "ho-so.pdf", mimeType: "application/pdf", sizeBytes: validPdf.length, content: validPdf }, config);
   });
 
-  // Đuôi .exe bị từ chối
   assert.throws(
     () => assertValidUpload({ fileName: "script.exe", mimeType: "application/octet-stream", sizeBytes: 4, content: Buffer.from("MZ90") }, config),
     BadRequestException
   );
 
-  // Sai MIME
   assert.throws(
     () => assertValidUpload({ fileName: "ho-so.pdf", mimeType: "text/plain", sizeBytes: validPdf.length, content: validPdf }, config),
     BadRequestException
   );
 
-  // Giả mạo chữ ký magic-byte: khai là .pdf nhưng nội dung không phải %PDF
   const fakePdf = Buffer.from("<html><script>alert(1)</script></html>");
   assert.throws(
     () => assertValidUpload({ fileName: "gia-mao.pdf", mimeType: "application/pdf", sizeBytes: fakePdf.length, content: fakePdf }, config),
     BadRequestException
   );
 
-  // Vượt quá dung lượng hoặc lệch content.length
   const oversized = Buffer.concat([Buffer.from("%PDF"), Buffer.alloc(1025)]);
   assert.throws(
     () => assertValidUpload({ fileName: "lon.pdf", mimeType: "application/pdf", sizeBytes: oversized.length, content: oversized }, config),

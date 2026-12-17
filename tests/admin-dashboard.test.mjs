@@ -4,7 +4,7 @@ import { ForbiddenException } from "@nestjs/common";
 import { AdminDashboardService } from "../dist/apps/api/admin/admin-dashboard.service.js";
 import { AdminDashboardController } from "../dist/apps/api/admin/admin-users.controller.js";
 
-const now = new Date("2026-11-15T06:00:00.000Z"); // 13:00 giờ Việt Nam
+const now = new Date("2026-11-15T06:00:00.000Z");
 const hoursAgo = (hours) => new Date(now.getTime() - hours * 3_600_000);
 
 function createPrisma() {
@@ -14,7 +14,6 @@ function createPrisma() {
     { timestamp: hoursAgo(3), result: "failure", username: "admin" },
     { timestamp: hoursAgo(4), result: "failure", username: "Mat-khau-go-nham!" },
     { timestamp: hoursAgo(30), result: "failure", username: "admin" },
-    // 06:30 giờ VN ngày 15/11 nhưng vẫn là 23:30 UTC ngày 14/11.
     { timestamp: new Date("2026-11-14T23:30:00.000Z"), result: "success", username: "staff" }
   ];
   return {
@@ -65,7 +64,6 @@ describe("admin dashboard overview", () => {
     assert.deepEqual(overview.logins.days.at(-1), { date: "2026-11-15", success: 2, failure: 3 });
     assert.equal(overview.logins.success24h, 2);
     assert.equal(overview.logins.failure24h, 3);
-    // Tên đăng nhập không khớp tài khoản (có thể là mật khẩu gõ nhầm) chỉ được đếm, không trả về.
     assert.deepEqual(overview.logins.failedAccounts.map(({ username, failures }) => [username, failures]), [["admin", 2]]);
     assert.equal(overview.logins.unknownAccountFailures, 1);
     assert.ok(!JSON.stringify(overview).includes("Mat-khau-go-nham!"));

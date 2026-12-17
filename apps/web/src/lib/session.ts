@@ -2,22 +2,18 @@ import type { SystemRole } from "@rtms/permissions";
 
 export const AUTH_SESSION_COOKIE = "rtms_session";
 export const SECURE_AUTH_SESSION_COOKIE = "__Host-rtms_session";
-/** Trang không cần phiên đăng nhập; proxy, app shell và SessionProvider dùng chung. */
 export const PUBLIC_ROUTES = ["/login", "/password-reset", "/forgot-password", "/register", "/conference-invitation"];
 
 export type CurrentUser = {
   mustChangePassword?: boolean;
-  /** Xác thực hai lớp qua thư: bắt buộc theo vai trò, hoặc tự bật. */
   loginOtp?: { required: boolean; enabled: boolean; modeActive?: boolean };
   researcherProfileId?: string;
-  /** Chức danh tại đơn vị, ví dụ "Trưởng khoa – Khoa Nội" (chỉ để hiển thị). */
   positions?: string[];
   id: string;
   username: string;
   displayName: string;
   systemRole: SystemRole;
   unit: string;
-  /** Display-only, from `/auth/me` for a user with an active researcher profile. */
   displayFullName?: string;
   displayUnit?: string;
   organizationScopes?: Array<{
@@ -33,11 +29,9 @@ export type ShellAccount = {
   id: string;
   username: string;
   name: string;
-  /** Account-level system role. Drives navigation only — never a record-scoped capability. */
   systemRole: CurrentUser["systemRole"];
   systemRoleLabel: string;
   unit: string;
-  /** Chức danh tại đơn vị (chỉ để hiển thị). */
   positions: string[];
   initials: string;
   organizationScopes?: CurrentUser["organizationScopes"];
@@ -59,7 +53,6 @@ export function toShellAccount(user: CurrentUser): ShellAccount {
     systemRoleLabel: getSystemRoleLabel(user.systemRole),
     unit: user.displayUnit ?? user.unit,
     positions: user.positions ?? [],
-    // Chữ cái đầu của tên gọi (từ cuối họ tên), không phải của quân hàm hay học hàm đứng trước.
     initials: user.displayName.trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || "U",
     organizationScopes: user.organizationScopes,
     loginOtp: user.loginOtp

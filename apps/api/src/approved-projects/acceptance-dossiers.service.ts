@@ -38,7 +38,6 @@ function plainObject(value: unknown, field: string): AnyRecord {
   return value as AnyRecord;
 }
 
-/** Mỗi lần thay nguyên một mục; khóa `milestoneNotes` phải là id mốc của chính đề tài. */
 export function readAcceptanceSection(section: unknown, value: unknown, milestoneIds: string[]): { section: AcceptanceSection; value: unknown } {
   if (!ACCEPTANCE_SECTIONS.includes(section as AcceptanceSection)) invalid("Mục hồ sơ");
   const key = section as AcceptanceSection;
@@ -63,14 +62,12 @@ export function readAcceptanceSection(section: unknown, value: unknown, mileston
   return { section: key, value: text(value, "Nội dung mục") };
 }
 
-/** Đối chiếu mốc do server tính từ `ProjectMilestone`, kèm giải trình của PI. */
 export function milestoneReconciliation(project: AnyRecord, sections: AnyRecord) {
   return (project.milestones ?? []).map((milestone: AnyRecord) => ({
     milestoneId: milestone.id, title: milestone.title, dueDate: milestone.dueDate?.toISOString?.().slice(0, 10) ?? null, status: milestone.status, note: sections.milestoneNotes?.[milestone.id] ?? null
   }));
 }
 
-/** Readiness theo mục (Story 6.8): mục nội dung, giải trình mốc chưa xong, tệp bắt buộc, yêu cầu/báo cáo đang mở. */
 export function acceptanceDossierReadiness(project: AnyRecord, sections: AnyRecord, files: Array<{ filePurpose: string }>) {
   const filled = (value: unknown) => typeof value === "string" && value.trim().length > 0;
   const missingSections = [!filled(sections.results) && "results", !(sections.products?.length > 0) && "products", !filled(sections.summary) && "summary"].filter(Boolean) as string[];
@@ -147,7 +144,6 @@ export class AcceptanceDossiersService {
       await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "acceptance-dossier.submit", fromStatus: dossier.status, toStatus: ACCEPTANCE_DOSSIER_SUBMITTED, reason: "Nộp hồ sơ nghiệm thu", afterFacts: facts } });
       await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "project.acceptance.submit", fromStatus: PROJECT_STATUSES.executing, toStatus: PROJECT_STATUSES.pendingAcceptance, reason: "Nộp hồ sơ nghiệm thu", beforeFacts: { status: PROJECT_STATUSES.executing }, afterFacts: { status: PROJECT_STATUSES.pendingAcceptance, dossierId: dossier.id } } });
       await new AuditLogService(tx).record({ action: "submit-acceptance-dossier", result: "success", actorId: currentActor.id, targetEntity: "acceptance-dossier", targetEntityId: dossier.id, username: currentActor.username, beforeFacts: { status: dossier.status, projectStatus: PROJECT_STATUSES.executing }, afterFacts: { ...facts, projectStatus: PROJECT_STATUSES.pendingAcceptance } });
-      // CV phụ trách chuẩn bị hội đồng nghiệm thu; đề tài chưa có CV phụ trách thì báo TB đang hoạt động.
       const officer = await this.projects.currentOfficer(tx, project.id);
       const recipients = officer ? [officer.officerUserId] : (await tx.user.findMany({ where: { systemRole: "RESEARCH_BOARD_HEAD", status: "active" }, select: { id: true } })).map((user: AnyRecord) => user.id);
       await notifyUsers(tx, { userIds: recipients, exclude: [currentActor.id], type: "acceptance-dossier.submitted", title: "Hồ sơ nghiệm thu đã được nộp", body: project.title, link: `/projects/${project.id}/acceptance-dossier`, sourceType: "acceptance_dossier", sourceId: dossier.id, idempotencyKey: `acceptance-dossier:${dossier.id}:v${dossier.version}` });
@@ -155,7 +151,6 @@ export class AcceptanceDossiersService {
     });
   }
 
-  /** Story 6.9 phần 3: TP, TB hoặc CV phụ trách trả hồ sơ đã nộp cho PI bổ sung; đề tài về `executing` tới khi PI nộp lại. */
   async requestSupplement(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.projects.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       await this.authorizeMutation(tx, currentActor, project, REQUEST_SUPPLEMENT);
@@ -172,13 +167,11 @@ export class AcceptanceDossiersService {
       await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "project.acceptance.request-supplement", fromStatus: PROJECT_STATUSES.pendingAcceptance, toStatus: PROJECT_STATUSES.executing, reason, beforeFacts: { status: PROJECT_STATUSES.pendingAcceptance }, afterFacts: { status: PROJECT_STATUSES.executing, dossierId: dossier.id } } });
       await new AuditLogService(tx).record({ action: "request-acceptance-dossier-supplement", result: "success", actorId: currentActor.id, targetEntity: "acceptance-dossier", targetEntityId: dossier.id, username: currentActor.username, reason, beforeFacts: { status: ACCEPTANCE_DOSSIER_SUBMITTED, version: dossier.version, projectStatus: PROJECT_STATUSES.pendingAcceptance }, afterFacts: { ...facts, projectStatus: PROJECT_STATUSES.executing } });
       const pi = (project.members ?? []).find((member: AnyRecord) => member.participationRole === "TOPIC_PI" && member.userId && isRelationshipActiveAt(member, now));
-      // Không chép lý do vào thông báo; PI đọc lý do trong hồ sơ.
       await notifyUsers(tx, { userIds: [pi?.userId], exclude: [currentActor.id], type: "acceptance-dossier.supplement-requested", title: "Hồ sơ nghiệm thu cần bổ sung", body: project.title, link: `/projects/${project.id}/acceptance-dossier`, sourceType: "acceptance_dossier", sourceId: dossier.id, idempotencyKey: `acceptance-dossier:${dossier.id}:supplement:v${updated.version}` });
       return this.view(tx, currentActor, project.id);
     });
   }
 
-  /** Thứ tự: quyền → trùng hồ sơ → trạng thái (cùng cách 10.3). */
   private async authorizeMutation(tx: any, actor: SafeUserContext, project: AnyRecord, action: string) {
     const { capability } = await this.projects.loadAuthorized(tx, actor, project.id);
     const denial = capabilityError(capability, action);
@@ -208,7 +201,6 @@ export class AcceptanceDossiersService {
     const sections = dossier.sections as AnyRecord;
     const request = dossier.status === ACCEPTANCE_DOSSIER_SUPPLEMENT ? await tx.projectHistory.findFirst({ where: { projectId, action: REQUEST_SUPPLEMENT }, orderBy: { createdAt: "desc" }, include: { actor: { select: { id: true, displayName: true } } } }) : null;
     const editable = EDITABLE_STATUSES.includes(dossier.status) && base.allowedActions.includes("acceptance-dossier.edit");
-    // Cùng luật xóa của files.service: PI xóa mọi tệp, người đóng góp chỉ tệp của mình, và chỉ khi còn nháp hoặc cần bổ sung.
     const contributes = EDITABLE_STATUSES.includes(dossier.status) && base.allowedActions.includes("acceptance-dossier.contribute");
     return {
       ...base,

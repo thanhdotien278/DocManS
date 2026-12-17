@@ -64,7 +64,6 @@ export class MailService {
     } finally { transporter.close(); }
   }
 
-  /** Gửi email HTML tuỳ chọn (trả về null nếu chưa cấu hình SMTP để caller ghi nhận trạng thái skipped). */
   async sendMail(to: string, subject: string, html: string) {
     const host = process.env.SMTP_HOST?.trim();
     const port = Number(process.env.SMTP_PORT ?? "587");

@@ -3,7 +3,7 @@ import { getApiBaseUrl } from "@/lib/session";
 import { isViewerAuthorizationV1, type PermissionActionV1, type ViewerAuthorizationV1 } from "@rtms/permissions";
 
 export type ProjectRecord = {
-  id: string; code?: string | null; origin?: "proposal" | "historical_import"; historicalYear?: number | null; importBatchId?: string | null; proposalId: string | null; title: string; status: string; startDate: string | null; endDate: string | null;
+  id: string; code?: string | null; origin?: "proposal" | "historical_import"; historicalYear?: number | null; importBatchId?: string | null; proposalId: string | null; title: string; status: string; startDate: string | null; endDate: string | null; createdAt?: string | null;
   proposalNatureCode?: string | null; researchFieldCode?: string | null; proposalTypeCode?: string | null;
   scope: Record<string, unknown>; plan: Record<string, unknown> | null;
   progress?: { plannedPercent: number; actualPercent: number; spi: number; health: "on_track" | "at_risk" | "delayed" | "completed"; totalMilestones: number; completedMilestones: number; overdueMilestones: number; maxDaysOverdue: number; lateReports: number } | null;
@@ -50,7 +50,7 @@ const ROLE_LABELS: Record<string, string> = { TOPIC_PI: "Chủ nhiệm đề tà
 const MEMBER_STATUS_LABELS: Record<string, string> = { ACTIVE: "Đang tham gia", ENDED: "Đã kết thúc" };
 const HISTORY_ACTION_LABELS: Record<string, string> = {
   "project.funding.record": "Ghi số liệu kinh phí", "project.funding-increase.submit": "Lập đề nghị nâng kinh phí", "project.funding-increase.return": "Trả lại đề nghị nâng kinh phí", "project.funding-increase.approve": "Ký đề nghị nâng kinh phí", "project.funding-increase.reject": "Từ chối đề nghị nâng kinh phí", "project.liquidation.submit": "Trình biên bản thanh lý", "project.liquidation.approve": "Ký biên bản thanh lý", "project.liquidation.reject": "Từ chối biên bản thanh lý",
-  "project.created": "Tạo đề tài", "project.historical.imported": "Nhập đề tài các năm trước", "project.historical-archive.upload": "Tải hồ sơ lưu trữ đề tài năm trước", "project.historical-archive.delete": "Xoá hồ sơ lưu trữ đề tài năm trước", "project.officer.assign": "Phân công chuyên viên", "project.officer.revoke": "Thu hồi phân công chuyên viên",
+  "project.created": "Tạo đề tài", "project.historical.imported": "Nhập đề tài các năm trước", "project.historical-archive.upload": "Tải hồ sơ lưu trữ đề tài năm trước", "project.historical-archive.metadata": "Cập nhật mô tả hồ sơ lưu trữ đề tài năm trước", "project.historical-archive.delete": "Xoá hồ sơ lưu trữ đề tài năm trước", "project.officer.assign": "Phân công chuyên viên", "project.officer.revoke": "Thu hồi phân công chuyên viên",
   "project.setup.configure": "Thiết lập mốc", "project.setup.confirm": "Xác nhận bắt đầu thực hiện", "project.plan.maintain": "Cập nhật mốc thường",
   "project.report.draft": "Tạo bản nháp báo cáo", "project.report.edit-draft": "Cập nhật báo cáo", "project.report.submit": "Nộp báo cáo",
   "project.report.review": "Bắt đầu xem xét báo cáo", "project.report.request-supplement": "Yêu cầu bổ sung báo cáo", "project.report.accept": "Chấp nhận báo cáo",
@@ -73,7 +73,6 @@ const HISTORY_ACTION_LABELS: Record<string, string> = {
   "irb-certificate.issue": "Cấp Giấy chứng nhận đạo đức (IRB)"
 };
 const REQUEST_ACTION_LABELS: Record<string, string> = { create: "Tạo yêu cầu", "edit-draft": "Cập nhật yêu cầu", submit: "Nộp yêu cầu", review: "Bắt đầu xem xét yêu cầu", validate: "Kiểm tra hành chính", prepare: "Lập tờ trình", "request-supplement": "Yêu cầu bổ sung", approve: "Phê duyệt", reject: "Từ chối", withdraw: "Rút yêu cầu" };
-// Unknown codes fall back to the raw value so new states stay visible instead of blank.
 export const projectStatusLabel = (value: string) => PROJECT_STATUS_LABELS[value] ?? value;
 export const reportStatusLabel = (value: string) => REPORT_STATUS_LABELS[value] ?? value;
 export const requestStatusLabel = (value: string) => REQUEST_STATUS_LABELS[value] ?? value;
@@ -92,24 +91,30 @@ export function projectCapability(project: ProjectRecord) {
 }
 
 export function canProject(project: ProjectRecord, action: PermissionActionV1) { return !!projectCapability(project)?.allowedActions.includes(action); }
-// Per-item actions computed by the API for this viewer and this report/request.
 export function canItem(item: { allowedActions?: PermissionActionV1[] }, action: PermissionActionV1) { return !!item.allowedActions?.includes(action); }
 export function projectDenial(project: ProjectRecord, action: PermissionActionV1) { return projectCapability(project)?.blockedActions.find((item) => item.action === action)?.reason ?? "Quyền thao tác chưa được xác minh. Vui lòng tải lại."; }
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(`${getApiBaseUrl()}${path}`, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });
   const body = await response.json().catch(() => ({}));
-  // Keep the full error body so callers can read extra fields (e.g. READINESS_INCOMPLETE missing lists).
   if (!response.ok) throw Object.assign(new Error(typeof body.message === "string" ? body.message : "Không thể xử lý thao tác đề tài."), { code: body.code as string | undefined, status: response.status, body });
   return body as T;
 }
 
-export async function listProjects(filters?: { overdue?: boolean; approaching?: boolean }) {
+export type ProjectListFilters = { overdue?: boolean; approaching?: boolean; origin?: "proposal" | "historical_import"; year?: number };
+
+export async function listProjectsWithMeta(filters?: ProjectListFilters) {
   const query = new URLSearchParams();
   if (filters?.overdue !== undefined) query.set("overdue", String(filters.overdue));
   if (filters?.approaching !== undefined) query.set("approaching", String(filters.approaching));
-  const result = await json<{ projects: ProjectRecord[] }>(`/projects${query.size ? `?${query}` : ""}`);
-  return result.projects;
+  if (filters?.origin) query.set("origin", filters.origin);
+  if (filters?.year !== undefined) query.set("year", String(filters.year));
+  const result = await json<{ projects: ProjectRecord[]; canImportHistorical?: boolean }>(`/projects${query.size ? `?${query}` : ""}`);
+  return { projects: result.projects, canImportHistorical: Boolean(result.canImportHistorical) };
+}
+
+export async function listProjects(filters?: ProjectListFilters) {
+  return (await listProjectsWithMeta(filters)).projects;
 }
 
 export async function getProject(id: string) { return (await json<{ project: ProjectRecord }>(`/projects/${id}`)).project; }
@@ -133,6 +138,20 @@ export async function uploadProjectFile(project: ProjectRecord, file: File, purp
   return body.file as { id: string; fileName: string };
 }
 
+export async function updateProjectFile(project: ProjectRecord, fileId: string, description: string | null) {
+  const capability = projectCapability(project);
+  if (!capability) throw new Error("Ngữ cảnh quyền không hợp lệ. Vui lòng tải lại.");
+  const response = await apiFetch(`${getApiBaseUrl()}/files/${encodeURIComponent(fileId)}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ description: description?.trim() ? description.trim() : null, contextVersion: capability.contextVersion })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.message === "string" ? body.message : "Không thể cập nhật mô tả tệp.");
+  return body;
+}
+
 export async function deleteProjectFile(project: ProjectRecord, fileId: string) {
   const capability = projectCapability(project);
   if (!capability) throw new Error("Ngữ cảnh quyền không hợp lệ. Vui lòng tải lại.");
@@ -150,7 +169,7 @@ export async function deleteProjectFile(project: ProjectRecord, fileId: string) 
 export async function getProjectFunding(id: string) { return (await json<{ funding: FundingView }>(`/projects/${id}/funding`)).funding; }
 
 export function projectFileUrl(fileId: string) { return `${getApiBaseUrl()}/files/${fileId}/download`; }
-export async function listProjectFiles(id: string) { return (await json<{ files: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; uploadedByName?: string | null; filePurpose: string; sizeBytes?: number; createdAt?: string; canDelete?: boolean }> }>(`/files?relatedEntityType=approved_project&relatedEntityId=${encodeURIComponent(id)}`)).files; }
+export async function listProjectFiles(id: string) { return (await json<{ files: Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; uploadedByName?: string | null; filePurpose: string; sizeBytes?: number; createdAt?: string; canEdit?: boolean; canDelete?: boolean }> }>(`/files?relatedEntityType=approved_project&relatedEntityId=${encodeURIComponent(id)}`)).files; }
 
 export type HistoricalImportMeta = {
   canImport: boolean;
@@ -235,7 +254,6 @@ export async function commitHistoricalExcel(file: File, mode: "all_or_nothing" |
   return body as HistoricalExcelCommitResponse;
 }
 
-// Story 10.3 — hồ sơ đạo đức (IRB). Capability của view chỉ gồm các action `ethics-dossier.*`.
 export type EthicsSections = {
   subjects: { types: string[]; sampleSize: number | null; description: string };
   methods: string; riskBenefit: string; consent: { mode: "required" | "waived"; text: string }; dataProtection: string; commitment: boolean;
@@ -268,14 +286,12 @@ export const ETHICS_SECTION_LABELS: Record<string, string> = { subjects: "1. Đ�
 export const ETHICS_FILE_LABELS: Record<string, string> = { ETHICS_APPLICATION: "Đơn đề nghị xét duyệt đạo đức", ETHICS_PROTOCOL: "Đề cương nghiên cứu", ETHICS_CONSENT: "Bản cung cấp thông tin và phiếu chấp thuận", ETHICS_DATA_TOOL: "Công cụ thu thập số liệu", ETHICS_OTHER: "Tài liệu khác" };
 export const ETHICS_SUBJECT_LABELS: Record<string, string> = { human: "Người", animal: "Động vật", biospecimen: "Mẫu sinh phẩm", secondary_data: "Dữ liệu thứ cấp" };
 export const ethicsDossierStatusLabel = (value: string) => value === "submitted" ? "Đã nộp" : value === "supplement_requested" ? "Cần bổ sung" : value === "draft" ? "Nháp" : value;
-/** Ngày mai theo múi giờ Việt Nam (YYYY-MM-DD), dùng cho thuộc tính `min` của hạn bổ sung. */
 export function tomorrowVietnamIsoDate(at = new Date()): string {
   const vnToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
   const next = new Date(`${vnToday}T00:00:00.000Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().slice(0, 10);
 }
-// Dùng chung cho mọi view hồ sơ (đạo đức, nghiệm thu) có allowedActions/blockedActions riêng.
 type DossierActions = Pick<EthicsDossierView, "allowedActions" | "blockedActions">;
 export const ethicsCan = (view: DossierActions, action: string) => view.allowedActions.includes(action);
 export const ethicsDenial = (view: DossierActions, action: string) => view.blockedActions.find((item) => item.action === action)?.reason ?? "Quyền thao tác chưa được xác minh. Vui lòng tải lại.";
@@ -300,7 +316,6 @@ export async function uploadEthicsFile(dossierId: string, file: File, purpose: s
 }
 export async function deleteEthicsFile(fileId: string, contextVersion: unknown) { await json(`/files/${fileId}`, { method: "DELETE", body: JSON.stringify({ contextVersion }) }); }
 
-// Story 6.8 — hồ sơ nghiệm thu. Capability của view chỉ gồm các action `acceptance-dossier.*`.
 export type AcceptanceProduct = { name: string; type: string; description: string };
 export type AcceptanceSections = { results: string; products: AcceptanceProduct[]; summary: string; milestoneNotes: Record<string, string> };
 export type AcceptanceSectionKey = keyof AcceptanceSections;
@@ -331,7 +346,6 @@ export async function submitAcceptanceDossier(projectId: string, contextVersion:
 export async function requestAcceptanceSupplement(projectId: string, reason: string, responseDeadline: string, contextVersion: unknown) { return (await json<AcceptanceBody>(`${acceptancePath(projectId)}/supplement`, { method: "POST", body: JSON.stringify({ reason, responseDeadline, contextVersion }) })).acceptanceDossier; }
 export const uploadAcceptanceFile =(dossierId: string, file: File, purpose: string, contextVersion: unknown) => uploadEthicsFile(dossierId, file, purpose, contextVersion, "acceptance_dossier");
 
-// Story 6.9 — hội đồng nghiệm thu. Capability của view chỉ gồm các action `acceptance-council.*`.
 export type AcceptanceCouncilRole = "council_chair" | "council_secretary" | "committee_member";
 export type AcceptanceCouncilMember = {
   id: string; userId: string; displayName: string; username: string; unit: string; councilRole: AcceptanceCouncilRole; councilRoleLabel: string;
@@ -365,7 +379,6 @@ export async function listMyAcceptanceSeats() { return (await json<{ seats: Acce
 export async function acceptanceCouncilCandidates(projectId: string, query: string) { return (await json<{ users: Array<{ id: string; displayName: string; username: string; unit: string | null }> }>(`${councilPath(projectId)}/candidates?q=${encodeURIComponent(query)}`)).users; }
 export async function inviteAcceptanceMember(projectId: string, userId: string, councilRole: AcceptanceCouncilRole, contextVersion: unknown) { return (await post(`${councilPath(projectId)}/members`, { userId, councilRole, contextVersion })).acceptanceCouncil; }
 export async function revokeAcceptanceMember(projectId: string, memberId: string, reason: string, contextVersion: unknown) { return (await post(`${councilPath(projectId)}/members/${memberId}/revoke`, { reason, contextVersion })).acceptanceCouncil; }
-// Từ chối trả `{ memberId, invitationStatus: "declined" }`: người từ chối mất ghế nên không còn view.
 export async function respondAcceptanceInvitation(projectId: string, memberId: string, decision: "accept" | "decline", reason?: string) { return (await post(`${councilPath(projectId)}/members/${memberId}/respond`, { decision, reason })).acceptanceCouncil; }
 export async function submitAcceptanceCouncil(projectId: string, note: string, contextVersion: unknown) { return (await post(`${councilPath(projectId)}/submit`, { note: note || undefined, contextVersion })).acceptanceCouncil; }
 export async function decideAcceptanceCouncil(projectId: string, decision: "approve" | "reject", reason: string, contextVersion: unknown, decisionNumber?: string) { return (await post(`${councilPath(projectId)}/${decision}`, { reason: reason || undefined, decisionNumber: decisionNumber?.trim() || undefined, contextVersion })).acceptanceCouncil; }

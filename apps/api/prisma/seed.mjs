@@ -21,9 +21,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: databaseUrl, options: `-c search_path=${databaseSchema}` }, { schema: databaseSchema })
 });
 
-// Demo/local seed accounts. All seeded users share the password "1234"
-// (scrypt-hashed below, salt = user id, matching apps/api/src/auth/password.service.ts).
-// This is for local development and demos only — never use in production.
 const users = [
   {
     id: "user-admin",
@@ -187,15 +184,12 @@ const users = [
   }
 ];
 
-// Sinh viên mẫu cho phân hệ Sinh viên NCKH (cùng mật khẩu "1234"; hồ sơ sinh viên tạo bên dưới).
 const seedStudents = [["sv01", "Nguyễn Văn An", "SV2026001"], ["sv02", "Trần Thị Bình", "SV2026002"], ["sv03", "Lê Minh Châu", "SV2026003"]];
 for (const [username, displayName] of seedStudents) {
   const id = `user-student-${username}`;
   users.push({ id, username, passwordHash: `scrypt:${id}:${scryptSync("1234", id, 64).toString("hex")}`, displayName, status: "active", systemRole: "STUDENT_USER", unit: "Khoa Toán - Tin học" });
 }
 
-// Production: the accounts above share a public password, so they are created disabled. Only the admin
-// stays usable, with a password from SEED_ADMIN_PASSWORD and a forced change at first login.
 const isProduction = process.env.NODE_ENV === "production";
 if (isProduction) {
   const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "";
@@ -224,11 +218,6 @@ const organizationUnits = [
   ["org-external", "EXT", "Đơn vị ngoài"]
 ];
 
-// Scientific management staff operate the intake, supplement, assignment and consolidation flows
-// for the units they oversee, not only for their own department. Without this the seeded staff
-// accounts sit in Phòng KHQS while the seeded PI files under Khoa Toán - Tin học, so every
-// scope-checked staff action (ST-3.1 supplement, ST-3.2 assignment, ST-3.4 consolidation) is
-// refused and the demo cannot reach the approval step.
 const additionalOrganizationScopes = {
   "user-admin": ["org-bgq", "org-khqs", "org-bqlkhqs", "org-k30", "org-k81", "org-k82", "org-k84"],
   "user-leadership": ["org-hvqy", "org-khti", "org-khqs", "org-bqlkhqs", "org-k30", "org-k81", "org-k82", "org-k84"],
@@ -241,7 +230,6 @@ const additionalOrganizationScopes = {
   "user-deputy-head-rmdeputy": organizationUnits.filter(([id]) => id !== "org-external" && id !== "org-khqs").map(([id]) => id)
 };
 
-// Units published on hocvienquany.vn; kept out of `organizationUnits` so they do not widen seeded account scopes.
 const hvqyOrganizationUnits = JSON.parse(readFileSync(new URL("./hvqy-organization-units.json", import.meta.url), "utf8"));
 
 for (const [id, code, name] of [...organizationUnits, ...hvqyOrganizationUnits]) {
@@ -258,8 +246,6 @@ for (const user of users) {
     update: {
       username: user.username,
       usernameKey: user.username.toLowerCase(),
-      // displayName chỉ đặt khi tạo: sau đó đồng bộ theo họ tên trong lý lịch khoa học, seed chạy lại không ghi đè.
-      // passwordHash và status cũng chỉ đặt khi tạo: seed chạy lại không đưa mật khẩu mặc định hay tài khoản đã khóa trở lại.
       systemRole: user.systemRole,
       unit: user.unit
     },
@@ -337,7 +323,6 @@ if (existingOversightLink) {
   await prisma.researcherProfileAccountLink.create({ data: { researcherProfileId: oversightProfile.id, userId: "user-science-deputy-deputysci", status: "ACTIVE", effectiveFrom: new Date(), reason: "seed-oversight-account", createdById: "user-admin" } });
 }
 
-// Story 13.10: science-management demo accounts get their own INTERNAL CV profile. Create-only, name and unit only.
 for (const [userId, profileId] of [["user-staff", "profile-staff-rmhead"], ["user-staff-rmstaff1", "profile-staff-rmstaff1"], ["user-staff-rmstaff2", "profile-staff-rmstaff2"]]) {
   const user = users.find((candidate) => candidate.id === userId);
   await prisma.$transaction(async (tx) => {
@@ -390,7 +375,6 @@ const catalogs = [
   ["scoring-criterion", "scientific-value", "Giá trị khoa học"]
 ];
 
-// Loại đề tài bổ sung: bỏ qua nếu DB đã có mục cùng type và name (có thể nhập tay với mã khác).
 const extraProposalTypes = [
   ["student-research", "Đề tài Sinh viên / Học viên NCKH"],
   ["ministry-defense", "Đề tài cấp Bộ Quốc phòng"],
@@ -417,7 +401,6 @@ for (const [type, code, name] of catalogs) {
   });
 }
 
-// Create missing demo identities only; never undo profile edits, deactivation or unlinking.
 const researcherField = await prisma.catalogItem.findUniqueOrThrow({ where: { type_code: { type: "research-field", code: "military-medicine" } } });
 for (const user of users.filter((user) => ["RESEARCHER_INTERNAL_USER", "EXTERNAL_RESEARCHER_USER"].includes(user.systemRole))) {
   await prisma.$transaction(async (tx) => {
@@ -443,7 +426,6 @@ for (const user of users.filter((user) => ["RESEARCHER_INTERNAL_USER", "EXTERNAL
   });
 }
 
-// Story 13.7: demo CVs for int2 and ex1. Written once, only while the profile has no CV, so user edits are never overwritten.
 const demoCvs = JSON.parse(readFileSync(new URL("./demo-cvs.json", import.meta.url), "utf8"));
 for (const [profileId, demo] of Object.entries(demoCvs)) {
   await prisma.$transaction(async (tx) => {
@@ -524,7 +506,6 @@ await prisma.systemParameter.upsert({
   create: { key: "file_max_upload_mb", value: "10", label: "Dung lượng tệp tải lên tối đa (MB)" }
 });
 
-// Story 13.11: tự đăng ký mặc định tắt; update rỗng để không ghi đè lựa chọn của QT khi seed lại.
 await prisma.systemParameter.upsert({
   where: { key: "self_registration_enabled" },
   update: {},
@@ -567,9 +548,6 @@ await prisma.notificationTemplate.upsert({
   }
 });
 
-// Golden Flow 4 local demonstration. Stable IDs and create-only guards preserve changes
-// made while exercising the workflow, including decisions and report revisions.
-// Sample proposals and projects below are for local use only.
 if (isProduction) {
   await prisma.$disconnect();
   process.exit(0);
@@ -642,7 +620,6 @@ if (!await prisma.approvedProject.findUnique({ where: { id: "gf4-demo-project" }
   });
 }
 
-// Văn bản & biểu mẫu mẫu. Tệp nằm trên MinIO, nên thiếu MinIO thì bỏ qua văn bản đó thay vì tạo bản ghi không tải được.
 const sampleDocs = [
   {
     id: "doc-tt-05-2023",
@@ -748,7 +725,6 @@ if (process.env.MINIO_ENDPOINT && process.env.MINIO_ACCESS_KEY && process.env.MI
   const bucket = process.env.MINIO_BUCKET_NAME;
   for (const { sampleContent, ...doc } of sampleDocs) {
     const storageObjectKey = `scientific-documents/${doc.id}/${doc.fileName}`;
-    // latin1: giữ nguyên từng byte của chữ ký ZIP trong nội dung mẫu.
     const buffer = Buffer.from(sampleContent, "latin1");
     try {
       if (!(await minio.bucketExists(bucket))) await minio.makeBucket(bucket, process.env.MINIO_REGION?.trim() || "us-east-1");
@@ -757,7 +733,6 @@ if (process.env.MINIO_ENDPOINT && process.env.MINIO_ACCESS_KEY && process.env.MI
       console.warn(`Bỏ qua văn bản mẫu ${doc.documentNumber}: không ghi được tệp lên MinIO (${error.message}).`);
       continue;
     }
-    // update rỗng: seed chạy lại không ghi đè chỉnh sửa hay khôi phục văn bản người quản lý đã xoá.
     await prisma.scientificDocument.upsert({
       where: { id: doc.id },
       update: {},

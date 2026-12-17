@@ -72,7 +72,6 @@ const CATEGORY_KEYS = Object.keys(CATEGORIES) as CategoryKey[];
 const MANAGER_ROLES = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"];
 const CATALOG_MANAGER_ROLES = ["RESEARCH_MANAGEMENT_STAFF", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"];
 
-// Nhóm hiển thị gộp các phân loại cũ của API (văn bản QPPL, mẫu thuyết minh, mẫu đánh giá...) vào năm mục.
 function categoryKey(category: string): CategoryKey {
   if (category === "LEGAL_DOCUMENT") return "LAW_REGULATION";
   if (["DOCUMENT_TEMPLATE", "FORM_TEMPLATE", "PROPOSAL_TEMPLATE", "EVALUATION_TEMPLATE"].includes(category)) return "DOCUMENT_TEMPLATE";
@@ -255,7 +254,6 @@ export function ScientificDocumentsPanel() {
       const items = await listScientificDocuments({ status: "ACTIVE" });
       if (activeCacheRequestId.current === reqId) setActiveDocsCache(items);
     } catch {
-      // Giữ danh sách dự phòng hiện có nếu gọi phụ thất bại.
     }
   }, [canManage]);
 
@@ -525,7 +523,6 @@ export function ScientificDocumentsPanel() {
       data.delete("file");
       data.delete("changeNote");
     }
-    // Giữ phân loại gốc khi người dùng không đổi mục hiển thị (nhiều phân loại cùng thuộc "Mẫu văn bản" hoặc "QPPL").
     if (form.document && categoryKey(form.document.category) === data.get("category")) {
       data.set("category", form.document.category);
     }

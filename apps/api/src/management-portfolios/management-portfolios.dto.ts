@@ -29,7 +29,6 @@ function readNullableCatalogCode(value: unknown, field: string): string | null {
   return readCode(trimmed, field);
 }
 
-/** Chuẩn hoá payload tạo mảng phụ trách: trim và đưa chuỗi rỗng về `null`. */
 export function normalizeCreateManagementPortfolioInput(value: unknown): NormalizedCreateManagementPortfolioDto {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new BadRequestException({ message: PORTFOLIO_VALIDATION_MESSAGE });

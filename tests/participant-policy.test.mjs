@@ -35,7 +35,6 @@ describe("D-041 participant policy", () => {
     assert.throws(() => parseParticipantPolicyValue({ RESEARCH_BOARD_HEAD: { pi: true, view: true } }), /PARTICIPANT_POLICY_INVALID|Thiếu/);
     assert.throws(() => parseParticipantPolicyValue({ ...configured, RESEARCH_MANAGEMENT_DEPUTY_HEAD: { pi: true, view: true } }));
     assert.throws(() => parseParticipantPolicyValue({ ...configured, RESEARCH_MANAGEMENT_HEAD: { pi: true, view: false, manage: true, approve: true } }));
-    // Ghi mới luôn đủ ba khóa.
     assert.throws(() => parseParticipantPolicyValue({ ...configured, RESEARCH_MANAGEMENT_HEAD: { pi: true, view: false } }), /PARTICIPANT_POLICY_INVALID|ba giá trị/);
   });
 
@@ -49,7 +48,6 @@ describe("D-041 participant policy", () => {
     assert.deepEqual(participantPolicyFor({ systemRole: "RESEARCH_MANAGEMENT_DEPUTY_HEAD" }, managing("RESEARCH_MANAGEMENT_HEAD")), { pi: true, view: false, manage: false });
     assert.deepEqual(participantPolicyFor({ systemRole: "LEADERSHIP_APPROVAL_AUTHORITY" }, managing("RESEARCH_MANAGEMENT_HEAD")), { pi: true, view: false, manage: false });
     assert.deepEqual(participantPolicyFor({ systemRole: "RESEARCH_BOARD_HEAD" }, undefined), { pi: true, view: false, manage: false });
-    // "Phụ trách" kéo theo "Xem".
     assert.deepEqual(participantPolicyFor({ systemRole: "RESEARCH_MANAGEMENT_HEAD" }, managing("RESEARCH_MANAGEMENT_HEAD")), { pi: true, view: true, manage: true });
   });
 
@@ -73,13 +71,10 @@ describe("D-041 participant policy", () => {
     const on = tx(managing("RESEARCH_BOARD_HEAD"));
     assert.equal((await resolveManagerConflict(on, resolvers(clean), tb, "p-1", "save-evaluation-summary")).conflicted, false);
     assert.deepEqual(on.audits.map((row) => [row.action, row.actorId, row.targetEntity, row.targetEntityId, row.afterFacts.operation]), [["participant-waiver-used", "tb-1", "research-proposal", "p-1", "save-evaluation-summary"]]);
-    // Nhánh hiển thị (không truyền thao tác) không ghi audit.
     assert.equal((await resolveManagerConflict(on, resolvers(clean), tb, "p-1")).conflicted, false);
     assert.equal(on.audits.length, 1);
-    // Đã phản biện hoặc lịch sử phản biện không xác định vẫn chặn.
     assert.equal((await resolveManagerConflict(on, resolvers({ ...clean, hasPersistedReview: true }), tb, "p-1", "x")).conflicted, true);
     assert.equal((await resolveManagerConflict(on, resolvers({ ...clean, unresolved: true }), tb, "p-1", "x")).conflicted, true);
-    // GĐ ngoài TP/TB/CV: không bao giờ được miễn.
     assert.equal((await resolveManagerConflict(on, resolvers(clean), { id: "gd", systemRole: "LEADERSHIP_APPROVAL_AUTHORITY" }, "p-1", "x")).conflicted, true);
     assert.equal(on.audits.length, 1);
   });
@@ -95,7 +90,6 @@ describe("D-041 participant policy", () => {
     const tp = { id: "tp-1", username: "tp", systemRole: "RESEARCH_MANAGEMENT_HEAD" };
     assert.deepEqual(await resolveApprovalActions(tx(configured), tp, row), { advance: false, return: false });
     assert.deepEqual(await resolveApprovalActions(tx(managing("RESEARCH_MANAGEMENT_HEAD")), tp, row), { advance: true, return: true });
-    // Vẫn cấm tự rà soát tờ trình do mình lập.
     const own = { ...row, submittedById: "tp-1" };
     await assert.rejects(advanceApprovalSubmission(tx(managing("RESEARCH_MANAGEMENT_HEAD"), own), tp, "s-1", { expectedStage: "HEAD_REVIEW" }), (error) => error.response?.code === "APPROVAL_SELF_REVIEW");
   });
@@ -131,20 +125,15 @@ describe("D-041 participant policy", () => {
     assert.equal(code(projectProposalViewerAuthorizationV1(input)), "CONFLICT_DENIED");
     const viewing = projectProposalViewerAuthorizationV1({ ...input, participantView: true });
     assert.ok(viewing.allowedActions.includes("proposal.review.progress.read"));
-    // "Xem" chỉ mở đọc: thao tác quản lý vẫn bị chặn do tham gia.
     assert.equal(viewing.blockedActions.find((item) => item.action === "proposal.review.consolidate")?.code, "CONFLICT_DENIED");
-    // Không vượt quyền đọc gốc: CV không phụ trách vẫn bị chặn.
     assert.equal(code(projectProposalViewerAuthorizationV1({ ...input, participantView: true, managementOfficer: { resolved: true, officer: null } })), "ACTION_NOT_GRANTED");
 
-    // "Phụ trách": thao tác quản lý không còn chặn do tham gia; chấm điểm vẫn chặn.
     const managingCapability = projectProposalViewerAuthorizationV1({ ...input, participantView: true, participantManage: true, evaluationSummaryStatus: "draft", completenessCheckCompleted: true, allReviewsSubmitted: true });
     assert.ok(managingCapability.allowedActions.includes("proposal.review.consolidate"));
     assert.equal(managingCapability.blockedActions.find((item) => item.action === "proposal.review.submit")?.code, "CONFLICT_DENIED");
-    // Xung đột phản biện vẫn chặn khi Phụ trách bật.
     const reviewed = projectProposalViewerAuthorizationV1({ ...input, participantManage: true, reviewAccess: { isAssignedReviewer: false, hasPersistedReview: true }, evaluationSummaryStatus: "draft", completenessCheckCompleted: true, allReviewsSubmitted: true });
     assert.equal(reviewed.blockedActions.find((item) => item.action === "proposal.review.consolidate")?.code, "CONFLICT_DENIED");
 
-    // TP là người tham gia: giao CV phụ trách và mời hội đồng mở khi Phụ trách bật.
     const head = { ...input, actor: { id: "tp-1", username: "tp", systemRole: "RESEARCH_MANAGEMENT_HEAD", organizationScopes: [{ id: "org-1" }] }, completenessCheckCompleted: true, reviewAccess: { isAssignedReviewer: false, hasReviewConflict: false, hasPersistedReview: false } };
     const headCode = (capability, action) => capability.blockedActions.find((item) => item.action === action)?.code;
     for (const action of ["proposal.management-officer.assign", "proposal.review.assign"]) {
@@ -194,14 +183,13 @@ describe("D-041 participant policy", () => {
     await assert.rejects(setup(false).service.assignManagementOfficer(tp, "p-1", input), (error) => error.response?.code === "CONFLICT_DENIED");
     const on = setup(true);
     await on.service.assignManagementOfficer(tp, "p-1", input);
-    // An unsubmitted draft is not in the workflow yet, so no officer (and no officer read access) is assigned to it.
     await assert.rejects(setup(true, {}, "draft").service.assignManagementOfficer(tp, "p-1", input), (error) => error.response?.code === "WORKFLOW_STATE_DENIED");
     assert.deepEqual(on.audits.filter((row) => row.action === "participant-waiver-used").map((row) => row.afterFacts.operation), ["assign-proposal-management-officer"]);
     await assert.rejects(setup(true, { hasPersistedReview: true }).service.assignManagementOfficer(tp, "p-1", input), (error) => error.response?.code === "CONFLICT_DENIED");
   });
 
   it("pi=false blocks only new participation: new draft, newly added proposal member, newly added project member", async () => {
-    const policyRow = { value: JSON.stringify(configured) }; // CV.pi = false
+    const policyRow = { value: JSON.stringify(configured) };
     const cv = { id: "cv-1", username: "cv", systemRole: "RESEARCH_MANAGEMENT_STAFF", researcherProfileId: "rp-1", organizationScopes: [] };
     const users = { "cv-1": "RESEARCH_MANAGEMENT_STAFF", "tb-1": "RESEARCH_BOARD_HEAD" };
     const prisma = {
@@ -213,7 +201,6 @@ describe("D-041 participant policy", () => {
     proposals.transactional = true;
     await assert.rejects(proposals.createDraft(cv, {}), (error) => error.response?.code === "ACTION_NOT_GRANTED");
     await assert.rejects(proposals.assertNewMembersMayParticipate("p-1", new Set(["cv-1"])), (error) => error.response?.code === "PARTICIPANT_ROLE_DENIED");
-    // CV đã là thành viên đang hiệu lực thì giữ nguyên; TB vẫn được thêm.
     await proposals.assertNewMembersMayParticipate("p-1", new Set(["cv-existing", "tb-1"]));
 
     const projects = new ApprovedProjectsService(prisma, {});

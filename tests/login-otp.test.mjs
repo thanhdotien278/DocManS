@@ -124,14 +124,12 @@ describe("xác thực hai lớp qua thư (apps/api/src/auth/login-otp.ts)", () =
     const firstCode = readCode(sent[0].html);
     await assert.rejects(() => service.resend(challengeId, async () => user), (error) => error instanceof HttpException && error.getStatus() === 429);
 
-    // Sau 60 giây: gửi lại thành công, mã cũ vô hiệu, mã mới dùng được.
     rows.get(challengeId).lastSentAt = new Date(Date.now() - 61_000);
     await service.resend(challengeId, async () => user);
     assert.equal(sent.length, 2);
     const secondCode = readCode(sent[1].html);
     await assert.rejects(() => service.verify(challengeId, firstCode), UnauthorizedException);
 
-    // Gửi song song 2 yêu cầu tại cùng thời điểm: chỉ 1 yêu cầu chiếm được chỗ và gửi thư.
     rows.get(challengeId).lastSentAt = new Date(Date.now() - 61_000);
     const parallel = await Promise.allSettled([
       service.resend(challengeId, async () => user),
@@ -141,15 +139,12 @@ describe("xác thực hai lớp qua thư (apps/api/src/auth/login-otp.ts)", () =
     assert.equal(parallel.filter((item) => item.status === "rejected").length, 1);
     assert.equal(sent.length, 3);
 
-    // Đổi mật khẩu (credentialVersion tăng) thì không resend được challenge cũ.
     rows.get(challengeId).lastSentAt = new Date(Date.now() - 61_000);
     await assert.rejects(() => service.resend(challengeId, async () => ({ ...user, credentialVersion: 4 })), UnauthorizedException);
 
-    // Quá 5 lần gửi bị chặn 429.
     rows.get(challengeId).sendCount = 5;
     await assert.rejects(() => service.resend(challengeId, async () => user), (error) => error instanceof HttpException && error.getStatus() === 429);
 
-    // Lượt đã sai đủ 5 lần không thể hồi sinh bằng resend; mã mới ở lượt khác mới dùng được.
     const { challengeId: exhaustedId } = await service.start(user, {});
     for (let i = 0; i < 5; i += 1) await assert.rejects(() => service.verify(exhaustedId, "000000"), UnauthorizedException);
     rows.get(exhaustedId).lastSentAt = new Date(Date.now() - 61_000);

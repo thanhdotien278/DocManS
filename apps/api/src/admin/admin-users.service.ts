@@ -132,16 +132,10 @@ export class AdminUsersService {
     });
   }
 
-  /** Danh mục loại đơn vị và chức danh của từng loại (cho giao diện quản trị). */
   listPositionCatalog() {
     return UNIT_TYPES.map((type) => ({ code: type, label: UNIT_TYPE_LABELS[type], positions: UNIT_POSITIONS[type] }));
   }
 
-  /**
-   * Gán chức danh cho tài khoản (thay toàn bộ danh sách). Mỗi đơn vị một chức danh; được kiêm nhiệm nhiều đơn
-   * vị; chức danh phải đúng loại đơn vị và còn chỗ (Viện: 1 Giám đốc, 5 Phó Giám đốc; Phòng/Khoa/Bộ môn: 1 trưởng,
-   * 2 phó). Đơn vị được khoá trong giao dịch nên hai lần gán đồng thời không vượt số lượng.
-   */
   async setUserPositions(actor: SafeUserContext, userId: string, input: { positions?: unknown }) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException({ message: "Không tìm thấy người dùng." });
@@ -240,7 +234,6 @@ export class AdminUsersService {
     }
     if (input.unitType !== undefined) {
       data.unitType = this.readUnitType(input.unitType);
-      // Đổi loại đơn vị không được làm chức danh đang có mất nghĩa (ví dụ Viện → Khoa khi đang có Giám đốc).
       const held = this.prisma.unitPosition
         ? await this.prisma.unitPosition.findMany({ where: { organizationUnitId: unitId }, select: { positionCode: true } })
         : [];
@@ -291,7 +284,6 @@ export class AdminUsersService {
           usernameKey: username,
           displayName,
           passwordHash,
-          // The administrator knows this password, so the owner must replace it at first login.
           mustChangePassword: true,
           status: "active",
           systemRole,
@@ -357,7 +349,6 @@ export class AdminUsersService {
 
     if (input.displayName !== undefined) {
       data.displayName = readText(input.displayName, "displayName");
-      // Tài khoản đã liên kết lý lịch khoa học: tên hiển thị luôn lấy theo lý lịch khoa học.
       if (existing.researcherProfile) {
         const expectedName = formatResearcherDisplayName(existing.researcherProfile);
         if (data.displayName !== expectedName && data.displayName !== existing.displayName) {
@@ -373,7 +364,6 @@ export class AdminUsersService {
     let newRole: SystemRole | undefined;
 
     if (input.status !== undefined) {
-      // Tài khoản tự đăng ký chỉ được kích hoạt hoặc từ chối qua luồng duyệt đăng ký (tạo hồ sơ, gán đơn vị).
       if (existing.status === "pending_approval" || existing.status === "pending_email_verification") {
         throw new ConflictException({ message: "Tài khoản đang chờ duyệt đăng ký; hãy xử lý tại mục Yêu cầu đăng ký." });
       }
@@ -422,7 +412,6 @@ export class AdminUsersService {
       const credentialEmail = await this.readCredentialEmail(input.credentialEmail, userId);
       if (credentialEmail !== existing.credentialEmail) {
         data.credentialEmail = credentialEmail;
-        // Thư công vụ nhận mã xác thực hai lớp và đăng nhập được bằng thư: đổi thư luôn ghi nhật ký.
         auditEvents.push({ action: "admin-user-email-change", before: { credentialEmail: existing.credentialEmail }, after: { credentialEmail } });
       }
     }
@@ -454,7 +443,6 @@ export class AdminUsersService {
         }
       });
 
-      // QT đã phân loại vai trò: bỏ tài khoản khỏi báo cáo migration 7 → 10 vai trò.
       if (newRole) await tx.systemRoleMigrationIssue.deleteMany({ where: { userId } });
 
       if (organizationUnit) {
@@ -498,7 +486,6 @@ export class AdminUsersService {
     return this.authService.initiatePasswordReset(actor, userId, context);
   }
 
-  // TB chỉ có một người giữ; unique index users_single_active_board_head là chốt cuối khi tranh chấp đồng thời.
   private async assertNoOtherActiveBoardHead(exceptUserId?: string) {
     const other = await this.prisma.user.findFirst({
       where: { systemRole: "RESEARCH_BOARD_HEAD", status: "active", ...(exceptUserId ? { id: { not: exceptUserId } } : {}) },
@@ -518,7 +505,6 @@ export class AdminUsersService {
     return systemRole as SystemRole;
   }
 
-  /** Tài khoản Sinh viên chỉ sinh ra từ tự đăng ký (kèm hồ sơ sinh viên); không đổi vai trò qua lại. */
   private assertNotStudentRole(systemRole: string | null) {
     if (systemRole === "STUDENT_USER") throw new BadRequestException({ message: "Tài khoản Sinh viên do sinh viên tự đăng ký; không tạo hoặc đổi vai trò tại đây." });
   }
@@ -570,7 +556,6 @@ export class AdminUsersService {
     return status;
   }
 
-  /** Thư công vụ: đăng nhập được bằng thư và nhận mã xác thực hai lớp, nên không được trùng tài khoản khác. */
   private async readCredentialEmail(value: unknown, userId?: string) {
     const email = readText(value, "credentialEmail", 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException({ message: "Thư công vụ không hợp lệ." });

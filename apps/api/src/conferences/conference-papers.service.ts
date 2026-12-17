@@ -72,14 +72,12 @@ export class ConferencePapersService {
     };
   }
 
-  /** "Hội nghị của tôi": lời mời đã gửi tới tôi hoặc tôi đã nhận lời, kèm báo cáo của tôi. */
   async myConferences(actor: SafeUserContext) {
     const invitations = await this.prisma.conferenceInvitation.findMany({
       where: { userId: actor.id, status: { in: ["sent", "accepted"] }, conference: { status: { not: "draft" } } },
       include: { conference: { include: CONFERENCE_INCLUDE }, paper: { include: PAPER_INCLUDE } },
       orderBy: { createdAt: "desc" }
     });
-    // Chương trình đã chốt và kỷ yếu mới nhất: chỉ cho khách mời đã nhận lời.
     const acceptedIds = invitations.filter((invitation) => invitation.status === "accepted").map((invitation) => invitation.conferenceId);
     const [programs, proceedings] = acceptedIds.length ? await Promise.all([
       this.prisma.conferenceProgramVersion.findMany({ where: { conferenceId: { in: acceptedIds } }, orderBy: { versionNumber: "desc" } }),
@@ -111,7 +109,6 @@ export class ConferencePapersService {
     return paper;
   }
 
-  /** Người đọc được báo cáo: tác giả chính (lời mời còn hiệu lực) hoặc người đọc được bản quản lý của hội nghị. */
   private canRead(actor: SafeUserContext, paper: PaperRecord) {
     return (isPaperOwner(actor, paper) && paper.invitation.status === "accepted") || canReadConferenceManagement(actor, conferenceFacts(paper.conference));
   }
@@ -139,7 +136,6 @@ export class ConferencePapersService {
     let created: { id: string; versionNumber: number; toStatus: string };
     try {
       created = await this.prisma.$transaction(async (tx) => {
-        // Kho tệp không chung giao dịch: khoá hội nghị, đọc lại báo cáo rồi kiểm tra lại điều kiện trước khi ghi.
         await lockConference(tx, paper.conferenceId);
         const current = await tx.conferencePaper.findUnique({ where: { id: paper.id }, include: PAPER_INCLUDE });
         if (!current || iso(current.updatedAt) !== input.version) stale();
@@ -156,7 +152,6 @@ export class ConferencePapersService {
         }
         const versionNumber = (current.versions.filter((version) => version.kind === input.kind)[0]?.versionNumber ?? 0) + 1;
         const version = await tx.conferencePaperVersion.create({ data: { paperId: paper.id, kind: input.kind, versionNumber, title, abstractText: input.abstractText ?? null, authors: input.authors ?? (current.authors as Prisma.InputJsonValue), fileId: upload?.fileId ?? null, submittedById: actor.id } });
-        // Nộp bản mới cùng loại giải quyết yêu cầu sửa đang mở.
         const resolved = await tx.conferenceRevisionRequest.updateMany({ where: { paperId: paper.id, kind: input.kind, resolvedAt: null }, data: { resolvedAt: new Date(), resolvedVersionId: version.id } });
         const toStatus = paperStatusAfterSubmit(current.status, input.kind);
         await tx.conferencePaper.update({ where: { id: paper.id }, data: { status: toStatus, title, ...(input.authors ? { authors: input.authors } : {}) } });
@@ -194,7 +189,6 @@ export class ConferencePapersService {
     return { versionId: created.id, versionNumber: created.versionNumber, status: created.toStatus };
   }
 
-  /** Báo cáo viên rút bài, hoặc chuyên viên phụ trách huỷ bài (bắt buộc lý do). */
   async withdraw(actor: SafeUserContext, paperId: string, input: VersionedReasonDto) {
     const paper = await this.loadPaper(paperId);
     if (!this.canRead(actor, paper)) throw new NotFoundException({ message: "Không tìm thấy báo cáo." });
@@ -204,7 +198,6 @@ export class ConferencePapersService {
     if (!owner && !input.reason) throw new BadRequestException({ message: "Cần nêu lý do huỷ báo cáo." });
     if (!(PAPER_WITHDRAWABLE_STATUSES as string[]).includes(paper.status) || ["completed", "cancelled"].includes(paper.conference.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Báo cáo không còn rút được." });
     await this.prisma.$transaction(async (tx) => {
-      // Khoá như setSessionSlots để bài vừa rút không bị xếp lại vào phiên song song.
       await lockConference(tx, paper.conferenceId);
       const changed = await tx.conferencePaper.updateMany({ where: { id: paper.id, status: paper.status, updatedAt: new Date(input.version) }, data: { status: "withdrawn", withdrawReason: input.reason ?? null } });
       if (changed.count !== 1) stale();
@@ -219,7 +212,6 @@ export class ConferencePapersService {
     return { id: paper.id, status: "withdrawn" };
   }
 
-  /** Chuyên viên phụ trách yêu cầu sửa tóm tắt hoặc toàn văn (đã có bản nộp cùng loại), có hạn nộp lại. */
   async requestRevision(actor: SafeUserContext, paperId: string, input: RevisionRequestDto) {
     const paper = await this.loadPaper(paperId);
     if (!this.canRead(actor, paper)) throw new NotFoundException({ message: "Không tìm thấy báo cáo." });
@@ -232,7 +224,6 @@ export class ConferencePapersService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await lockConference(tx, paper.conferenceId);
-        // Đổi phiên bản báo cáo và kiểm tra đồng thời trước khi ghi yêu cầu sửa.
         const bumped = await tx.conferencePaper.updateMany({ where: { id: paper.id, status: paper.status, updatedAt: new Date(input.version) }, data: { updatedAt: new Date() } });
         if (bumped.count !== 1) stale();
         await tx.conferenceRevisionRequest.create({ data: { paperId: paper.id, kind: input.kind, reason: input.reason, dueAt: input.dueAt, requestedById: actor.id } });

@@ -12,10 +12,8 @@ export type AdminUser = {
   status: string;
   systemRole: string | null;
   unit: string;
-  /** Thư công vụ: đăng nhập bằng thư và nhận mã xác thực hai lớp. */
   credentialEmail?: string | null;
   organizationUnitId?: string;
-  /** Chức danh tại đơn vị (chỉ để hiển thị). */
   positions?: UserPosition[];
 };
 
@@ -32,7 +30,6 @@ export type OrganizationUnit = {
   name: string;
   status: string;
   parentId?: string | null;
-  /** INSTITUTE (Viện), DEPARTMENT (Phòng), FACULTY (Khoa), DIVISION (Bộ môn), OTHER. */
   unitType?: string;
   unitTypeLabel?: string;
   positions?: Array<{ userId: string; displayName: string; userStatus: string; positionCode: string; label: string }>;
@@ -239,13 +236,6 @@ export async function loadAdminConfig() {
 
 export async function updateSystemParameter(input: { key: string; value: string; label: string }) {
   return requestJson<{ parameter: SystemParameter }>("/config/system-parameters", {
-    method: "PUT",
-    body: JSON.stringify(input)
-  });
-}
-
-export async function updateNotificationTemplate(input: { key: string; subject: string; body: string }) {
-  return requestJson<{ template: NotificationTemplate }>("/config/notification-templates", {
     method: "PUT",
     body: JSON.stringify(input)
   });

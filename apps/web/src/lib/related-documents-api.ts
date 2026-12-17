@@ -102,7 +102,6 @@ export type UpdateRelatedDocumentPayload = {
   status?: RelatedDocumentStatus;
 };
 
-// Không đặt Content-Type mặc định để FormData tự sinh multipart boundary; JSON đặt tường minh theo hàm.
 async function request<T>(path: string, init: RequestInit | undefined, fallback: string): Promise<T> {
   let response: Response;
   try {

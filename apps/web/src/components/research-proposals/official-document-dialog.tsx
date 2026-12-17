@@ -15,7 +15,6 @@ export interface OfficialDocumentDialogProps {
   wordButtonLabel?: string;
 }
 
-/** Hộp thoại xem trước, in/PDF và xuất Word (.docx) cho các quyết định hành chính. */
 export function OfficialDocumentDialog({
   isOpen,
   onClose,

@@ -1,10 +1,3 @@
-/**
- * EP-03 in-memory Prisma tables shared by the proposal test suites.
- *
- * The suites each build their own fake `prisma` around a plain object store; this adds the four
- * evaluation tables (ST-3.2 .. ST-3.5) plus the extra `user` reads the evaluation services need, so
- * the same behaviour is not re-implemented per file.
- */
 
 function nextId(prefix, collection) {
   return `${prefix}-${collection.length + 1}`;
@@ -22,10 +15,6 @@ function matchesWhere(record, where = {}) {
   });
 }
 
-/**
- * @param store   the suite's mutable store object; the evaluation collections are created on it
- * @param accounts the user fixtures the suite uses, so relation `include`s can resolve display names
- */
 export function createEvaluationTables(store, accounts = []) {
   store.reviewAssignments ??= [];
   store.reviews ??= [];
@@ -203,7 +192,6 @@ export function createEvaluationTables(store, accounts = []) {
   };
 }
 
-/** `user.findFirst` for reviewer-candidate lookup, alongside whatever `user.findMany` a suite has. */
 export function createUserLookup(accounts) {
   return {
     async findFirst({ where }) {

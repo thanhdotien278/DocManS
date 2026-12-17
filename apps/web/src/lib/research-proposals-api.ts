@@ -3,7 +3,6 @@ import { getApiBaseUrl } from "@/lib/session";
 import type { RequiredPackageItem } from "@/lib/proposal-intake-periods-api";
 import { isViewerAuthorizationV1, type BlockedActionV1, type PermissionActionV1, type ViewerAuthorizationV1 } from "@rtms/permissions";
 
-/** Record-scoped participation role codes returned by the API. */
 export type ProposalParticipationRole = "PROPOSAL_PI" | "TOPIC_SECRETARY" | "TOPIC_MEMBER" | "none" | "unknown";
 export type ProposalTeamRole = "TOPIC_SECRETARY" | "TOPIC_MEMBER";
 
@@ -13,23 +12,15 @@ export type ProposalMember = {
   name: string;
   role: ProposalTeamRole;
   organization: string;
-  /** Set when the participant is linked to a system account; empty for external participants. */
   userId?: string;
-  /** Write-only alternative to `userId` — the API resolves it to an account. */
   username?: string;
-  /** Catalog researcher; the API fills name/organization/userId from this profile. Empty for manual rows. */
   researcherProfileId?: string;
-  /** UI-only: row is entered by hand (outside the catalog). Ignored by the API. */
   manual?: boolean;
   isAccountLinked?: boolean;
   participationRole?: ProposalParticipationRole;
   participationRoleLabel?: string;
 };
 
-/**
- * The viewer's role on this specific proposal, computed by the backend from the record
- * relationship. Never derive this from the account-level system role (UX-DR26).
- */
 export type ProposalViewerParticipation = {
   role: ProposalParticipationRole;
   label: string;
@@ -41,12 +32,10 @@ export type ProposalViewerParticipation = {
     conflicted: boolean;
     reasonCode: "no-conflict" | "participation" | "unresolved";
     reason: string;
-    /** Plain-language reason to show next to a blocked control (UX-DR27). */
     message: string;
   };
 };
 
-/** The persisted proposal workflow states (EP-02 intake/submission, EP-03 evaluation/approval). */
 export type ProposalWorkflowStatus =
   | "draft"
   | "submitted"
@@ -57,10 +46,6 @@ export type ProposalWorkflowStatus =
   | "approved"
   | "rejected";
 
-/**
- * The viewer's reviewer assignment on this specific proposal (ST-3.2). Like participation, it is
- * resolved from the assignment record — the `reviewer` account role grants nothing on its own.
- */
 export type ProposalViewerReviewAssignment = {
   isAssignedReviewer: boolean;
   assignmentId: string;
@@ -117,7 +102,6 @@ const RELATIONSHIP_LABELS: Record<string, string> = {
   ETHICS_REVIEWER_ASSIGNMENT: "Thành viên hội đồng đạo đức", TASK_ASSIGNEE: "Người được giao việc",
   PROPOSAL_MANAGEMENT_OFFICER: "Chuyên viên phụ trách hồ sơ", PROJECT_MANAGEMENT_OFFICER: "Chuyên viên phụ trách đề tài"
 };
-/** Nhãn nghiệp vụ cho quan hệ của người xem với hồ sơ; không bao giờ hiện mã quan hệ thô. */
 export const relationshipLabel = (type: string) => RELATIONSHIP_LABELS[type] ?? "Quan hệ khác";
 
 export type ProposalAttachment = {
@@ -192,7 +176,6 @@ export type ResearchProposal = {
     note?: string;
   };
   status: ProposalWorkflowStatus;
-  /** Vietnamese label for `status`, resolved by the backend so both apps read the same wording. */
   statusLabel?: string;
   submittedAt: string;
   submittedById: string;
@@ -209,7 +192,6 @@ export type ResearchProposal = {
   history?: ProposalHistoryEvent[];
   supplementRequests?: ProposalSupplementRequest[];
   requiredPackage?: RequiredPackageItem[];
-  /** Story 5.8: kết quả quyết định được công bố, không có ghi chú nội bộ; null khi chưa có quyết định. */
   publishedDecision?: PublishedReviewSummaryV1 | null;
   approvalDecision?: {
     decisionNumber: string;

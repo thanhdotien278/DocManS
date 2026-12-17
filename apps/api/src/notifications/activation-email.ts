@@ -5,7 +5,6 @@ export const ACTIVATION_SUBJECT = `${ACTIVATION_SENDER_NAME}: Kích hoạt tài 
 export const ACTIVATION_DEFAULT_PURPOSE = "Tài khoản của bạn trên Hệ thống quản lý nghiên cứu khoa học (DocManS) đã được tạo. Vui lòng thiết lập mật khẩu để kích hoạt tài khoản.";
 
 export type ActivationEmailValues = { displayName: string; activationUrl: string; purpose: string; expiresAt?: string; actionLabel?: string; ignoreNote?: string | null; username?: string };
-// expiresAt vắng = liên kết đăng nhập thường (không có hạn, không có cảnh báo chia sẻ token); ignoreNote null = bỏ dòng này.
 const ignoreNoteOf = (v: ActivationEmailValues) => v.ignoreNote === undefined ? DEFAULT_IGNORE_NOTE : v.ignoreNote;
 
 const DEFAULT_ACTION_LABEL = "Kích hoạt tài khoản";
@@ -13,7 +12,6 @@ const DEFAULT_IGNORE_NOTE = "Nếu bạn không yêu cầu tạo tài khoản, h
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-/** Giờ Việt Nam không có DST nên nhãn UTC+7 cố định là chính xác. */
 export function formatExpiry(date: Date) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(date).map((part) => [part.type, part.value]));
   return `${parts.hour}:${parts.minute} ngày ${parts.day}/${parts.month}/${parts.year} (giờ Việt Nam, UTC+7)`;

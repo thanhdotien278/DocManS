@@ -40,7 +40,6 @@ import {
   type ReviewAssignmentRecord
 } from "./proposal-evaluation-support.js";
 
-/** Tờ trình hội đồng gắn theo vòng nộp: nộp lại hồ sơ sinh hội đồng và tờ trình mới (spec §3.4). */
 const councilKey = (proposalId: string, roundId: string): ApprovalKey => ({ kind: "EVALUATION_COUNCIL", subjectType: "proposal", subjectId: proposalId, subjectRef: roundId });
 const COUNCIL_SIGNER = "DIRECTOR_OR_SCIENCE_DEPUTY";
 const COUNCIL_POSITIONS: ReviewAssignmentRole[] = ["council_chair", "reviewer", "committee_member", "council_secretary"];
@@ -48,12 +47,6 @@ const COUNCIL_STATUS_LABELS = { NOT_APPLICABLE: "Chưa áp dụng", FORMING: "Đ
 type CouncilStatus = keyof typeof COUNCIL_STATUS_LABELS;
 const SUMMARY_STATUS_LABELS: Record<string, string> = { draft: "Bản nháp tổng hợp", finalized: "Đã chốt bản tổng hợp", ready_for_approval: "Đã chuyển chờ phê duyệt" };
 
-/**
- * Hội đồng đánh giá = các hàng phân công của vòng hiện tại (không có model hội đồng riêng, spec §3.1).
- * Người có quyền theo cấu hình Admin (D-035) mời; CV³/TB¹/TP¹ lập tờ trình EVALUATION_COUNCIL khi đủ cơ cấu và mọi người đã nhận lời;
- * GĐ/PGĐ-KH ký trong cùng transaction đánh dấu `councilEstablishedAt`, và chỉ từ đó thành viên đã chấp nhận mới đọc được hồ sơ.
- * Trạng thái hội đồng là trạng thái suy ra, không lưu cột riêng.
- */
 @Injectable()
 export class ProposalEvaluationCouncilService {
   constructor(
@@ -103,7 +96,6 @@ export class ProposalEvaluationCouncilService {
     return filterCurrentRoundAssignments(rows, roundId);
   }
 
-  /** D-041 phần 2: "Phụ trách" bỏ qua xung đột do tham gia; `operation` (chỉ mutation) ghi audit khi dùng ngoại lệ. */
   private async actorConflicted(actor: SafeUserContext, proposalId: string, operation?: string) {
     return resolveManagerConflict(this.prisma, { participation: this.participation, reviewAccess: this.reviewAccess }, actor, proposalId, operation);
   }
@@ -116,13 +108,11 @@ export class ProposalEvaluationCouncilService {
     }
   }
 
-  /** Trạng thái hội đồng cho màn hình: backend quyết định nút nào được bấm và lý do khóa (spec §8.3). */
   async getCouncil(actor: SafeUserContext, proposalId: string) {
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
     const formation = await resolveCouncilFormationPermission(this.prisma, actor, proposal);
     const isManager = await assertProposalManagementWriteScope(this.prisma, actor, proposal).then(() => true, () => false);
     const isSigner = canSignApproval(actor, COUNCIL_SIGNER);
-    // D-041: "Xem" bật thì CV phụ trách là người tham gia vẫn đọc được hội đồng; cờ thao tác theo `conflict` (chỉ "Phụ trách" mới bỏ xung đột tham gia).
     const { view } = participantPolicyFor(actor, await readParticipantPolicy(this.prisma));
     const isParticipantReader = view && !isManager && isResearchManagementStaff(actor) && await assertScientificManagementScope(this.prisma, actor, proposal, true).then(() => true, () => false);
     if ((!formation.decision.allowed && !isManager && !isSigner && !isParticipantReader) || !isWorkflowVisibleStatus(proposal.status)) throw new ForbiddenException({ message: "Không có quyền xem hội đồng đánh giá của hồ sơ này." });
@@ -191,7 +181,6 @@ export class ProposalEvaluationCouncilService {
       signBlockedReason
     };
 
-    // Người xung đột vẫn nhận 200 nhưng không thấy danh sách, tiến độ hay tờ trình.
     const visible = readConflict.conflicted ? [] : roster;
     const establishedAt = status === "ESTABLISHED" ? roster.map((row) => row.councilEstablishedAt?.getTime() ?? 0).reduce((max, time) => Math.max(max, time), 0) : 0;
     const latestWithMeta = latest as (typeof latest & { decisionNumber?: string | null; steps?: Array<{ actor?: { displayName?: string; systemRole?: string } | null }> }) | null;
@@ -244,10 +233,6 @@ export class ProposalEvaluationCouncilService {
     };
   }
 
-  /**
-   * Lập tờ trình EVALUATION_COUNCIL (qua Story 5.9). Chỉ khi đủ số lượng/cơ cấu và mọi thành viên đã nhận lời (P2).
-   * Tờ trình bổ sung (P8) cho thành viên mới của hội đồng đã thành lập cũng đi qua đây.
-   */
   async submitCouncil(actor: SafeUserContext, proposalId: string, input: { contextVersion: unknown; note?: string }): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, current) => service.submitCouncil(current, proposalId, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
@@ -265,7 +250,6 @@ export class ProposalEvaluationCouncilService {
     return { submissionId: submission.id, stage: submission.stage };
   }
 
-  /** GĐ/PGĐ-KH ký (thành lập hội đồng) hoặc trả lại. Trả lại không đổi gì ở danh sách phân công. */
   async decideCouncil(actor: SafeUserContext, proposalId: string, input: { decision: "sign" | "return"; note?: string; decisionNumber?: string; contextVersion: unknown }): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, current) => service.decideCouncil(current, proposalId, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
@@ -277,7 +261,6 @@ export class ProposalEvaluationCouncilService {
       await closeApprovalSubmission(this.prisma as never, actor, key, "RETURNED", input.note);
       return { submissionId: pending.id, status: "RETURNED" };
     }
-    // Danh sách và cấu hình có thể đã đổi giữa lúc lập và lúc ký: kiểm tra lại trong chính transaction ký.
     const roster = await this.currentRoster(proposal, evidence.eventId);
     const config = await readCouncilFormationConfig(this.prisma, "EVALUATION");
     const blockers = councilRosterBlockers(roster, config.memberCount);
@@ -310,10 +293,6 @@ export class ProposalEvaluationCouncilService {
     return { submissionId: pending.id, status: "APPROVED", establishedAt: establishedAt.toISOString(), decisionNumber };
   }
 
-  /**
-   * Thư ký (đã nhận lời, hội đồng đã thành lập) xem tiến độ và các phiếu đã gửi ẩn danh (P7): chỉ nhãn "Phiếu N",
-   * không có tên, tài khoản, mã phân công hay vai trò người chấm.
-   */
   async getSecretaryReviews(actor: SafeUserContext, proposalId: string) {
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
     const access = await this.reviewAccess.resolveForProposal(actor?.id, proposalId);
@@ -348,7 +327,6 @@ export class ProposalEvaluationCouncilService {
         pendingCount: scoringIds.length - submitted.length,
         averageTotalScore: scores.length ? Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 10) / 10 : null
       },
-      // Bổ sung ngoài §8.1: thư ký cần đọc lại bản nháp đã lưu (và biết khi đã chốt) để soạn tiếp.
       evaluationSummary: summary ? { status: summary.status, statusLabel: SUMMARY_STATUS_LABELS[summary.status] ?? summary.status, summary: summary.summary, recommendation: summary.recommendation, recommendationLabel: getRecommendationLabel(summary.recommendation), updatedByDisplayName: summary.updatedBy?.displayName ?? "", updatedAt: summary.updatedAt.toISOString() } : null
     };
   }

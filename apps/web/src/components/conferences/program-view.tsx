@@ -7,7 +7,6 @@ import { useI18n } from "@/lib/i18n";
 import { formatIntakeDate } from "@/lib/intake-dates";
 import { proceedingsDownloadUrl, type ProceedingsInfo, type PublishedProgram } from "@/lib/conferences-api";
 
-/** Chương trình chi tiết đã chốt: theo ngày, phiên toàn thể và các tiểu ban, kèm nút tải bản Word. */
 export function PublishedProgramView({ program }: { program: PublishedProgram }) {
   const { t, tf } = useI18n();
   const notice = useNotice();

@@ -1,14 +1,3 @@
-/**
- * Thống kê hội nghị khoa học (hàm thuần, có test). Đầu vào là các hội nghị người xem đã được phép đọc bản quản lý;
- * hàm chỉ đếm, không quyết định quyền.
- *
- * Quy ước đếm:
- *   - Khách mời "đã mời" là lời mời đã gửi thư (không tính chưa gửi và đã huỷ).
- *   - Tỉ lệ nhận lời = nhận lời / đã mời. Tỉ lệ nộp toàn văn = báo cáo đã có toàn văn / báo cáo viên đã nhận lời
- *     (không tính báo cáo đã rút).
- *   - Hội nghị đã huỷ vẫn có trong phân bố theo trạng thái nhưng không tính vào các tỉ lệ và tổng khách mời, bài nộp.
- *   - Năm của hội nghị là năm (giờ Việt Nam) của ngày bắt đầu.
- */
 
 export type StatsInvitation = {
   kind: string;
@@ -72,7 +61,6 @@ function add(target: Counts, source: Counts) {
   for (const key of Object.keys(target) as Array<keyof Counts>) target[key] += source[key];
 }
 
-/** Tỉ lệ phần trăm làm tròn một chữ số; null khi mẫu số bằng 0 (không phải 0%). */
 export function rate(part: number, whole: number) {
   return whole ? Math.round((part / whole) * 1000) / 10 : null;
 }
@@ -95,7 +83,6 @@ export function matchesStatsFilters(conference: StatsConference, filters: StatsF
 }
 
 export function computeConferenceStats(all: StatsConference[], filters: StatsFilters = {}) {
-  // Năm, đơn vị, cấp để chọn lọc: lấy từ toàn bộ hội nghị người xem được thấy (chưa lọc).
   const options = {
     years: [...new Set(all.map((conference) => vietnamYear(conference.startsAt)))].sort((a, b) => b - a),
     hostUnits: [...new Map(all.map((conference) => [conference.hostUnitId, { id: conference.hostUnitId, name: conference.hostUnitName }])).values()].sort((a, b) => a.name.localeCompare(b.name, "vi")),
@@ -114,7 +101,6 @@ export function computeConferenceStats(all: StatsConference[], filters: StatsFil
     };
   }).sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
 
-  // Báo cáo viên theo đơn vị: báo cáo viên đã nhận lời, còn báo cáo (người ngoài gom thành "Ngoài Học viện").
   const speakerUnits = active.flatMap((conference) => conference.invitations
     .filter((invitation) => invitation.kind === "speaker" && invitation.status === "accepted" && invitation.paper && invitation.paper.status !== "withdrawn")
     .map((invitation) => {

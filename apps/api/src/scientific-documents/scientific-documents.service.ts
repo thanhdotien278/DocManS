@@ -54,7 +54,6 @@ const VERSION_SELECT = {
   }
 } as const;
 
-/** Ngày từ DTO đã kiểm tra: chuỗi rỗng = xoá ngày. */
 function toDate(value: string | undefined) {
   return value ? new Date(value) : null;
 }
@@ -73,7 +72,6 @@ export class ScientificDocumentsService {
     return MANAGER_ROLES.includes(actor.systemRole);
   }
 
-  /** Chặn lộ sự tồn tại của văn bản đã ngừng hiệu lực đối với người dùng không thuộc nhóm quản lý. */
   private readableWhere(actor: SafeUserContext, id: string) {
     return this.canManage(actor) ? { id, deletedAt: null } : { id, deletedAt: null, status: "ACTIVE" };
   }
@@ -144,7 +142,6 @@ export class ScientificDocumentsService {
       where.category = query.category;
     }
 
-    // Văn bản hết hiệu lực chỉ hiện cho người quản lý; người dùng khác luôn chỉ thấy văn bản đang hiệu lực.
     where.status = query.status && this.canManage(actor) ? query.status : "ACTIVE";
 
     if (query.planYear !== undefined) {
@@ -429,7 +426,6 @@ export class ScientificDocumentsService {
     if (organizationUnitId !== undefined) data.organizationUnitId = organizationUnitId;
     if (replacedByDocumentId !== undefined) data.replacedByDocumentId = replacedByDocumentId;
 
-    // Tệp mới luôn có khoá riêng: tệp cũ (kể cả cùng tên) vẫn nằm nguyên trên MinIO, không bị ghi đè.
     let newObjectKey: string | null = null;
     if (file) {
       const stored = await this.storeFile(existing.id, file);
@@ -641,11 +637,9 @@ export class ScientificDocumentsService {
     };
   }
 
-  /** Kiểm tra tệp theo quy tắc chung rồi lưu dưới khoá UUID (tên gốc chỉ giữ trong CSDL). */
   private async storeFile(documentId: string, file: UploadedDocumentFile) {
     const fileName = typeof file.originalname === "string" ? file.originalname.trim().normalize("NFC") : "";
     if (!fileName || fileName.length > 255) throw new BadRequestException({ message: "Tên tệp không hợp lệ." });
-    // Giới hạn dung lượng QT đặt trong tham số hệ thống, không vượt trần triển khai (cùng quy tắc với FilesService).
     const maxFileSizeBytes = await readMaxUploadBytes(this.prisma, this.fileConfig.maxFileSizeBytes);
     assertValidUpload({ fileName, mimeType: file.mimetype, sizeBytes: file.size, content: file.buffer }, { ...this.fileConfig, maxFileSizeBytes });
     const objectKey = `scientific-documents/${documentId}/${randomUUID()}${path.extname(fileName).toLowerCase()}`;
@@ -653,7 +647,6 @@ export class ScientificDocumentsService {
     return { fileName, objectKey };
   }
 
-  /** Ghi CSDL lỗi thì xoá object vừa tải lên để không để lại tệp mồ côi. */
   private async withObjectCleanup<T>(objectKey: string | null, write: () => Promise<T>) {
     try {
       return await write();

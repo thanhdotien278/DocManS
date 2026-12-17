@@ -1,14 +1,3 @@
-/**
- * Xếp lịch chương trình hội nghị (hàm thuần, có test).
- *
- *   - Mỗi phiên có khung giờ do chuyên viên nhập; báo cáo trong phiên xếp lần lượt theo thứ tự, mỗi báo cáo dài
- *     bằng thời lượng tối đa (của phiên, nếu không thì của hội nghị), bỏ qua các khoảng nghỉ.
- *   - Báo cáo chuyên viên đã đặt giờ tay giữ nguyên; các báo cáo khác xếp vào chỗ trống quanh nó.
- *   - Báo cáo không vừa khung giờ vẫn được xếp tiếp sau giờ kết thúc và đánh dấu vượt khung (số phút thiếu):
- *     hệ thống không tự cắt thời lượng.
- *   - Phiên toàn thể không có phiên nào chạy song song; các tiểu ban được song song với nhau.
- * Cùng đầu vào cho cùng kết quả.
- */
 
 export type ScheduleInterval = { startsAt: Date; endsAt: Date };
 
@@ -40,7 +29,6 @@ export type ScheduledSlot = {
   manuallyAdjusted: boolean;
   startsAt: Date;
   endsAt: Date;
-  /** Số phút vượt quá giờ kết thúc của phiên (0 nếu vừa). */
   overflowMinutes: number;
 };
 
@@ -59,7 +47,6 @@ function overlaps(a: ScheduleInterval, b: ScheduleInterval) {
   return a.startsAt.getTime() < b.endsAt.getTime() && b.startsAt.getTime() < a.endsAt.getTime();
 }
 
-/** Ngày theo giờ Việt Nam, để "mỗi ngày tối đa một phiên toàn thể" tính đúng ngày lịch. */
 function vietnamDay(date: Date) {
   return new Date(date.getTime() + 7 * 60 * MINUTE).toISOString().slice(0, 10);
 }
@@ -68,7 +55,6 @@ function clock(date: Date) {
   return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
-/** Thời điểm sớm nhất ≥ from để đặt một đoạn dài `minutes` không chồng lên các đoạn đã bận. */
 function earliestFree(from: number, minutes: number, busy: ScheduleInterval[]) {
   let start = from;
   const sorted = [...busy].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
@@ -120,7 +106,6 @@ export function scheduleSession(session: ScheduleSessionInput, defaultSlotMinute
   return { slots: result, issues };
 }
 
-/** Xếp toàn bộ chương trình và kiểm tra ràng buộc giữa các phiên. */
 export function scheduleProgram(sessions: ScheduleSessionInput[], defaultSlotMinutes: number): ScheduleResult {
   const issues: ScheduleIssue[] = [];
   const scheduled = sessions.map((session) => {
@@ -131,7 +116,6 @@ export function scheduleProgram(sessions: ScheduleSessionInput[], defaultSlotMin
 
   const plenaries = sessions.filter((session) => session.kind === "plenary");
   const tracks = sessions.filter((session) => session.kind !== "plenary");
-  // Phiên toàn thể: mọi người cùng dự, nên không phiên nào khác được chạy cùng lúc (kể cả phiên toàn thể khác).
   for (const plenary of plenaries) {
     for (const other of sessions) {
       if (other === plenary || (other.kind === "plenary" && other.id < plenary.id)) continue;
@@ -149,7 +133,6 @@ export function scheduleProgram(sessions: ScheduleSessionInput[], defaultSlotMin
     }
   }
 
-  // Một người có báo cáo ở hai phiên chạy cùng lúc.
   const all = scheduled.flatMap(({ session, slots }) => slots.map((slot) => ({ session, slot })));
   for (let i = 0; i < all.length; i += 1) {
     for (let j = i + 1; j < all.length; j += 1) {

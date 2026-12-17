@@ -49,7 +49,6 @@ export function daysOverdueAt(due: Date | string | null | undefined, asOf: Date)
   const dueMs = toTime(due);
   const nowMs = asOf.getTime();
   if (Number.isNaN(dueMs) || Number.isNaN(nowMs)) return 0;
-  // Khớp `deadlineFlags`: ngày hạn UTC được tính là quá hạn sau khi ngày đó kết thúc.
   if (dueMs + DAY_MS > nowMs) return 0;
   return Math.max(1, Math.floor((utcDayStart(nowMs) - utcDayStart(dueMs)) / DAY_MS));
 }

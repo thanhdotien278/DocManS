@@ -15,12 +15,6 @@ function formatDate(value: string, none: string) {
   return value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(new Date(value)) : none;
 }
 
-/**
- * ST-3.5 — the approval authority's queue.
- *
- * The backend returns only routed proposals in the authority's explicit scope; the UI only splits
- * that server-filtered projection into waiting and decided sections.
- */
 export function ApprovalQueuePanel() {
   const { t, tf } = useI18n();
   const [proposals, setProposals] = useState<ResearchProposal[] | null>(null);
@@ -29,7 +23,6 @@ export function ApprovalQueuePanel() {
 
   useEffect(() => {
     let cancelled = false;
-    // Hàng đợi quyết định chỉ dành cho Giám đốc; vai trò khác bị 403 thì chỉ hiện tờ trình chờ chính họ xử lý.
     void Promise.all([loadApprovalQueue(), loadDecisionQueue().catch(() => null)]).then(([queue, decisions]) => {
       if (cancelled) return;
       setSubmissions(queue.submissions);
@@ -43,7 +36,6 @@ export function ApprovalQueuePanel() {
 
   const waiting = useMemo(() => (proposals ?? []).filter((proposal) => proposal.status === "ready_for_approval"), [proposals]);
   const decided = useMemo(() => (proposals ?? []).filter((proposal) => DECIDED_STATUSES.includes(proposal.status)), [proposals]);
-  // Hồ sơ đã nằm ở "Chờ quyết định" thì không lặp lại ở danh sách tờ trình.
   const documents = submissions.filter((item) => !(item.subjectType === "proposal" && waiting.some((proposal) => proposal.id === item.subjectId)));
 
   if (state === "loading") {

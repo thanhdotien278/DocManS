@@ -397,14 +397,12 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
   EXTERNAL_RESEARCHER_USER: [],
-  // Sinh viên chỉ dùng phân hệ Sinh viên NCKH.
   STUDENT_USER: [
     { href: "/student-research", label: "Sinh viên NCKH", icon: GraduationCap },
     { href: "/student-profile", label: "Hồ sơ sinh viên", icon: UserRoundSearch },
     { href: "/notifications", label: "Thông báo", icon: Bell },
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
-  // PP theo dõi trong phạm vi, không có hàng đợi quyết định riêng.
   RESEARCH_MANAGEMENT_DEPUTY_HEAD: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/proposals", label: "Hồ sơ đang theo dõi", icon: Files },
@@ -415,7 +413,6 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/notifications", label: "Thông báo", icon: Bell },
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
-  // TB đọc hồ sơ/đề tài toàn học viện; không quản lý đợt tiếp nhận hay hồ sơ nhà khoa học (khớp menu theme workspace).
   RESEARCH_BOARD_HEAD: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/my-profile", label: "Lý lịch khoa học", icon: UserRoundSearch },

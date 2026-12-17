@@ -28,10 +28,6 @@ const CRITERION_LABELS: Record<string, string> = {
   "budget-suitability": "Tính hợp lý của kinh phí"
 };
 
-/**
- * Spec hội đồng S7 — thư ký xem phiếu ẩn danh (không tên/vai trò người chấm), soạn và lưu nháp tổng hợp/biên bản.
- * Thư ký không chấm, không chốt, không trình: panel chỉ có "Lưu nháp".
- */
 export function CouncilSecretaryPanel({ proposalId, proposalStatus, contextVersion, onChanged }: { proposalId: string; proposalStatus: string; contextVersion?: ViewerAuthorizationV1["contextVersion"]; onChanged?: () => void }) {
   const { t, tf } = useI18n();
   const [data, setData] = useState<CouncilAnonymousReviews | null>(null);
@@ -49,7 +45,6 @@ export function CouncilSecretaryPanel({ proposalId, proposalStatus, contextVersi
     try {
       const reviews = await loadCouncilAnonymousReviews(proposalId);
       setData(reviews);
-      // Bản nháp/trạng thái tổng hợp lấy từ chính endpoint của thư ký (không gọi review-progress: thư ký bị 403).
       const saved = reviews.evaluationSummary ?? null;
       setSummary(saved);
       setText((current) => current || saved?.summary || "");
@@ -143,7 +138,6 @@ export function CouncilSecretaryPanel({ proposalId, proposalStatus, contextVersi
   );
 }
 
-/** Story 5.6 — ô tải tệp hành chính khi hồ sơ đang đánh giá. Backend quyết định ai được tải mục đích nào; tệp đã tải không sửa/xóa được. */
 export function EvaluationFileUpload({ proposalId, contextVersion, purpose, label, onUploaded }: { proposalId: string; contextVersion?: ViewerAuthorizationV1["contextVersion"]; purpose: "MEETING_MATERIAL" | "COUNCIL_MINUTES"; label: string; onUploaded?: () => void }) {
   const { t, tf } = useI18n();
   const [file, setFile] = useState<File | null>(null);
