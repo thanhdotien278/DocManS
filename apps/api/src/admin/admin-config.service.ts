@@ -37,12 +37,12 @@ type NotificationTemplateInput = {
 };
 
 export const UI_THEME_PARAMETER_KEY = "ui_theme";
-export const UI_THEMES = ["classic"] as const;
+export const UI_THEMES = ["classic", "institutional"] as const;
 
 const SYSTEM_PARAMETER_RULES = {
   [UI_THEME_PARAMETER_KEY]: {
     validate(value: string) {
-      if (!(UI_THEMES as readonly string[]).includes(value)) throw new BadRequestException({ message: "value phải là classic." });
+      if (!(UI_THEMES as readonly string[]).includes(value)) throw new BadRequestException({ message: "value phải là classic hoặc institutional." });
       return value;
     }
   },
