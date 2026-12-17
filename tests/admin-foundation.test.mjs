@@ -847,6 +847,8 @@ describe("admin foundation API behavior", () => {
       prisma.store.systemParameters.map((record) => `${record.key}:${record.value}`),
       ["session_timeout_minutes:720"]
     );
+    await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "institutional", label: "Giao diện hệ thống" });
+    assert.equal(await themeService.getUiTheme(), "institutional");
     await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "classic", label: "Giao diện hệ thống" });
     assert.equal(await themeService.getUiTheme(), "classic");
     for (const legacyOrCorruptTheme of ["workspace", "guided", "academy", "clarity", "hỏng"]) {
@@ -900,7 +902,7 @@ describe("admin foundation API behavior", () => {
 
     assert.deepEqual(
       auditLog.records.map((record) => record.action),
-      ["update-system-parameter", "update-system-parameter", "update-notification-template", "update-notification-template"]
+      ["update-system-parameter", "update-system-parameter", "update-system-parameter", "update-notification-template", "update-notification-template"]
     );
     assert.deepEqual(
       prisma.store.notificationTemplates.map((record) => `${record.key}:${record.subject}`),

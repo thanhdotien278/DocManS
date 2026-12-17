@@ -819,7 +819,7 @@ infer expenditure or add ledgers, payments, banking, invoices or ERP integration
 - Login for a `pending_approval` account reveals the pending state only after the correct password.
 
 - **Giao diện hệ thống (`ui_theme`).** Chỉ QT (`SYSTEM_ADMIN`) đổi qua `PUT /api/v1/config/system-parameters`
-  (giá trị `classic` | `workspace` | `guided` | `academy`, có audit `update-system-parameter`). `GET /api/v1/ui-theme` đọc công khai,
+  (giá trị `classic` | `institutional`, có audit `update-system-parameter`). `GET /api/v1/ui-theme` đọc công khai,
   không cần phiên; thiếu hoặc sai giá trị thì trả `classic`.
 
 ## Văn bản & Biểu mẫu (`/documents`, `api/v1/scientific-documents`)
