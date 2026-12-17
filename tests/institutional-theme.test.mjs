@@ -56,12 +56,20 @@ describe("institutional theme (Option A) integration", () => {
     assert.match(configPanel, /applyDomUiTheme/);
   });
 
-  it("renders institutional collapsible left sidebar in AppShell while keeping UX boundaries", async () => {
-    const shell = await read("apps/web/src/components/layout/app-shell.tsx");
+  it("renders institutional collapsible left sidebar in AppShell while keeping UX boundaries and stable main slot", async () => {
+    const [shell, configPanel] = await Promise.all([
+      read("apps/web/src/components/layout/app-shell.tsx"),
+      read("apps/web/src/components/admin/admin-config-panel.tsx")
+    ]);
     assert.match(shell, /sidebar-toggle/);
     assert.match(shell, /inst-sidebar/);
+    assert.match(shell, /classic-app-body/);
     assert.match(shell, /getInstitutionalNavigation\(account\.systemRole\)/);
     assert.doesNotMatch(shell, /<Search|<Bell/);
+    const shellBody = shell.slice(shell.indexOf('<div className="app-shell">'));
+    const mainMatches = shellBody.match(/<main className="content" id="main-content" tabIndex=\{-1\}>/g) ?? [];
+    assert.equal(mainMatches.length, 1, "AppShell must keep a single stable <main> slot so theme preview never unmounts page state");
+    assert.match(configPanel, /readDomUiTheme/);
   });
 
   it("optimizes Dashboard, Proposals, and Proposal Detail for Option A", async () => {

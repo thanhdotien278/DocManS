@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import {
   applyDomUiTheme,
   parseUiTheme,
+  readDomUiTheme,
   UI_THEME_OPTIONS,
   UI_THEME_PARAMETER_KEY,
   type UiThemeValue
@@ -24,6 +25,7 @@ export function AdminConfigPanel() {
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [previewTheme, setPreviewTheme] = useState<UiThemeValue | null>(null);
+  const [initialDomTheme, setInitialDomTheme] = useState<UiThemeValue>("classic");
   const savedThemeRef = useRef<UiThemeValue>("classic");
   const previewThemeRef = useRef<UiThemeValue | null>(null);
 
@@ -41,6 +43,9 @@ export function AdminConfigPanel() {
   }
 
   useEffect(() => {
+    const dom = readDomUiTheme();
+    setInitialDomTheme(dom);
+    savedThemeRef.current = dom;
     void refresh();
     return () => {
       if (previewThemeRef.current !== null && previewThemeRef.current !== savedThemeRef.current) {
@@ -71,7 +76,9 @@ export function AdminConfigPanel() {
     }
   }
 
-  const savedTheme = parseUiTheme(parameters.find((parameter) => parameter.key === UI_THEME_KEY)?.value);
+  const savedTheme = state === "ready"
+    ? parseUiTheme(parameters.find((parameter) => parameter.key === UI_THEME_KEY)?.value)
+    : initialDomTheme;
   const activeTheme = previewTheme ?? savedTheme;
   const isPreviewing = previewTheme !== null && previewTheme !== savedTheme;
   const listedParameters = parameters.filter((parameter) => parameter.key !== UI_THEME_KEY);
