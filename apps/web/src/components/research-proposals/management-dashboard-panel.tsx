@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Eye, FolderKanban, RefreshCw } from "lucide-react";
+import { AlertCircle, Clock, Eye, FolderKanban, RefreshCw } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
 import { useI18n } from "@/lib/i18n";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
@@ -20,6 +20,13 @@ import { listRegistrationRequests } from "@/lib/registration-api";
 import { loadProposalCatalogs, loadResearchProposals, type ResearchProposal } from "@/lib/research-proposals-api";
 
 const phaseTone: Record<string, string> = { intake: "waiting", review: "pending", decision: "dormant", approved: "active", rejected: "blocked" };
+const phaseFilterHref: Record<string, string> = {
+  intake: "/proposals?status=submitted",
+  review: "/proposals?status=under_review",
+  decision: "/proposals?status=ready_for_approval",
+  approved: "/proposals?status=approved",
+  rejected: "/proposals?status=rejected"
+};
 const intakeStatusLabel: Record<string, string> = { open: "Đang mở", draft: "Chưa mở" };
 
 const APPROVAL_STAGES = [
@@ -154,11 +161,70 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
         {data.failed.length ? <strong className="is-alert"> {tf("Không tải được: {items}.", { items: data.failed.map((item) => t(item)).join(", ") })}</strong> : null}
       </p>
 
+      {(summary.overdueReviews > 0 || (nearestOpen && nearestOpen.daysLeft <= 7) || (lead && summary.unassigned > 0)) ? (
+        <section className="inst-only inst-attention-grid" aria-label={t("Cảnh báo ưu tiên")}>
+          {summary.overdueReviews > 0 ? (
+            <div className="inst-attention-item is-danger">
+              <div className="inst-attention-left">
+                <div className="inst-attention-icon" aria-hidden="true">
+                  <AlertCircle size={18} />
+                </div>
+                <div>
+                  <p className="inst-attention-title">{tf("{count} phiếu đánh giá đã quá hạn", { count: summary.overdueReviews })}</p>
+                  <p className="inst-attention-desc">{t("Cần đôn đốc thành viên hội đồng hoàn tất phiếu chấm điểm.")}</p>
+                </div>
+              </div>
+              <Link className="button" href="/proposals?reviewQueue=overdue">{t("Xem hồ sơ quá hạn")} →</Link>
+            </div>
+          ) : null}
+          {nearestOpen && nearestOpen.daysLeft <= 7 ? (
+            <div className="inst-attention-item is-warning">
+              <div className="inst-attention-left">
+                <div className="inst-attention-icon" aria-hidden="true">
+                  <Clock size={18} />
+                </div>
+                <div>
+                  <p className="inst-attention-title">
+                    {nearestOpen.daysLeft > 0
+                      ? tf("Đợt \"{title}\" đóng sau {days} ngày", { title: nearestOpen.title, days: nearestOpen.daysLeft })
+                      : tf("Đợt \"{title}\" đến hạn đóng hôm nay", { title: nearestOpen.title })}
+                  </p>
+                  <p className="inst-attention-desc">{tf("Hạn chốt {date} · {count} hồ sơ đã tiếp nhận.", { date: fullDate.format(new Date(nearestOpen.endsAt)), count: nearestOpen.proposals })}</p>
+                </div>
+              </div>
+              <Link className="button" href="/proposal-intake-periods">{t("Mở đợt tiếp nhận")} →</Link>
+            </div>
+          ) : null}
+          {lead && summary.unassigned > 0 ? (
+            <div className="inst-attention-item is-warning">
+              <div className="inst-attention-left">
+                <div className="inst-attention-icon" aria-hidden="true">
+                  <Clock size={18} />
+                </div>
+                <div>
+                  <p className="inst-attention-title">{tf("{count} hồ sơ chưa có CV phụ trách", { count: summary.unassigned })}</p>
+                  <p className="inst-attention-desc">{t("Hồ sơ đang xử lý cần được phân công chuyên viên quản lý.")}</p>
+                </div>
+              </div>
+              <Link className="button" href="/proposals?officer=unassigned">{t("Phân công ngay")} →</Link>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       <section className="section-card ops-dash-ledger" aria-label={t("Hồ sơ đề xuất theo giai đoạn")}>
         <div className="ops-dash-ledger-main">
           <div className="ops-dash-figure">
             <span className="ops-dash-figure-value">{number.format(summary.total)}</span>
             <span className="ops-dash-figure-label">{lead ? t("hồ sơ đề xuất trong phạm vi quản lý") : t("hồ sơ đề xuất bạn phụ trách")}</span>
+          </div>
+          <div className="inst-only inst-pipeline" aria-label={t("Lọc nhanh theo giai đoạn")}>
+            {summary.phases.map((phase) => (
+              <Link key={phase.key} className="inst-pipe-step" href={phaseFilterHref[phase.key] ?? "/proposals"}>
+                <span className="inst-pipe-label">{t(phase.label)}</span>
+                <span className={`inst-pipe-count tone-${phaseTone[phase.key]}`}>{number.format(phase.count)}</span>
+              </Link>
+            ))}
           </div>
           <div className="ops-dash-status-bar" role="img" aria-label={summary.phases.map((phase) => `${t(phase.label)}: ${phase.count}`).join(", ")}>
             {summary.phases.map((phase) => (phase.count ? <span key={phase.key} className={`tone-${phaseTone[phase.key]}`} style={{ flexGrow: phase.count }} title={`${t(phase.label)}: ${phase.count}`} /> : null))}
