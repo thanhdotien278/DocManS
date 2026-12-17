@@ -3738,6 +3738,24 @@ button.hbar-row:focus-visible {
 .public-header .lang-switch { margin-left: auto; color: #fff; }
 .topbar-actions .lang-switch { margin-left: 0; }
 
+.classic-app-body {
+  display: contents;
+}
+
+.topbar-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 420px;
+}
+
+@media (max-width: 900px) {
+  .topbar-brand-group {
+    flex-basis: 100%;
+  }
+}
+
 /* ================= BỘ CHỌN THEME TRONG CẤU HÌNH HỆ THỐNG ================= */
 .theme-grid {
   display: grid;
