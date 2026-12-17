@@ -14,7 +14,6 @@ import { ConferencePapersController, ConferenceProgramController, ConferencesCon
 import { ConferenceProgramService } from "./conference-program.service.js";
 import { ConferencesService } from "./conferences.service.js";
 
-// AuthModule cung cấp SessionAuthGuard; PrismaService, AuditLogService và kho tệp khai báo như StudentResearchModule.
 @Module({
   imports: [AuthModule, NotificationsModule, DocumentRealtimeModule],
   controllers: [ConferencesController, ConferenceProgramController, MyConferencesController, ConferencePapersController, PublicConferenceInvitationsController],

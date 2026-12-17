@@ -1,14 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
 
-/**
- * ST-3.0 — Proposal participation model and conflict-of-interest primitives.
- *
- * Pure policy layer. It resolves the record-scoped participation role a user holds on one
- * proposal and evaluates the single conflict-of-interest rule shared by reviewer assignment
- * (ST-3.2) and approval decisions (ST-3.5). It never reads the account-level system role:
- * participation is a property of the record relationship only (AUTH-ST-3.0-02).
- */
-
 export type ProposalTeamRole = "TOPIC_SECRETARY" | "TOPIC_MEMBER";
 export type ProposalParticipationRole = "PROPOSAL_PI" | ProposalTeamRole | "none" | "unknown";
 
@@ -24,10 +15,8 @@ export type ParticipationMemberSource = {
 };
 
 export type ProposalParticipation = {
-  /** Highest-precedence relationship the user holds on this proposal. */
   role: ProposalParticipationRole;
   label: string;
-  /** Every relationship the user holds, highest precedence first. */
   roles: ProposalParticipationRole[];
   labels: string[];
   isOwner: boolean;
@@ -40,9 +29,7 @@ export type ProposalConflictDecision = {
   conflicted: boolean;
   role: ProposalParticipationRole;
   reasonCode: ProposalConflictReasonCode;
-  /** Neutral statement about the candidate, for audit and for assignment screens. */
   reason: string;
-  /** Second-person statement for the viewer, so a blocked control can explain itself (UX-DR27). */
   viewerMessage: string;
 };
 
@@ -54,7 +41,6 @@ export const PROPOSAL_PARTICIPATION_ROLE_LABELS: Record<ProposalParticipationRol
   unknown: "Chưa xác định"
 };
 
-/** Owner-derived PI first, followed by the only two assignable team roles. */
 export const PROPOSAL_PARTICIPATION_ROLES: ProposalParticipationRole[] = ["PROPOSAL_PI", "TOPIC_SECRETARY", "TOPIC_MEMBER"];
 
 const CONFLICT_REASONS: Record<string, { reason: string; viewerMessage: string }> = {
@@ -98,10 +84,6 @@ function foldVietnamese(value: string) {
     .trim();
 }
 
-/**
- * Maps a stored participation role onto one of the two canonical team codes. Legacy descriptive
- * labels are read during the rolling migration; proposal writes use readProposalTeamRole below.
- */
 export function normalizeParticipationRole(value: unknown): ProposalTeamRole | "unknown" {
   if (typeof value !== "string") return "unknown";
 
@@ -123,18 +105,10 @@ export function getParticipationRoleLabel(role: ProposalParticipationRole) {
   return PROPOSAL_PARTICIPATION_ROLE_LABELS[role] ?? PROPOSAL_PARTICIPATION_ROLE_LABELS.unknown;
 }
 
-/**
- * The source domain supplies lifecycle facts; this shared pure function only evaluates them at
- * the caller's request-wide UTC instant. `effectiveUntil` is exclusive so authority stops at the
- * exact end instant. Unknown statuses and malformed dates fail closed.
- */
 export function isRelationshipActiveAt(
   relationship: { status?: string | null; effectiveFrom?: Date | null; effectiveUntil?: Date | null },
   asOf: Date
 ) {
-  // Rows created before the ST-1.9 migration have neither lifecycle column. The migration
-  // backfills them from `createdAt`; accepting only this wholly absent legacy shape avoids
-  // revoking legitimate history during a rolling deploy while malformed new facts still deny.
   if (relationship.status === undefined && relationship.effectiveFrom === undefined && relationship.effectiveUntil === undefined) {
     return true;
   }
@@ -147,11 +121,6 @@ export function isRelationshipActiveAt(
     (effectiveUntil === null || effectiveUntil === undefined || (effectiveUntil instanceof Date && !Number.isNaN(effectiveUntil.valueOf()) && asOf < effectiveUntil));
 }
 
-/**
- * Resolves what `userId` is on this specific proposal (AC-ST-3.0-02, AC-ST-3.0-03).
- * Returns `unknown` — not `none` — when the participation context itself cannot be read, so
- * callers that gate on it stay fail-closed (TN-ST-3.0-03).
- */
 export function resolveProposalParticipation(input: {
   userId?: string | null;
   asOf?: Date;
@@ -219,11 +188,6 @@ export function resolveProposalParticipation(input: {
   };
 }
 
-/**
- * The one shared conflict primitive (AC-ST-3.0-04). Proposal PI, topic secretary and topic member
- * all conflict. An unresolved participation context conflicts as well, so a caller that
- * cannot read participation blocks rather than silently permitting the action.
- */
 export function evaluateProposalConflict(participation?: ProposalParticipation | null): ProposalConflictDecision {
   if (!participation || participation.role === "unknown") {
     return {

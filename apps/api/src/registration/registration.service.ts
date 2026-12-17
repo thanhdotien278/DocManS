@@ -19,13 +19,11 @@ const ALREADY_HANDLED_MESSAGE = "Yêu cầu đăng ký đã được xử lý.";
 
 type RequestContext = { ip?: string; userAgent?: string };
 
-/** shortcut: chưa có cột loại đơn vị nên nhận diện Hệ bằng tiền tố mã và đơn vị ngoài bằng mã EXT; thêm cột khi có loại thứ ba. */
 export type UnitAudience = "STUDENT" | "INTERNAL";
 const unitFilter = (audience: UnitAudience) => (audience === "STUDENT" ? { code: { startsWith: "HVQY-HE-" } } : { code: { not: "EXT" } });
 
 const systemRoleOf = (type: RegisterDto["accountType"]) => (type === "STUDENT" ? "STUDENT_USER" : type === "EXTERNAL" ? "EXTERNAL_RESEARCHER_USER" : "RESEARCHER_INTERNAL_USER");
 
-/** Story 13.11 (D-044): tự đăng ký → xác minh email → QT/TB/CV duyệt. Hồ sơ nhà nghiên cứu tạo lúc duyệt vì đơn vị quản lý chỉ chọn lúc đó. */
 @Injectable()
 export class RegistrationService {
   constructor(
@@ -41,19 +39,16 @@ export class RegistrationService {
     return row?.value === "true";
   }
 
-  /** Sinh viên có công tắc riêng: bật đăng ký sinh viên không mở đăng ký nhà nghiên cứu. */
   isStudentEnabled() {
     return this.isEnabled(STUDENT_REGISTRATION_PARAMETER_KEY);
   }
 
   async register(input: RegisterDto, context: RequestContext) {
     if (!(await (input.accountType === "STUDENT" ? this.isStudentEnabled() : this.isEnabled()))) throw new NotFoundException();
-    // Endpoint công khai gửi mail tới địa chỉ bất kỳ: giới hạn mọi lần thử theo cả IP lẫn email.
     const keys = [`register-ip:${context.ip ?? "unknown"}`, `register-email:${input.email}`];
     for (const key of keys) this.rateLimit.assertCanAttempt(key, Date.now(), REGISTER_RATE_LIMIT_MESSAGE);
     for (const key of keys) this.rateLimit.recordFailure(key);
     this.mailService.configuration();
-    // Băm trước khi kiểm tra trùng để mọi nhánh (email/tên đã dùng hay chưa) tốn thời gian như nhau.
     const passwordHash = await this.passwordService.hashPassword(randomBytes(32).toString("base64url"));
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -70,7 +65,6 @@ export class RegistrationService {
         username: input.username, usernameKey: input.username, displayName: input.fullName, credentialEmail: input.email,
         passwordHash,
         mustChangePassword: false, status: "pending_email_verification", systemRole: systemRoleOf(input.accountType), requestedOrganizationUnitId: input.organizationUnitId ?? null,
-        // Sinh viên không qua bước duyệt nên Hệ được ghi ngay lúc đăng ký; hồ sơ sinh viên tạo khi họ lưu hồ sơ.
         ...(student && unit
           ? { unit: unit.name, organizationScopes: { create: { organizationUnitId: unit.id, isPrimary: true } } }
           : { unit: "" })
@@ -85,11 +79,9 @@ export class RegistrationService {
       throw error;
     });
 
-    // Gửi nền để email đã dùng hay chưa đều trả lời nhanh như nhau (chống dò tài khoản qua timing).
     if (result) {
       void this.mailService.sendAccountActivation({ to: input.email, displayName: input.fullName, activationUrl: this.mailService.activationUrl(result.token), expiresAt: result.expiresAt, templateKey: "self_registration_verification" })
         .catch(() =>
-          // Không gửi được link thì người dùng không thể xác minh: giải phóng email/username để đăng ký lại ngay.
           this.prisma.$transaction(async (tx) => {
             await this.release(tx, result.user.id, "expired");
             await this.auditLog.record({ action: "deliver-registration-verification", result: "failure", actorId: result.user.id, targetEntity: "user", targetEntityId: result.user.id, reason: "MAIL_DELIVERY_FAILED" }, tx);
@@ -129,7 +121,6 @@ export class RegistrationService {
       if (!unit) throw new ConflictException({ message: "Đơn vị quản lý không hợp lệ hoặc đã ngừng hoạt động." });
       const systemRole = systemRoleOf(input.accountType);
       await tx.user.update({ where: { id: user.id }, data: { status: "active", systemRole, unit: unit.name, organizationScopes: { create: { organizationUnitId: unit.id, isPrimary: true } } } });
-      // profileType và systemRole đổi cùng nhau để giữ bất biến loại hồ sơ ↔ vai trò tài khoản.
       const profile = await tx.researcherProfile.create({ data: {
         managementOrganizationUnitId: unit.id, profileType: input.accountType, externalAffiliation: input.externalAffiliation,
         fullName: user.displayName, fullNameKey: normalizeResearcherKey(user.displayName),
@@ -169,7 +160,6 @@ export class RegistrationService {
     return user;
   }
 
-  /** Soft release: giữ dòng user cho audit/FK, chỉ trả email và username về cho lần đăng ký sau. */
   private async release(tx: Prisma.TransactionClient, userId: string, status: "rejected" | "expired") {
     await tx.user.update({ where: { id: userId }, data: { status, username: null, usernameKey: null, credentialEmail: null } });
     await tx.accountActivationToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } });

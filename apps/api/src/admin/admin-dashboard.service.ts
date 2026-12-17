@@ -4,11 +4,9 @@ import { AdminUsersService } from "./admin-users.service.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOGIN_SERIES_DAYS = 14;
-// Ngày nghiệp vụ tính theo giờ Việt Nam (UTC+7, không có giờ mùa hè).
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const PENDING_STATUSES = ["pending_approval", "pending_email_verification", "pending_activation"];
 
-/** Thao tác quản trị/cấu hình hiển thị ở mục "Thay đổi quản trị gần đây"; mã không có trong bảng thì hiện mã gốc. */
 export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "AUD-ST-1.3-01": "Tạo tài khoản",
   "AUD-ST-1.3-02": "Đổi họ tên tài khoản",
@@ -58,7 +56,6 @@ export class AdminDashboardService {
           where: { revokedAt: null, expiresAt: { gt: now } },
           select: { userId: true }
         }),
-        // shortcut: gom ngày bằng JS trên các bản ghi đăng nhập 14 ngày; chuyển sang SQL date_trunc khi lượng đăng nhập lên hàng chục nghìn/ngày.
         this.prisma.auditLog.findMany({
           where: { action: "login", timestamp: { gte: seriesStart } },
           select: { timestamp: true, result: true, username: true }
@@ -67,7 +64,6 @@ export class AdminDashboardService {
           where: { action: { in: Object.keys(ADMIN_ACTION_LABELS) }, result: "success" },
           select: { id: true, action: true, timestamp: true, targetEntity: true, actor: { select: { displayName: true, username: true } }, username: true },
           orderBy: { timestamp: "desc" },
-          // Lấy dư để web gộp các thao tác liên tiếp giống nhau mà vẫn đủ 8 dòng.
           take: 40
         }),
         this.prisma.organizationUnit.findMany({
@@ -112,7 +108,6 @@ export class AdminDashboardService {
       failuresByUsername.set(key, entry);
     }
 
-    // Chỉ nêu tên đăng nhập trùng tài khoản có thật: người dùng hay gõ nhầm mật khẩu vào ô tên đăng nhập.
     const failedKeys = [...failuresByUsername.keys()].filter(Boolean);
     const knownAccounts = failedKeys.length
       ? await this.prisma.user.findMany({

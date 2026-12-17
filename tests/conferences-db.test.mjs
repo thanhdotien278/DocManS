@@ -16,10 +16,6 @@ import { ConferenceInvitationsService } from "../dist/apps/api/conferences/confe
 import { ConferencePapersService } from "../dist/apps/api/conferences/conference-papers.service.js";
 import { ConferenceProgramService } from "../dist/apps/api/conferences/conference-program.service.js";
 
-// Hội nghị khoa học Đợt 1 trên PostgreSQL thật: Trưởng phòng tạo và giao chuyên viên; chuyên viên mời, gửi thư;
-// khách mời nhận lời (tạo tài khoản nội bộ theo đơn vị hoặc tài khoản ngoài), nộp tóm tắt và toàn văn trước hạn;
-// chuyên viên yêu cầu sửa; đóng nhận bài.
-
 let database;
 let db;
 let authStore;
@@ -165,7 +161,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
       { kind: "delegate", fullName: "Đại biểu", email: delegateEmail, isInternal: false }
     ]);
     await assert.rejects(invitations.addInvitations(officer, created.id, [{ kind: "delegate", fullName: "Lặp", email: externalEmail }]), /đã có trong danh sách/);
-    // Nhận lời sẽ tạo tài khoản nội bộ của đơn vị: chuyên viên chỉ chọn được đơn vị trong phạm vi của mình.
     await assert.rejects(invitations.addInvitations(officer, created.id, [{ kind: "delegate", fullName: "Ngoài phạm vi", email: `${unique("scope")}@x.vn`, isInternal: true, organizationUnitId: orgB.id }]), /không thuộc phạm vi/);
     assert.deepEqual((await invitations.organizationUnits(officer, created.id)).map((unit) => unit.id), [orgA.id]);
     await assert.rejects(conferences.assignOfficer(head, created.id, { version: await version(head, created.id), userId: researcher.id }), /chuyên viên QLKH/);
@@ -184,7 +179,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.match(mailTo(externalEmail).html, /Hạn nộp tóm tắt/);
     assert.doesNotMatch(mailTo(delegateEmail).html, /Hạn nộp tóm tắt/);
 
-    // Đường link công khai: tra cứu, mã sai, nhận lời tạo tài khoản ngoài, dùng lại mã bị từ chối.
     const externalToken = tokenFrom(mailTo(externalEmail).html);
     const lookup = await invitations.publicLookup(externalToken, ctx);
     assert.equal(lookup.invitation.fullName, "PGS Ngoài");
@@ -210,7 +204,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal(declined.account, null);
     assert.equal(await db.user.findUnique({ where: { credentialEmail: delegateEmail } }), null, "từ chối không tạo tài khoản");
 
-    // Người có tài khoản nhận lời trong hệ thống, rồi nộp tóm tắt và toàn văn ngay, không chờ chấp nhận.
     let mine = await papers.myConferences(researcher);
     assert.equal(mine.length, 1);
     assert.equal(mine[0].invitation.canRespond, true);
@@ -231,7 +224,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal(paper.status, "full_paper_submitted");
     assert.ok(await db.userNotification.findFirst({ where: { userId: officer.id, title: { contains: "toàn văn" } } }), "chuyên viên được báo khi có bài nộp");
 
-    // Yêu cầu sửa tóm tắt: không đổi trạng thái; nộp lại giải quyết yêu cầu.
     await assert.rejects(papers.requestRevision(head, paper.id, { version: paper.version, kind: "abstract", reason: "x", dueAt: new Date(daysFromNow(30)) }), /chuyên viên phụ trách/);
     await papers.requestRevision(officer, paper.id, { version: paper.version, kind: "abstract", reason: "Rút gọn còn 300 từ", dueAt: new Date(daysFromNow(30)) });
     paper = (await papers.myConferences(researcher))[0].paper;
@@ -239,7 +231,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal(paper.openRevisions.length, 1);
     await assert.rejects(papers.requestRevision(officer, paper.id, { version: paper.version, kind: "abstract", reason: "Lặp", dueAt: new Date(daysFromNow(30)) }), /chưa được nộp lại/);
 
-    // Đóng nhận bài: chỉ còn nộp được theo yêu cầu sửa đang mở.
     await conferences.transition(officer, created.id, "close-submission", { version: await version(officer, created.id) });
     paper = (await papers.myConferences(researcher))[0].paper;
     assert.equal(paper.viewer.canSubmitFullPaper, false);
@@ -250,19 +241,16 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal(paper.openRevisions.length, 0);
     assert.deepEqual(paper.versions.filter((item) => item.kind === "abstract").map((item) => item.versionNumber), [2, 1], "bản nộp cũ được giữ");
 
-    // Tệp toàn văn: tác giả và chuyên viên tải được; người khác không.
     const fullVersion = paper.versions.find((item) => item.kind === "full_paper");
     assert.equal((await papers.download(researcher, paper.id, fullVersion.id)).content.toString(), "%PDF-1.4 full v1");
     assert.ok(await papers.download(officer, paper.id, fullVersion.id));
     await assert.rejects(papers.download(otherStaff, paper.id, fullVersion.id), /Không tìm thấy/);
 
-    // Xuất Excel tình trạng nộp bài.
     const exported = await conferences.exportXlsx(officer, created.id);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(exported.content);
     assert.equal(workbook.worksheets[0].rowCount, 5);
 
-    // Huỷ lời mời đã nhận lời: báo cáo chuyển sang đã rút, người đó không còn thấy hội nghị.
     detail = (await conferences.detail(officer, created.id)).conference;
     const researcherInvitation = detail.invitations.find((item) => item.hasAccount && item.paper?.id === paper.id);
     await invitations.revokeInvitation(officer, created.id, researcherInvitation.id, "Đổi báo cáo viên");
@@ -270,7 +258,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal((await papers.myConferences(researcher)).length, 0);
     await assert.rejects(conferences.detail(researcher, created.id), /Không tìm thấy/);
 
-    // Chưa tới ngày tổ chức thì chưa kết thúc được; huỷ cần lý do.
     await assert.rejects(conferences.transition(officer, created.id, "complete", { version: await version(officer, created.id) }), /sau ngày tổ chức/);
     await assert.rejects(conferences.transition(head, created.id, "cancel", { version: await version(head, created.id) }), /lý do/);
   });
@@ -283,7 +270,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     await invitations.addInvitations(officer, created.id, [{ kind: "delegate", fullName: "Nhập tay", email: researcherEmail, isInternal: false }]);
     const detail = (await conferences.detail(officer, created.id)).conference;
     assert.equal(detail.invitations[0].hasAccount, true, "email trùng tài khoản thì gắn luôn tài khoản");
-    // Đã là khách mời thì không được giao làm chuyên viên phụ trách (chiều ngược lại).
     const staffEmail = `${unique("staff-invited")}@docmans.test`;
     const invitedStaff = await createUser("RESEARCH_MANAGEMENT_STAFF", orgA, staffEmail);
     await invitations.addInvitations(officer, created.id, [{ kind: "delegate", userId: invitedStaff.id }]);
@@ -291,7 +277,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
   });
 
   it("phase 2: sessions, automatic schedule, publish program, send program and proceedings", async () => {
-    // Hội nghị diễn ra ngày D+60 từ 08:00 (giờ Việt Nam) đến hết D+61.
     const dayStart = new Date(daysFromNow(60)); dayStart.setUTCHours(1, 0, 0, 0);
     const at = (hours, minutes = 0) => new Date(dayStart.getTime() + ((hours - 8) * 60 + minutes) * 60000);
     const created = await newConference({ startsAt: dayStart, endsAt: new Date(dayStart.getTime() + 2 * 86400000) });
@@ -306,7 +291,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
       await invitations.respondInApp(user, mine.invitation.id, { decision: "accept" });
       let paper = (await papers.myConferences(user)).find((item) => item.conference.id === created.id).paper;
       await papers.submit(user, paper.id, { version: paper.version, kind: "abstract", title: `Báo cáo ${index + 1}`, abstractText: "Tóm tắt" });
-      // Báo cáo viên thứ tư chỉ nộp tóm tắt: không xếp được vào chương trình.
       if (index === 3) continue;
       paper = (await papers.myConferences(user)).find((item) => item.conference.id === created.id).paper;
       await papers.submit(user, paper.id, { version: paper.version, kind: "full_paper" }, pdf(`full ${index}`));
@@ -314,7 +298,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     const ids = async () => Object.fromEntries((await Promise.all(speakers.map(async (user) => (await papers.myConferences(user)).find((item) => item.conference.id === created.id).paper))).map((paper, index) => [index, paper.id]));
     const paperIds = await ids();
 
-    // Chưa đóng nhận bài thì chưa lập chương trình.
     await assert.rejects(program.createSession(officer, created.id, { kind: "plenary", name: "Toàn thể", room: "Hội trường", chairName: null, secretaryName: null, startsAt: at(8), endsAt: at(9), slotMinutes: null, sortOrder: 0, breaks: [] }), /sau khi đã đóng nhận bài/);
     await conferences.transition(officer, created.id, "close-submission", { version: await version(officer, created.id) });
     await assert.rejects(program.createSession(head, created.id, { kind: "plenary", name: "x", room: null, chairName: null, secretaryName: null, startsAt: at(8), endsAt: at(9), slotMinutes: null, sortOrder: 0, breaks: [] }), /chuyên viên phụ trách/);
@@ -328,12 +311,10 @@ describe("Scientific conferences on real PostgreSQL", () => {
     await program.setSessionSlots(officer, created.id, plenary.id, { paperIds: [paperIds[0]] });
     state = await program.setSessionSlots(officer, created.id, internal.id, { paperIds: [paperIds[1], paperIds[2]] });
     const internalSlots = state.sessions.find((item) => item.id === internal.id).slots;
-    // 15 phút mặc định, bỏ qua giải lao 09:15–09:20: báo cáo thứ hai 09:20–09:35, vượt khung 5 phút.
     assert.equal(internalSlots[1].overflowMinutes, 5);
     assert.ok(state.issues.some((issue) => issue.code === "OVERFLOW"));
     await assert.rejects(program.publish(officer, created.id, { acknowledgeUnscheduled: true }), /lỗi cần sửa/);
 
-    // Chuyển một báo cáo sang tiểu ban Ngoại (chạy song song): hết vượt khung.
     state = await program.setSessionSlots(officer, created.id, surgery.id, { paperIds: [paperIds[2]] });
     assert.deepEqual(state.sessions.find((item) => item.id === internal.id).slots.map((item) => item.paperId), [paperIds[1]], "báo cáo được chuyển khỏi phiên cũ");
     assert.deepEqual(state.issues, []);
@@ -342,7 +323,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal((await conferences.detail(officer, created.id)).conference.status, "program_published");
     assert.equal((await db.conferencePaper.count({ where: { conferenceId: created.id, status: "scheduled" } })), 3);
 
-    // Gửi chương trình cho người đã nhận lời; khách mời thấy bản đã chốt.
     const mailing = await invitations.sendMailing(officer, created.id, { kind: "program", invitationIds: detail.invitations.map((item) => item.id) });
     assert.equal(mailing.recipients, 4);
     const notification = await db.userNotification.findFirst({ where: { userId: speakers[0].id, title: { contains: "Chương trình hội nghị" } } });
@@ -352,7 +332,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.deepEqual(mine.program.snapshot.sessions.map((item) => item.name), ["Phiên toàn thể", "Tiểu ban Nội", "Tiểu ban Ngoại"]);
     assert.deepEqual(mine.program.snapshot.sessions[1].items.map((item) => item.type), ["paper", "break"]);
 
-    // Sửa sau khi chốt: đánh dấu cần chốt lại; bản đã chốt không đổi.
     state = await program.setSessionSlots(officer, created.id, internal.id, { paperIds: [] });
     assert.equal(state.changedSincePublish, true);
     await assert.rejects(program.publish(officer, created.id, { acknowledgeUnscheduled: false }), /chưa được xếp/);
@@ -360,26 +339,22 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal((await db.conferencePaper.findUnique({ where: { id: paperIds[1] } })).status, "full_paper_submitted", "bỏ khỏi chương trình thì trở về đã nộp toàn văn");
     assert.equal((await program.getProgram(officer, created.id)).changedSincePublish, false);
 
-    // Đổi địa điểm sau khi chốt: bản chốt ghi địa điểm nên cần chốt lại; bản mới lấy địa điểm mới.
     await conferences.update(head, created.id, { version: await version(head, created.id), location: "Hội trường B" });
     assert.equal((await program.getProgram(officer, created.id)).changedSincePublish, true);
     await program.publish(officer, created.id, { acknowledgeUnscheduled: true });
     assert.equal((await program.publishedForViewer(officer, created.id)).program.snapshot.conference.location, "Hội trường B");
 
-    // Báo cáo viên rút bài đã xếp lịch: gỡ khỏi phiên, đánh dấu cần chốt lại.
     const scheduledPaper = await db.conferencePaper.findUnique({ where: { id: paperIds[0] } });
     assert.equal(scheduledPaper.status, "scheduled");
     assert.equal((await papers.withdraw(speakers[0], paperIds[0], { version: scheduledPaper.updatedAt.toISOString() })).status, "withdrawn");
     assert.equal(await db.conferenceSessionSlot.count({ where: { paperId: paperIds[0] } }), 0);
     assert.equal((await program.getProgram(officer, created.id)).changedSincePublish, true);
 
-    // Huỷ lời mời của báo cáo viên đã xếp lịch: xoá khỏi phiên và đánh dấu cần chốt lại.
     const slottedInv = await db.conferenceInvitation.findFirst({ where: { conferenceId: created.id, userId: speakers[2].id } });
     await invitations.revokeInvitation(officer, created.id, slottedInv.id, "Báo cáo viên xin vắng");
     assert.equal(await db.conferenceSessionSlot.count({ where: { paperId: paperIds[2] } }), 0);
     assert.equal((await program.getProgram(officer, created.id)).changedSincePublish, true);
 
-    // Kỷ yếu: chưa tải thì chưa gửi; tải lên rồi gửi được, kể cả sau khi kết thúc hội nghị.
     await assert.rejects(invitations.sendMailing(officer, created.id, { kind: "proceedings", invitationIds: detail.invitations.map((item) => item.id) }), /Chưa tải kỷ yếu/);
     await db.scientificConference.update({ where: { id: created.id }, data: { startsAt: new Date(Date.now() - 2 * 86400000), endsAt: new Date(Date.now() - 3600000) } });
     await conferences.transition(officer, created.id, "complete", { version: await version(officer, created.id) });
@@ -396,7 +371,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
   it("invites leaders whose accounts span many units without a primary one (Trưởng phòng, Trưởng ban)", async () => {
     const created = await newConference();
     await conferences.assignOfficer(head, created.id, { version: created.version, userId: officer.id });
-    // Tài khoản phạm vi nhiều đơn vị, không có phạm vi chính: trước đây làm lỗi ràng buộc đơn vị (500).
     const name = unique("board-head");
     const boardHead = authStore.toSafeUser(await authStore.findUserById((await db.user.create({ data: {
       username: name, usernameKey: name, displayName: "Trưởng ban QLKH", passwordHash: "not-used", status: "active", systemRole: "RESEARCH_BOARD_HEAD", unit: "Ban QLKH, Phòng KHQS",
@@ -415,7 +389,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     await papers.submit(boardHead, paper.id, { version: paper.version, kind: "abstract", title: "Báo cáo của Trưởng ban", abstractText: "Tóm tắt" });
     const stats = await conferences.stats(head, {});
     assert.ok(stats.speakersByUnit.some((bucket) => bucket.label === "Ban QLKH, Phòng KHQS"), "thống kê theo đơn vị ghi trên tài khoản");
-    // Người chưa có tài khoản vẫn phải chọn đơn vị khi là người trong Học viện.
     await assert.rejects(db.conferenceInvitation.create({ data: { conferenceId: created.id, kind: "delegate", fullName: "X", email: `${unique("x")}@x.vn`, isInternal: true, createdById: officer.id } }), /internal_unit_check/);
   });
 
@@ -463,7 +436,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     assert.equal(good.created.length, 2);
     const rows = await db.conferenceInvitation.findMany({ where: { conferenceId: created.id }, orderBy: { fullName: "asc" } });
     assert.deepEqual(rows.map((row) => [row.kind, row.isInternal, row.organizationUnitId]), [["speaker", true, orgA.id], ["delegate", false, null]]);
-    // Trùng khách mời đã có hoặc là chuyên viên phụ trách: báo theo dòng, không ghi dòng nào.
     const officerEmail = (await db.user.findUnique({ where: { id: officer.id } })).credentialEmail;
     const conflicts = await invitations.importInvitations(officer, created.id, await build([
       ["Mới", "", `${unique("n")}@x.vn`, "Đại biểu", "", ""],
@@ -489,25 +461,21 @@ describe("Scientific conferences on real PostgreSQL", () => {
     const detail = (await conferences.detail(officer, created.id)).conference;
     await invitations.sendMailing(officer, created.id, { kind: "invitation", invitationIds: detail.invitations.map((item) => item.id) });
 
-    // P18: inbox notification re-authorization cho khách mời và người ngoài.
     const speakerInbox = await notifications.list(speaker, 50);
     assert.ok(speakerInbox.notifications.some((n) => n.type === "conference" && n.title.includes(created.title)));
     const outsiderInbox = await notifications.list(otherStaff, 50);
     assert.equal(outsiderInbox.notifications.some((n) => n.body?.includes(created.title)), false);
 
-    // P19: đổi email của lời mời đã gửi làm token cũ hết hiệu lực.
     const guestInv = detail.invitations.find((item) => item.email === guestEmail1);
     const oldToken = tokenFrom(sentMail.filter((mail) => mail.to === guestEmail1).at(-1).html);
     await invitations.updateInvitation(officer, created.id, guestInv.id, { email: guestEmail2 });
     await assert.rejects(invitations.publicLookup(oldToken, ctx), /không hợp lệ/);
 
-    // P5: huỷ lời mời rồi mời lại cùng email thành công.
     const revInv = detail.invitations.find((item) => item.email === reInviteEmail);
     await invitations.revokeInvitation(officer, created.id, revInv.id, "Sai thông tin");
     const reAdded = await invitations.addInvitations(officer, created.id, [{ kind: "delegate", fullName: "Mời lại", email: reInviteEmail, isInternal: false }]);
     assert.equal(reAdded.created.length, 1);
 
-    // P20: rút / huỷ báo cáo: bắt buộc lý do với chuyên viên, người ngoài không thấy, tác giả rút được.
     const spkInv = await db.conferenceInvitation.findFirst({ where: { conferenceId: created.id, userId: speaker.id } });
     await invitations.respondInApp(speaker, spkInv.id, { decision: "accept" });
     const paperRow = await db.conferencePaper.findFirst({ where: { invitationId: spkInv.id } });
@@ -517,15 +485,12 @@ describe("Scientific conferences on real PostgreSQL", () => {
     const withdrawn = await papers.withdraw(speaker, paperRow.id, { version: paperVer });
     assert.equal(withdrawn.status, "withdrawn");
 
-    // P22: sửa thông tin hội nghị kiểm tra phạm vi đơn vị và thứ tự hạn.
     await assert.rejects(conferences.update(officer, created.id, { version: await version(officer, created.id), hostOrganizationUnitId: orgB.id }), /Trưởng phòng/);
     await assert.rejects(conferences.update(head, created.id, { version: await version(head, created.id), abstractDeadline: new Date(daysFromNow(55)), fullPaperDeadline: new Date(daysFromNow(40)) }), /Hạn/);
 
-    // P21: giao lại chuyên viên và thu hồi chuyên viên đổi quyền truy cập.
     await conferences.assignOfficer(head, created.id, { version: await version(head, created.id), userId: otherStaff.id });
     await assert.rejects(conferences.detail(officer, created.id), /Không tìm thấy/);
     assert.equal((await conferences.detail(otherStaff, created.id)).mode, "management");
-    // Chuyên viên cũ được mời làm khách: thấy thư mời, không thấy lại thông báo quản lý cũ (kể cả khi lời mời bị huỷ).
     const officerInviteIds = async () => (await db.conferenceInvitation.findMany({ where: { conferenceId: created.id, userId: officer.id, status: "draft" } })).map((item) => item.id);
     await invitations.addInvitations(otherStaff, created.id, [{ kind: "delegate", userId: officer.id }]);
     const [firstInvite] = await officerInviteIds();
@@ -535,7 +500,6 @@ describe("Scientific conferences on real PostgreSQL", () => {
     const exOfficerInbox = (await notifications.list(officer, 50)).notifications;
     assert.ok(exOfficerInbox.some((n) => n.title === "Lời mời hội nghị đã được huỷ"));
     assert.equal(exOfficerInbox.some((n) => n.link === `/conferences/${created.id}`), false);
-    // Mời lại sau khi huỷ: dòng lời mời đã huỷ không che lời mời mới.
     await invitations.addInvitations(otherStaff, created.id, [{ kind: "delegate", userId: officer.id }]);
     await invitations.sendMailing(otherStaff, created.id, { kind: "invitation", invitationIds: await officerInviteIds() });
     assert.equal((await conferences.detail(officer, created.id)).mode, "participant");
@@ -561,14 +525,12 @@ describe("Scientific conferences on real PostgreSQL", () => {
     const mailRes = await invitations.sendMailing(officer, created.id, { kind: "invitation", invitationIds: detail.invitations.map((item) => item.id) });
     assert.deepEqual({ sent: mailRes.sent, failed: mailRes.failed }, { sent: 3, failed: 0 });
 
-    // P6: tài khoản pending_activation nhận email chứa token và kích hoạt được khi nhận lời.
     const pendingMail = sentMail.filter((mail) => mail.to === pendingEmail).at(-1);
     assert.ok(pendingMail, "tài khoản pending_activation phải nhận email kèm đường link");
     const pendingResp = await invitations.publicRespond({ token: tokenFrom(pendingMail.html), decision: "accept" }, ctx);
     assert.equal(pendingResp.account, "pending_activation");
     assert.match(pendingResp.activationPath, /^\/password-reset#mode=activation&token=/);
 
-    // P2 + P23: huỷ hội nghị khoá cả respondInApp lẫn token công khai.
     const cancelToken = tokenFrom(sentMail.filter((mail) => mail.to === cancelEmail).at(-1).html);
     const cancelAccInv = await db.conferenceInvitation.findFirst({ where: { conferenceId: created.id, userId: cancelAccount.id } });
     await conferences.transition(head, created.id, "cancel", { version: await version(head, created.id), reason: "Hoãn tổ chức" });

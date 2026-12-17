@@ -36,14 +36,13 @@ type NotificationTemplateInput = {
   body?: unknown;
 };
 
-// Giao diện toàn hệ thống: "classic" (hiện tại, mặc định), "workspace", "guided", "academy" hoặc "clarity" (Chính quy - Trực quan).
 export const UI_THEME_PARAMETER_KEY = "ui_theme";
-export const UI_THEMES = ["classic", "workspace", "guided", "academy", "clarity"] as const;
+export const UI_THEMES = ["classic"] as const;
 
 const SYSTEM_PARAMETER_RULES = {
   [UI_THEME_PARAMETER_KEY]: {
     validate(value: string) {
-      if (!(UI_THEMES as readonly string[]).includes(value)) throw new BadRequestException({ message: "value phải là classic, workspace, guided, academy hoặc clarity." });
+      if (!(UI_THEMES as readonly string[]).includes(value)) throw new BadRequestException({ message: "value phải là classic." });
       return value;
     }
   },
@@ -57,7 +56,6 @@ const SYSTEM_PARAMETER_RULES = {
       return String(parsed);
     }
   },
-  // Dung lượng tệp tải lên tối đa (MB); trần là FILE_MAX_UPLOAD_BYTES của bản triển khai.
   [FILE_MAX_UPLOAD_PARAMETER_KEY]: {
     validate(value: string) {
       const parsed = Number(value);
@@ -69,14 +67,12 @@ const SYSTEM_PARAMETER_RULES = {
       return String(parsed);
     }
   },
-  // Story 13.11: công tắc tự đăng ký tài khoản nhà nghiên cứu (D-044).
   self_registration_enabled: {
     validate(value: string) {
       if (value !== "true" && value !== "false") throw new BadRequestException({ message: "value phải là true hoặc false." });
       return value;
     }
   },
-  // Công tắc riêng cho tài khoản Sinh viên (tự kích hoạt, không qua duyệt).
   student_registration_enabled: {
     validate(value: string) {
       if (value !== "true" && value !== "false") throw new BadRequestException({ message: "value phải là true hoặc false." });
@@ -103,13 +99,11 @@ export class AdminConfigService {
 
   async listSystemParameters() {
     return this.prisma.systemParameter.findMany({
-      // participant_policy (D-041) và council_formation.* có panel riêng, không hiện trong danh sách tham số chung.
       where: { key: { not: PARTICIPANT_POLICY_KEY }, NOT: { key: { startsWith: "council_formation." } } },
       orderBy: { key: "asc" }
     });
   }
 
-  // Đọc công khai (áp dụng cả trang đăng nhập); giá trị thiếu/không hợp lệ thì về theme hiện tại.
   async getUiTheme() {
     const value = (await this.prisma.systemParameter.findUnique({ where: { key: UI_THEME_PARAMETER_KEY } }))?.value;
     return (UI_THEMES as readonly string[]).includes(value ?? "") ? value! : "classic";
@@ -314,7 +308,6 @@ function toCouncilConfigView(type: CouncilType, row?: { value: string; updatedAt
   };
 }
 
-/** Giá trị DB hỏng hiển thị như mặc định (đúng cách backend áp dụng: fail closed về mặc định). */
 function toParticipantPolicyView(row?: { value: string; updatedAt: Date } | null) {
   let policy = defaultParticipantPolicy();
   let isDefault = true;
@@ -323,7 +316,6 @@ function toParticipantPolicyView(row?: { value: string; updatedAt: Date } | null
       policy = parseParticipantPolicyValue(row.value, { legacy: true });
       isDefault = false;
     } catch {
-      // giữ mặc định
     }
   }
   return {

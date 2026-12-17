@@ -5,9 +5,12 @@ import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { sanitizeSpreadsheetText } from "../dashboard/dashboard-export.service.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
+import { assertValidUpload, defaultFileConfig, readMaxUploadBytes } from "../modules/files/file-validation.js";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
+import { recordParticipantWaiver } from "../proposal-evaluations/proposal-evaluation-support.js";
 import { participantPolicyFor, readParticipantPolicy } from "../proposals-shared/participant-policy.js";
 import { getOrganizationScopeIds, isResearchManagementStaff } from "../proposals-shared/proposal-access.js";
+import { isSerializationFailure } from "../proposals-shared/proposal-mutation.js";
 import {
   HISTORICAL_MAX_EXCEL_ROWS,
   HISTORICAL_MIN_YEAR,
@@ -17,7 +20,7 @@ import {
   type HistoricalMemberInput,
   type HistoricalProjectStatus
 } from "./historical-projects.dto.js";
-import { assertFundingInvariant } from "./project-funding.js";
+import { assertFundingInvariant, MAX_FUNDING_AMOUNT } from "./project-funding.js";
 
 export type HistoricalImportMode = "all_or_nothing" | "skip_errors";
 
@@ -146,7 +149,20 @@ export class HistoricalProjectsService {
         message: "Chỉ Chuyên viên Phòng KHQS mới được nhập đề tài các năm trước."
       });
     }
+    if (context.organizationScopes.length === 0) {
+      throw new ForbiddenException({
+        code: "ORG_SCOPE_DENIED",
+        message: "Tài khoản chuyên viên chưa được phân công phạm vi đơn vị quản lý."
+      });
+    }
     return context;
+  }
+
+  async canImport(actor: SafeUserContext): Promise<boolean> {
+    return this.loadStaffActor(this.prisma, actor.id).then(
+      () => true,
+      () => false
+    );
   }
 
   private async loadCatalogs(tx: any) {
@@ -259,6 +275,9 @@ export class HistoricalProjectsService {
   ) {
     const startDate = dto.startDate ? new Date(`${dto.startDate}T00:00:00.000Z`) : new Date(Date.UTC(dto.historicalYear, 0, 1));
     const endDate = dto.endDate ? new Date(`${dto.endDate}T00:00:00.000Z`) : new Date(Date.UTC(dto.historicalYear, 11, 31));
+    if (startDate > endDate) {
+      throw new BadRequestException({ message: "Ngày kết thúc không được trước ngày bắt đầu." });
+    }
     const approvedBudget = dto.approvedBudget ?? 0;
     const disbursedAmount = dto.disbursedAmount ?? 0;
     const settledAmount = dto.settledAmount ?? 0;
@@ -307,6 +326,7 @@ export class HistoricalProjectsService {
     });
 
     const piDisplayName = dto.piName?.trim() || options.piUser?.displayName || "Chủ nhiệm đề tài";
+    const memberEffectiveFrom = startDate > options.now ? options.now : startDate;
     const memberRows = [
       {
         id: randomUUID(),
@@ -317,7 +337,7 @@ export class HistoricalProjectsService {
         role: "TOPIC_PI",
         participationRole: "TOPIC_PI",
         status: "ACTIVE",
-        effectiveFrom: startDate,
+        effectiveFrom: memberEffectiveFrom,
         effectiveUntil: null,
         createdById: currentActor.id
       },
@@ -332,7 +352,7 @@ export class HistoricalProjectsService {
           role: member.participationRole,
           participationRole: member.participationRole,
           status: "ACTIVE",
-          effectiveFrom: startDate,
+          effectiveFrom: memberEffectiveFrom,
           effectiveUntil: null,
           createdById: currentActor.id
         };
@@ -353,6 +373,9 @@ export class HistoricalProjectsService {
           reason: "Tự động phân công chuyên viên khi nhập đề tài các năm trước"
         }
       });
+      if (actorIsParticipant && options.officerMayParticipate) {
+        await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: project.id }, "historical-project.auto-assign-officer");
+      }
     }
 
     const fundingRows: Array<Record<string, unknown>> = [];
@@ -463,7 +486,7 @@ export class HistoricalProjectsService {
         throw new BadRequestException({ message: "Đơn vị chủ trì không tồn tại hoặc đã ngừng hoạt động." });
       }
       const duplicate = await tx.approvedProject.findFirst({
-        where: { code: dto.code },
+        where: { code: { equals: dto.code, mode: "insensitive" } },
         select: { id: true }
       });
       if (duplicate) {
@@ -500,7 +523,11 @@ export class HistoricalProjectsService {
       const userMap = new Map<string, { id: string; displayName: string }>();
       if (requestedUserIds.size > 0) {
         const users = await tx.user.findMany({
-          where: { id: { in: [...requestedUserIds] }, status: "active" },
+          where: {
+            id: { in: [...requestedUserIds] },
+            status: "active",
+            systemRole: { notIn: ["SYSTEM_ADMIN", "STUDENT_USER"] }
+          },
           select: { id: true, displayName: true }
         });
         for (const user of users) userMap.set(user.id, user);
@@ -526,12 +553,18 @@ export class HistoricalProjectsService {
         now
       });
     }, { isolationLevel: "Serializable", timeout: 15000 }).catch(async (error: any) => {
-      if (error?.code === "P2002") {
-        throw new ConflictException({
-          code: "DUPLICATE_PROJECT_CODE",
-          message: `Mã đề tài "${dto.code}" đã tồn tại trong hệ thống.`
-        });
-      }
+      const mappedError =
+        error?.code === "P2002"
+          ? new ConflictException({
+              code: "DUPLICATE_PROJECT_CODE",
+              message: `Mã đề tài "${dto.code}" đã tồn tại trong hệ thống.`
+            })
+          : isSerializationFailure(error)
+            ? new ConflictException({
+                code: "CONTEXT_VERSION_MISMATCH",
+                message: "Dữ liệu vừa thay đổi, vui lòng thử lại."
+              })
+            : error;
       await this.auditLog.record({
         action: "import-historical-project",
         result: "failure",
@@ -539,9 +572,9 @@ export class HistoricalProjectsService {
         targetEntity: "approved-project",
         targetEntityId: dto.code,
         username: actor.username,
-        reason: error?.response?.code ?? error?.code ?? error?.message ?? "FAILED"
+        reason: mappedError?.response?.code ?? mappedError?.code ?? mappedError?.message ?? "FAILED"
       }).catch(() => undefined);
-      throw error;
+      throw mappedError;
     });
   }
 
@@ -594,13 +627,28 @@ export class HistoricalProjectsService {
     if (value === null || value === undefined) return "";
     if (value instanceof Date) return value.toISOString().slice(0, 10);
     if (typeof value === "object") {
-      if ("result" in value && value.result !== undefined && value.result !== null) {
-        return value.result instanceof Date ? value.result.toISOString().slice(0, 10) : String(value.result).trim();
+      if ("error" in value) return "";
+      if ("result" in value) {
+        const result = value.result;
+        if (result === undefined || result === null) return "";
+        if (typeof result === "object") {
+          if (result instanceof Date) return result.toISOString().slice(0, 10);
+          if ("error" in result) return "";
+          return "";
+        }
+        return String(result).trim();
       }
+      if ("formula" in value || "sharedFormula" in value) return "";
       if ("richText" in value && Array.isArray(value.richText)) {
         return value.richText.map((part) => part.text ?? "").join("").trim();
       }
-      if ("text" in value && typeof value.text === "string") return value.text.trim();
+      if ("text" in value) {
+        if (typeof value.text === "string") return value.text.trim();
+        if (value.text && typeof value.text === "object" && "richText" in value.text && Array.isArray((value.text as { richText?: Array<{ text?: string }> }).richText)) {
+          return ((value.text as { richText: Array<{ text?: string }> }).richText).map((part) => part.text ?? "").join("").trim();
+        }
+      }
+      return "";
     }
     return String(value).trim();
   }
@@ -612,6 +660,12 @@ export class HistoricalProjectsService {
     if (!/\.xlsx$/i.test(file.originalname)) {
       throw new BadRequestException({ message: "Tệp tải lên phải là định dạng Excel (.xlsx)." });
     }
+    const fileConfig = defaultFileConfig();
+    const maxFileSizeBytes = await readMaxUploadBytes(this.prisma, fileConfig.maxFileSizeBytes);
+    assertValidUpload(
+      { fileName: file.originalname, mimeType: file.mimetype, sizeBytes: file.size, content: file.buffer },
+      { ...fileConfig, allowedExtensions: [".xlsx"], maxFileSizeBytes }
+    );
     const workbook = new ExcelJS.Workbook();
     try {
       await workbook.xlsx.load(file.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
@@ -623,10 +677,10 @@ export class HistoricalProjectsService {
       throw new BadRequestException({ message: "Tệp Excel không có sheet dữ liệu nào." });
     }
     const rows: ParsedExcelCandidate[] = [];
-    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
-      const row = sheet.getRow(rowNumber);
+    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber < 2) return;
       const values = Array.from({ length: 18 }, (_, idx) => this.cellText(row.getCell(idx + 1)));
-      if (values.every((text) => text === "")) continue;
+      if (values.every((text) => text === "")) return;
       rows.push({
         rowNumber,
         rawCode: values[0],
@@ -653,15 +707,25 @@ export class HistoricalProjectsService {
           message: `Tệp Excel vượt quá giới hạn tối đa ${HISTORICAL_MAX_EXCEL_ROWS} dòng dữ liệu.`
         });
       }
-    }
+    });
     return rows;
   }
 
   private parseMoneyCell(raw: string, label: string, errors: string[]): number {
-    if (!raw) return 0;
-    const normalized = raw.replace(/[,\s]/g, "");
+    const trimmed = raw.trim();
+    if (!trimmed) return 0;
+    const compact = trimmed.replace(/\s+/g, "");
+    let normalized = compact;
+    if (/^\d{1,3}(\.\d{3})+$/.test(compact)) {
+      normalized = compact.replace(/\./g, "");
+    } else if (/^\d{1,3}(,\d{3})+$/.test(compact)) {
+      normalized = compact.replace(/,/g, "");
+    } else if (!/^\d+(\.\d+)?$/.test(compact)) {
+      errors.push(`${label} không hợp lệ.`);
+      return 0;
+    }
     const num = Number(normalized);
-    if (!Number.isFinite(num) || num < 0) {
+    if (!Number.isFinite(num) || num < 0 || num > MAX_FUNDING_AMOUNT) {
       errors.push(`${label} không hợp lệ.`);
       return 0;
     }
@@ -690,7 +754,7 @@ export class HistoricalProjectsService {
     const maxYear = new Date().getUTCFullYear();
     const codes = [...new Set(candidates.map((item) => item.rawCode).filter(Boolean))];
     const existingProjects = codes.length
-      ? await tx.approvedProject.findMany({ where: { code: { in: codes } }, select: { code: true } })
+      ? await tx.approvedProject.findMany({ where: { code: { in: codes, mode: "insensitive" } }, select: { code: true } })
       : [];
     const existingCodeSet = new Set(existingProjects.map((item: any) => String(item.code).toLowerCase()));
 
@@ -706,7 +770,11 @@ export class HistoricalProjectsService {
     }
     const matchedUsers = usernames.size
       ? await tx.user.findMany({
-          where: { status: "active", username: { in: [...usernames], mode: "insensitive" } },
+          where: {
+            status: "active",
+            systemRole: { notIn: ["SYSTEM_ADMIN", "STUDENT_USER"] },
+            username: { in: [...usernames], mode: "insensitive" }
+          },
           select: { id: true, username: true, displayName: true }
         })
       : [];
@@ -763,25 +831,49 @@ export class HistoricalProjectsService {
       if (!row.rawPiName && !piUser) {
         errors.push("Thiếu họ tên hoặc tài khoản Chủ nhiệm đề tài.");
       }
+      if (row.rawPiName.length > 200) {
+        errors.push("Họ tên Chủ nhiệm tối đa 200 ký tự.");
+      }
+      if (row.rawDecisionNumber.length > 120) {
+        errors.push("Số quyết định tối đa 120 ký tự.");
+      }
+      if (row.rawSummary.length > 5000) {
+        errors.push("Tóm tắt / ghi chú lưu trữ tối đa 5000 ký tự.");
+      }
 
       const members: HistoricalMemberInput[] = [];
       const memberUsers = new Map<string, { id: string; displayName: string }>();
       let secretaryCount = 0;
       if (row.rawMembers) {
-        for (const chunk of row.rawMembers.split(";").map((item) => item.trim()).filter(Boolean)) {
-          const [namePart, usernamePart, rolePart] = chunk.split("|").map((part) => part.trim());
-          const role: "TOPIC_MEMBER" | "TOPIC_SECRETARY" =
-            rolePart === "TOPIC_SECRETARY" || rolePart?.toLowerCase() === "thư ký" ? "TOPIC_SECRETARY" : "TOPIC_MEMBER";
+        const memberChunks = row.rawMembers.split(";").map((item) => item.trim()).filter(Boolean);
+        if (memberChunks.length > 50) {
+          errors.push("Danh sách thành viên tối đa 50 người.");
+        }
+        for (const chunk of memberChunks) {
+          const [namePart = "", usernamePart = "", rolePart = ""] = chunk.split("|").map((part) => part.trim());
+          const normalizedRole = rolePart.toLowerCase();
+          let role: "TOPIC_MEMBER" | "TOPIC_SECRETARY" = "TOPIC_MEMBER";
+          if (rolePart) {
+            if (rolePart === "TOPIC_SECRETARY" || normalizedRole === "thư ký") {
+              role = "TOPIC_SECRETARY";
+            } else if (rolePart === "TOPIC_MEMBER" || normalizedRole === "thành viên") {
+              role = "TOPIC_MEMBER";
+            } else {
+              errors.push(`Vai trò thành viên "${rolePart}" không hợp lệ (chỉ nhận TOPIC_MEMBER hoặc TOPIC_SECRETARY).`);
+            }
+          }
           if (role === "TOPIC_SECRETARY") secretaryCount += 1;
           let linked: { id: string; username: string; displayName: string } | undefined;
           if (usernamePart) {
             linked = userByUsername.get(usernamePart.toLowerCase());
             if (!linked) errors.push(`Không tìm thấy tài khoản thành viên "${usernamePart}".`);
             else if (piUser && linked.id === piUser.id) errors.push("Chủ nhiệm không thể đồng thời là thành viên.");
+            else if (memberUsers.has(linked.id)) errors.push(`Trùng tài khoản thành viên "${usernamePart}" trong cùng dòng.`);
             else memberUsers.set(linked.id, linked);
           }
           const memberName = namePart || linked?.displayName || "";
           if (!memberName) errors.push("Thiếu họ tên thành viên.");
+          else if (memberName.length > 200) errors.push("Họ tên thành viên tối đa 200 ký tự.");
           else members.push({ userId: linked?.id ?? null, name: memberName, participationRole: role });
         }
       }
@@ -799,7 +891,10 @@ export class HistoricalProjectsService {
 
       const startDate = this.parseDayCell(row.rawStartDate, "Ngày bắt đầu", errors);
       const endDate = this.parseDayCell(row.rawEndDate, "Ngày kết thúc", errors);
-      if (startDate && endDate && startDate > endDate) {
+      const yearValid = Boolean(row.rawYear) && Number.isInteger(yearNum) && yearNum >= HISTORICAL_MIN_YEAR && yearNum <= maxYear;
+      const effectiveStart = startDate ?? (yearValid ? `${yearNum}-01-01` : undefined);
+      const effectiveEnd = endDate ?? (yearValid ? `${yearNum}-12-31` : undefined);
+      if (effectiveStart && effectiveEnd && effectiveStart > effectiveEnd) {
         errors.push("Ngày kết thúc không được trước ngày bắt đầu.");
       }
 
@@ -816,7 +911,7 @@ export class HistoricalProjectsService {
         parsed: {
           code: row.rawCode,
           title: row.rawTitle,
-          historicalYear: Number.isInteger(yearNum) ? yearNum : null,
+          historicalYear: row.rawYear && Number.isInteger(yearNum) ? yearNum : null,
           hostOrganizationUnitCode: unit?.code ?? row.rawUnit,
           hostOrganizationUnitName: unit?.name ?? "",
           status: mappedStatus ?? row.rawStatus,
@@ -880,6 +975,7 @@ export class HistoricalProjectsService {
   }
 
   async commitExcelImport(actor: SafeUserContext, file: UploadedExcelFile, modeRaw: unknown = "all_or_nothing") {
+    await this.loadStaffActor(this.prisma, actor.id);
     const mode: HistoricalImportMode = modeRaw === "skip_errors" ? "skip_errors" : modeRaw === "all_or_nothing" || modeRaw === undefined || modeRaw === "" ? "all_or_nothing" : (() => {
       throw new BadRequestException({ message: "Chế độ nhập Excel không hợp lệ." });
     })();
@@ -910,17 +1006,187 @@ export class HistoricalProjectsService {
       const importBatchId = randomUUID();
       const officerMayParticipate = participantPolicyFor(currentActor, await readParticipantPolicy(tx)).manage;
       const now = await readTransactionClockV1(tx);
+      const projectRows: Array<Record<string, unknown>> = [];
+      const memberRows: Array<Record<string, unknown>> = [];
+      const officerRows: Array<Record<string, unknown>> = [];
+      const fundingRows: Array<Record<string, unknown>> = [];
+      const historyRows: Array<Record<string, unknown>> = [];
+      const waiverProjectIds: string[] = [];
       const projects = [];
+
       for (const item of validRows) {
-        const created = await this.persistHistoricalProject(tx, currentActor, item.dto!, {
-          unitName: item.unitName!,
-          piUser: item.piUser ?? null,
-          memberUsers: item.memberUsers ?? new Map(),
-          officerMayParticipate,
+        const dto = item.dto!;
+        const projectId = randomUUID();
+        const startDate = dto.startDate ? new Date(`${dto.startDate}T00:00:00.000Z`) : new Date(Date.UTC(dto.historicalYear, 0, 1));
+        const endDate = dto.endDate ? new Date(`${dto.endDate}T00:00:00.000Z`) : new Date(Date.UTC(dto.historicalYear, 11, 31));
+        if (startDate > endDate) {
+          throw new BadRequestException({ message: "Ngày kết thúc không được trước ngày bắt đầu." });
+        }
+        const approvedBudget = dto.approvedBudget ?? 0;
+        const disbursedAmount = dto.disbursedAmount ?? 0;
+        const settledAmount = dto.settledAmount ?? 0;
+        assertFundingInvariant({ GRANT: approvedBudget, DISBURSEMENT: disbursedAmount, SETTLEMENT: settledAmount });
+
+        projectRows.push({
+          id: projectId,
+          code: dto.code,
+          origin: HISTORICAL_PROJECT_ORIGIN,
+          historicalYear: dto.historicalYear,
           importBatchId,
-          now
+          proposalId: null,
+          sourceSubmissionEventId: null,
+          sourceDecisionId: null,
+          hostOrganizationUnitId: dto.hostOrganizationUnitId,
+          title: dto.title,
+          scopeSnapshot: {
+            title: dto.title,
+            summary: dto.summary ?? null,
+            objectives: dto.objectives ?? null,
+            researchFieldCode: dto.researchFieldCode ?? null,
+            proposalTypeCode: dto.proposalTypeCode ?? null,
+            proposalNatureCode: dto.proposalNatureCode ?? null,
+            historicalYear: dto.historicalYear,
+            approvalDecisionNumber: dto.approvalDecisionNumber ?? null,
+            acceptanceResult: dto.acceptanceResult ?? null,
+            archiveNote: dto.archiveNote ?? null,
+            budgetMetadata: approvedBudget > 0 ? { approvedAmount: approvedBudget, amount: approvedBudget } : {}
+          },
+          planSnapshot: {
+            startDate: startDate.toISOString(),
+            endDate: endDate.toISOString()
+          },
+          status: dto.status,
+          startDate,
+          endDate,
+          createdById: currentActor.id,
+          confirmedById: currentActor.id,
+          confirmedAt: now
         });
-        projects.push(created);
+
+        const memberEffectiveFrom = startDate > now ? now : startDate;
+        const rowMembers = [
+          {
+            id: randomUUID(),
+            projectId,
+            userId: item.piUser?.id ?? null,
+            sourceMemberId: null,
+            name: dto.piName?.trim() || item.piUser?.displayName || "Chủ nhiệm đề tài",
+            role: "TOPIC_PI",
+            participationRole: "TOPIC_PI",
+            status: "ACTIVE",
+            effectiveFrom: memberEffectiveFrom,
+            effectiveUntil: null,
+            createdById: currentActor.id
+          },
+          ...dto.members.map((member) => {
+            const linkedUser = member.userId ? item.memberUsers?.get(member.userId) : undefined;
+            return {
+              id: randomUUID(),
+              projectId,
+              userId: linkedUser?.id ?? null,
+              sourceMemberId: null,
+              name: member.name || linkedUser?.displayName || "Thành viên",
+              role: member.participationRole,
+              participationRole: member.participationRole,
+              status: "ACTIVE",
+              effectiveFrom: memberEffectiveFrom,
+              effectiveUntil: null,
+              createdById: currentActor.id
+            };
+          })
+        ];
+        memberRows.push(...rowMembers);
+
+        const actorIsParticipant = rowMembers.some((row) => row.userId === currentActor.id);
+        if (!actorIsParticipant || officerMayParticipate) {
+          officerRows.push({
+            projectId,
+            officerUserId: currentActor.id,
+            assignedById: currentActor.id,
+            status: "ACTIVE",
+            effectiveFrom: now,
+            effectiveUntil: null,
+            reason: "Tự động phân công chuyên viên khi nhập đề tài các năm trước"
+          });
+          if (actorIsParticipant && officerMayParticipate) waiverProjectIds.push(projectId);
+        }
+
+        if (approvedBudget > 0) {
+          fundingRows.push({
+            projectId,
+            entryId: randomUUID(),
+            version: 1,
+            kind: "GRANT",
+            amount: approvedBudget,
+            recordedOn: startDate,
+            note: "Kinh phí được duyệt (nhập từ dữ liệu các năm trước)",
+            fileRecordIds: [],
+            recordedById: currentActor.id
+          });
+        }
+        if (disbursedAmount > 0) {
+          fundingRows.push({
+            projectId,
+            entryId: randomUUID(),
+            version: 1,
+            kind: "DISBURSEMENT",
+            amount: disbursedAmount,
+            recordedOn: endDate,
+            note: "Kinh phí đã giải ngân (nhập từ dữ liệu các năm trước)",
+            fileRecordIds: [],
+            recordedById: currentActor.id
+          });
+        }
+        if (settledAmount > 0) {
+          fundingRows.push({
+            projectId,
+            entryId: randomUUID(),
+            version: 1,
+            kind: "SETTLEMENT",
+            amount: settledAmount,
+            recordedOn: endDate,
+            note: "Kinh phí đã quyết toán (nhập từ dữ liệu các năm trước)",
+            fileRecordIds: [],
+            recordedById: currentActor.id
+          });
+        }
+
+        historyRows.push({
+          projectId,
+          actorId: currentActor.id,
+          action: "project.historical.imported",
+          fromStatus: null,
+          toStatus: dto.status,
+          reason: `Nhập đề tài các năm trước (năm ${dto.historicalYear})`,
+          beforeFacts: null,
+          afterFacts: {
+            origin: HISTORICAL_PROJECT_ORIGIN,
+            historicalYear: dto.historicalYear,
+            code: dto.code,
+            hostOrganizationUnitId: dto.hostOrganizationUnitId,
+            hostOrganizationUnitName: item.unitName!,
+            importBatchId
+          }
+        });
+
+        projects.push({
+          id: projectId,
+          code: dto.code,
+          title: dto.title,
+          status: dto.status,
+          origin: HISTORICAL_PROJECT_ORIGIN,
+          historicalYear: dto.historicalYear,
+          hostOrganizationUnitName: item.unitName!
+        });
+      }
+
+      await tx.approvedProject.createMany({ data: projectRows });
+      await tx.approvedProjectMember.createMany({ data: memberRows });
+      if (officerRows.length) await tx.projectManagementOfficer.createMany({ data: officerRows });
+      if (fundingRows.length) await tx.projectFundingRecord.createMany({ data: fundingRows });
+      await tx.projectHistory.createMany({ data: historyRows });
+      for (const waiverProjectId of waiverProjectIds) {
+        await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: waiverProjectId }, "historical-project.auto-assign-officer");
       }
 
       await new AuditLogService(tx).record({
@@ -948,14 +1214,24 @@ export class HistoricalProjectsService {
         projects,
         errors: errorRows
       };
-    }, { isolationLevel: "Serializable", timeout: 30000 }).catch((error: any) => {
-      if (error?.code === "P2002") {
-        throw new ConflictException({
-          code: "CONTEXT_VERSION_MISMATCH",
-          message: "Có mã đề tài bị trùng hoặc dữ liệu vừa thay đổi. Vui lòng kiểm tra lại tệp Excel."
-        });
-      }
-      throw error;
+    }, { isolationLevel: "Serializable", timeout: 60000 }).catch(async (error: any) => {
+      const mappedError =
+        error?.code === "P2002" || isSerializationFailure(error)
+          ? new ConflictException({
+              code: "CONTEXT_VERSION_MISMATCH",
+              message: "Có mã đề tài bị trùng hoặc dữ liệu vừa thay đổi. Vui lòng kiểm tra lại tệp Excel."
+            })
+          : error;
+      await this.auditLog.record({
+        action: "import-historical-projects-batch",
+        result: "failure",
+        actorId: actor.id,
+        targetEntity: "approved-project-batch",
+        targetEntityId: file.originalname,
+        username: actor.username,
+        reason: mappedError?.response?.code ?? mappedError?.code ?? mappedError?.message ?? "FAILED"
+      }).catch(() => undefined);
+      throw mappedError;
     });
   }
 }

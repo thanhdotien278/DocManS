@@ -29,7 +29,6 @@ const REPORT_ACCEPTED = "accepted";
 const REPORT_SUPERSEDED = "superseded";
 const DAY_MS = 86400000;
 
-// One rule for project and item flags so filters, counts and detail agree: a UTC due day is overdue once it has ended; approaching within 14 days.
 function deadlineFlags(due: Date | string | null | undefined, open: boolean, now: Date) {
   const time = due ? new Date(due).getTime() : NaN;
   if (!open || Number.isNaN(time)) return { overdue: false, approaching: false };
@@ -37,8 +36,6 @@ function deadlineFlags(due: Date | string | null | undefined, open: boolean, now
   return { overdue, approaching: !overdue && time - now.getTime() <= 14 * DAY_MS };
 }
 
-// Who must act next on a report: the assigned CV on a submitted/under-review report, the PI on a supplement request
-// or on the unsubmitted correction draft that superseded it (which keeps the source report's response deadline).
 function reportTracking(report: AnyRecord, reports: AnyRecord[], now: Date) {
   const source = report.status === REPORT_DRAFT && report.supersedesReportId ? reports.find((item) => item.id === report.supersedesReportId) : null;
   const owedByPi = report.status === REPORT_SUPPLEMENT || !!source;
@@ -48,9 +45,7 @@ function reportTracking(report: AnyRecord, reports: AnyRecord[], now: Date) {
 const ADJUSTMENT = "adjustment";
 const EXTENSION = "extension";
 const REQUEST_KIND: Record<string, ApprovalKind> = { [ADJUSTMENT]: "PROJECT_ADJUSTMENT", [EXTENSION]: "PROJECT_EXTENSION" };
-// Bước CV thẩm định của từng loại; yêu cầu bị trả lại quay về đây (khớp `revertProjectRequest`).
 const APPRAISAL_STATUS: Record<string, string> = { [ADJUSTMENT]: "under_staff_review", [EXTENSION]: "under_staff_validation" };
-// Đã trình = có tờ trình PENDING; bước TB/TP/BGĐ đọc từ tờ trình, không đặt tên trạng thái mới.
 const SUBMITTED_FOR_SIGNATURE = "ready_for_head_decision";
 export const SKIP_CONTEXT = Symbol("skip-context");
 const LIQUIDATABLE = [PROJECT_STATUSES.accepted, PROJECT_STATUSES.failed];
@@ -196,7 +191,6 @@ export class ApprovedProjectsService {
     throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Bạn chưa được phân công quản lý đề tài này." });
   }
 
-  /** D-041 phần 2: thành viên đề tài bị chặn thao tác quản lý, trừ khi vai trò bật "Phụ trách" (ghi audit khi có `operation`). */
   private async assertNotMemberUnlessManaging(tx: any, actor: SafeUserContext, project: AnyRecord, operation?: string) {
     if (!this.activeMember(project, actor.id)) return;
     if (!(await this.participantManage(tx, actor))) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
@@ -214,10 +208,6 @@ export class ApprovedProjectsService {
     if (conflict.isAssignedReviewer || conflict.hasPersistedReview) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
   }
 
-  /**
-   * Story 6.9, chỉ cho đường hội đồng nghiệm thu (người không có `project.read`): `dossierReader` mở khi có `acceptance-dossier.read`
-   * (thành viên đã nhận lời của hội đồng đã thành lập); `councilSeat` mở khi người xem có ghế hội đồng chưa thu hồi.
-   */
   async loadAuthorized(tx: any, actor: SafeUserContext, projectId: string, options: { dossierReader?: boolean; ethicsDossierReader?: boolean; councilSeat?: boolean; irbCouncilSeat?: boolean } = {}) {
     const project = await tx.approvedProject.findUnique({ where: { id: projectId }, include: PROJECT_INCLUDE });
     if (!project) throw new NotFoundException({ message: "Không tìm thấy đề tài đã được duyệt." });
@@ -238,10 +228,8 @@ export class ApprovedProjectsService {
     return { project, officer, capability, authorize };
   }
 
-  /** Story 6.9: hàng hội đồng nghiệm thu chưa thu hồi. Cấu hình hỏng thì không ai lập được (đọc đề tài không bị 503). */
   private async acceptanceCouncilFacts(tx: any, actor: SafeUserContext, project: AnyRecord, officer: ProjectOfficerFact | null, projectMember: boolean) {
     const rows = (project.acceptanceCouncilMembers ?? []).filter((row: AnyRecord) => row.invitationStatus !== "revoked");
-    // Hàng đã từ chối không còn là ghế (không mở quyền xem, chỉ chờ thu hồi).
     const seat = rows.find((row: AnyRecord) => row.userId === actor.id && ["invited", "accepted"].includes(row.invitationStatus));
     const config = await readCouncilFormationConfig(tx, "ACCEPTANCE").catch(() => null);
     const canForm = !!config && canFormCouncil(actor, config, project as { hostOrganizationUnitId: string }, officer?.officerUserId === actor.id).allowed;
@@ -254,7 +242,6 @@ export class ApprovedProjectsService {
     };
   }
 
-  /** Story 22.2–22.4: dữ kiện hội đồng IRB vòng hiện hành (chưa superseded). */
   private async irbCouncilFacts(
     tx: Pick<PrismaService, "systemParameter">,
     actor: SafeUserContext,
@@ -308,7 +295,6 @@ export class ApprovedProjectsService {
     };
   }
 
-  /** Story 22.7: Tóm tắt trạng thái hội đồng IRB vòng hiện hành cho `/projects/[id]` và Dashboard (không lộ kết luận nháp hoặc kết luận ngoài quyền `ethics-dossier.read`). */
   private buildIrbSummary(project: AnyRecord, includeRouting: boolean, includeConclusion: boolean) {
     const council = [...(project.irbCouncils ?? [])]
       .filter((item) => item.status !== "superseded")
@@ -353,7 +339,8 @@ export class ApprovedProjectsService {
 
   async listProjects(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; origin?: string; year?: number; skipUnresolved?: boolean } = {}) {
     const scopeIds = getOrganizationScopeIds(actor);
-    const where = isAcademyWide(actor) ? {} : scopeIds.length ? { OR: [{ hostOrganizationUnitId: { in: scopeIds } }, { members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] } : { OR: [{ members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] };
+    const scopeWhere = isAcademyWide(actor) ? {} : scopeIds.length ? { OR: [{ hostOrganizationUnitId: { in: scopeIds } }, { members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] } : { OR: [{ members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] };
+    const where = options.origin ? { ...scopeWhere, origin: options.origin } : scopeWhere;
     const records = await (this.prisma as any).approvedProject.findMany({ where, include: PROJECT_INCLUDE, orderBy: { createdAt: "desc" } });
     const visible = [];
     for (const project of records) {
@@ -382,7 +369,7 @@ export class ApprovedProjectsService {
     return this.toProjectResponse(loaded.project, loaded.capability, loaded.officer, actor, loaded.authorize);
   }
 
-  async listMonitoring(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean } = {}) {
+  async listMonitoring(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; origin?: string; year?: number } = {}) {
     if (!(isResearchManagementStaff(actor) || isResearchManagementHead(actor) || isLeadership(actor) || isResearchOversightAuthority(actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền theo dõi đề tài." });
     return this.listProjects(actor, options);
   }
@@ -396,11 +383,9 @@ export class ApprovedProjectsService {
     const isRouter = !!actor && (isHead || isResearchBoardHead(actor));
     const isSigner = !!actor && (isLeadership(actor) || isScienceDeputyDirector(actor));
     const detailedCases = isPi || isOfficer || isHead;
-    // TB/TP rà soát và GĐ/PGĐ-KH ký cần thấy yêu cầu thay đổi (trước/sau, lý do, thẩm định).
     const requestDetail = detailedCases || isRouter || isSigner;
     const reviewer = isOfficer || isRouter || isSigner;
     const pending = new Map<string, AnyRecord>((project.pendingApprovals ?? []).map((row: AnyRecord) => [row.subjectRef, row]));
-    // A checkpoint whose report is already submitted no longer counts as an owed deadline.
     const reported = new Set((project.reports ?? []).filter((item: any) => [REPORT_SUBMITTED, REPORT_UNDER_REVIEW, REPORT_ACCEPTED].includes(item.status)).map((item: any) => item.checkpointId));
     const deadlines = [project.endDate, ...(project.checkpoints ?? []).filter((item: any) => item.status !== "completed" && !reported.has(item.id)).map((item: any) => item.dueDate), ...(project.milestones ?? []).filter((item: any) => item.status !== "completed").map((item: any) => item.dueDate)].filter((value): value is Date => value instanceof Date);
     const nearest = deadlines.sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
@@ -410,7 +395,6 @@ export class ApprovedProjectsService {
     const overdue = overdueFlag || progress.maxDaysOverdue > 0;
     const fundingSummary = actor && this.canViewFunding(actor, project, officer) ? summarizeProjectFunding(project) : null;
     const scopeRecord = project.scopeSnapshot as AnyRecord | null;
-    // Internal management notes stay with the assigned CV and TP; never a project participant (PI/member), even one holding those roles.
     const internalView = (isOfficer || isHead) && !member;
     const itemActions = (item: AnyRecord, prefix: string) => authorize ? authorize(item).allowedActions.filter((action: string) => action.startsWith(prefix) && !action.endsWith(".create")) : [];
     return {
@@ -431,7 +415,6 @@ export class ApprovedProjectsService {
       source: { proposalId: project.proposalId, submissionEventId: project.sourceSubmissionEventId, decisionId: project.sourceDecisionId },
       startDate: project.startDate?.toISOString?.() ?? null,
       endDate: project.endDate?.toISOString?.() ?? null,
-      // Kinh phí từng đề tài không hiển thị cho PGĐ-TD (chỉ số liệu tổng hợp, Story 6.12).
       scope: actor && isResearchOversightAuthority(actor) ? omitBudget(project.scopeSnapshot) : project.scopeSnapshot,
       plan: project.planSnapshot,
       progress,
@@ -450,7 +433,6 @@ export class ApprovedProjectsService {
         evidence: (report.evidence ?? []).map((item: AnyRecord) => ({ id: item.id, fileRecordId: item.fileRecordId, file: item.fileRecord ? { id: item.fileRecord.id, originalFileName: item.fileRecord.originalFileName, mimeType: item.fileRecord.mimeType, sizeBytes: item.fileRecord.sizeBytes, status: item.fileRecord.status } : null })),
         allowedActions: itemActions({ report: { status: report.status, authorId: report.authorId } }, "project.report.")
       }) : ({ id: report.id, checkpointId: report.checkpointId, status: report.status, revision: report.revision, deadline: report.deadline?.toISOString?.() ?? null, submittedAt: report.submittedAt?.toISOString?.() ?? null, ...reportTracking(report, project.reports ?? [], now),
-        // Active members see the feedback given to the PI, never the internal note.
         ...(member ? { reviewReason: report.reviewReason ?? null, unresolvedIssues: report.unresolvedIssues ?? null, responseDeadline: report.responseDeadline?.toISOString?.() ?? null } : {}), allowedActions: [] })),
       requests: (project.requests ?? []).map((request: AnyRecord) => requestDetail ? ({
         id: request.id, projectId: request.projectId, requestType: request.requestType, status: request.status, revision: request.revision, requesterId: request.requesterId, requester: request.requester,
@@ -506,7 +488,6 @@ export class ApprovedProjectsService {
       if (!snapshot || snapshot.id !== proposalId || !snapshot.ownerId || !Array.isArray(snapshot.members)) throw new BadRequestException({ code: "SOURCE_EVIDENCE_MISSING" });
 
       const sourceMembers = [{ id: randomUUID(), projectId: "", userId: snapshot.ownerId, sourceMemberId: null, name: proposal.owner?.displayName ?? "Chủ nhiệm đề tài", role: "TOPIC_PI", participationRole: "TOPIC_PI", status: "ACTIVE", effectiveFrom: new Date(), effectiveUntil: null, createdById: currentActor.id }, ...snapshot.members.filter((member: AnyRecord) => member.userId !== snapshot.ownerId).map((member: AnyRecord) => ({ id: randomUUID(), projectId: "", userId: member.userId || null, sourceMemberId: member.id ?? null, name: member.name, role: member.role, participationRole: member.participationRole ?? member.role ?? "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(), effectiveUntil: null, createdById: currentActor.id }))];
-      // Story 6.13: số lãnh đạo chốt khi phê duyệt nằm ở đề xuất hiện tại, không ở snapshot lúc nộp.
       const budgetMetadata = { ...(snapshot.budgetMetadata ?? {}), ...((proposal.budgetMetadata as AnyRecord | null)?.approvedAmount !== undefined ? { approvedAmount: (proposal.budgetMetadata as AnyRecord).approvedAmount } : {}) };
       const approvedBudget = readApprovedBudget(budgetMetadata);
       const inheritedCode = proposal.code && !(await tx.approvedProject.findFirst({ where: { code: proposal.code }, select: { id: true } })) ? proposal.code : null;
@@ -583,7 +564,6 @@ export class ApprovedProjectsService {
     });
   }
 
-  /** Story 6.2: CV phụ trách sửa mốc thường (không quan trọng, chưa hoàn thành) và điểm báo cáo mở không gắn mốc quan trọng khi đề tài đang thực hiện/tạm dừng. Mốc quan trọng vẫn đi qua điều chỉnh. */
   async editPlanItem(actor: SafeUserContext, projectId: string, kind: "milestone" | "checkpoint", itemId: string, input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       if (![EXECUTING, PROJECT_STATUSES.paused].includes(project.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ sửa mốc khi đề tài đang thực hiện hoặc tạm dừng." });
@@ -595,7 +575,6 @@ export class ApprovedProjectsService {
       if (!item) throw new NotFoundException({ message: "Không tìm thấy mốc của đề tài." });
       const linkedImportant = kind === "checkpoint" && project.milestones.some((row: AnyRecord) => row.id === item.milestoneId && row.isImportant);
       if (item.status === "completed" || (kind === "milestone" && item.isImportant) || linkedImportant) throw new BadRequestException({ code: "ADJUSTMENT_SCOPE_DENIED", message: "Mốc quan trọng hoặc đã hoàn thành chỉ thay đổi qua yêu cầu điều chỉnh." });
-      // Báo cáo chốt hạn của điểm báo cáo khi lập; đổi hạn sau đó làm hai bên lệch nhau.
       if (kind === "checkpoint" && changes.dueDate !== undefined && (project.reports ?? []).some((report: AnyRecord) => report.checkpointId === item.id && report.status !== REPORT_SUPERSEDED)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Điểm báo cáo đã có báo cáo; không đổi hạn được." });
       const now = await readTransactionClockV1(tx);
       const data: AnyRecord = {};
@@ -644,7 +623,6 @@ export class ApprovedProjectsService {
       const candidate = await tx.user.findUnique({ where: { id: input.officerUserId }, include: { organizationScopes: { include: { organizationUnit: true } } } });
       if (!candidate || candidate.status !== "active" || candidate.systemRole !== "RESEARCH_MANAGEMENT_STAFF" || !candidate.organizationScopes?.some((scope: any) => scope.organizationUnitId === project.hostOrganizationUnitId && scope.organizationUnit.status === "active")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chuyên viên được chọn không hoạt động hoặc ngoài phạm vi đề tài." });
       if ((project.members ?? []).some((member: any) => member.userId === candidate.id && isRelationshipActiveAt(member, new Date()))) {
-        // D-041 phần 2: CV là thành viên được phụ trách khi vai trò CV bật "Phụ trách".
         if (!(await this.participantManage(tx, candidate))) throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Thành viên đề tài không được đồng thời là chuyên viên quản lý." });
         await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: project.id }, "assign-participant-as-project-officer");
       }
@@ -703,6 +681,7 @@ export class ApprovedProjectsService {
     const files = await tx.fileRecord.findMany({ where: { id: { in: fileIds }, status: "active", deletedAt: null } });
     if (files.length !== fileIds.length) throw new BadRequestException({ code: "EVIDENCE_UNUSABLE", message: "Tệp minh chứng không tồn tại, đã xóa hoặc chưa hoàn tất." });
     if (files.some((file: AnyRecord) => file.relatedEntityType !== "approved_project" || file.relatedEntityId !== projectId)) throw new BadRequestException({ code: "EVIDENCE_WRONG_RECORD", message: "Tệp minh chứng không thuộc đúng đề tài." });
+    if (files.some((file: AnyRecord) => file.filePurpose === "HISTORICAL_ARCHIVE")) throw new BadRequestException({ code: "EVIDENCE_UNUSABLE", message: "Hồ sơ lưu trữ các năm trước không được dùng làm minh chứng báo cáo hoặc yêu cầu." });
     return files;
   }
 
@@ -747,7 +726,6 @@ export class ApprovedProjectsService {
       const next = correction
         ? await tx.projectReportRevision.create({ data: { projectId: project.id, checkpointId, revision: await this.nextReportRevision(tx, project.id), status: REPORT_DRAFT, supersedesReportId: report.id, reportingPeriodStart: input.reportingPeriodStart ?? report.reportingPeriodStart, reportingPeriodEnd: input.reportingPeriodEnd ?? report.reportingPeriodEnd, deadline, progressResults: input.progressResults ?? report.progressResults, issuesRecommendations: input.issuesRecommendations ?? report.issuesRecommendations, milestoneContext: input.milestoneContext ?? report.milestoneContext, authorId: currentActor.id, createdAt: now } })
         : await tx.projectReportRevision.update({ where: { id: report.id }, data: { checkpointId, deadline, reportingPeriodStart: input.reportingPeriodStart ?? report.reportingPeriodStart, reportingPeriodEnd: input.reportingPeriodEnd ?? report.reportingPeriodEnd, progressResults: input.progressResults ?? report.progressResults, issuesRecommendations: input.issuesRecommendations ?? report.issuesRecommendations, milestoneContext: input.milestoneContext ?? report.milestoneContext } });
-      // The answered revision keeps its content; only its status records that a correction replaced it.
       if (correction) await tx.projectReportRevision.update({ where: { id: report.id }, data: { status: REPORT_SUPERSEDED } });
       const facts = { reportId: next.id, revision: next.revision, supersedesReportId: correction ? report.id : null };
       await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "project.report.edit-draft", fromStatus: correction ? REPORT_SUPPLEMENT : REPORT_DRAFT, toStatus: REPORT_DRAFT, reason: correction ? "Tạo phiên bản báo cáo sửa theo yêu cầu bổ sung" : "Cập nhật bản nháp báo cáo", afterFacts: facts } });
@@ -853,7 +831,6 @@ export class ApprovedProjectsService {
     return requested;
   }
 
-  /** D-041: chặn sớm (khi PI soạn/nộp) người được thêm vào đề tài thuộc vai trò không được làm thành viên; lúc ký vẫn kiểm lại. */
   private async assertAddedMembersMayParticipate(tx: any, values: AnyRecord) {
     const userIds = (values?.membershipChanges ?? []).filter((change: AnyRecord) => change?.action === "add").map((change: AnyRecord) => change.userId);
     if (!userIds.length) return;
@@ -963,7 +940,6 @@ export class ApprovedProjectsService {
       const request = await this.findRequest(tx, project, input.requestId);
       if (request.requestType !== requestType) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED" });
       await this.assertOfficer(tx, currentActor, project, "request-supplement");
-      // Đã trình thì TB/TP trả lại qua tờ trình; CV chỉ yêu cầu bổ sung trong bước thẩm định.
       if (!["submitted", APPRAISAL_STATUS[requestType]].includes(request.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED" });
       if (!input.reason || !input.responseDeadline) throw new BadRequestException({ message: "Cần lý do và hạn bổ sung." });
       if (new Date(input.responseDeadline).getTime() <= (await readTransactionClockV1(tx)).getTime()) throw new BadRequestException({ code: "DEADLINE_INVALID", message: "Hạn bổ sung phải ở tương lai." });
@@ -973,7 +949,6 @@ export class ApprovedProjectsService {
     });
   }
 
-  /** CV ghi kết quả thẩm định và lập tờ trình qua Story 5.9; thẩm định tự nó không đổi đề tài (Story 6.11). */
   async prepareRequest(actor: SafeUserContext, projectId: string, requestType: typeof ADJUSTMENT | typeof EXTENSION, input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       await this.assertOfficer(tx, currentActor, project, "prepare-request");
@@ -989,7 +964,6 @@ export class ApprovedProjectsService {
     });
   }
 
-  /** Chữ ký GĐ hoặc PGĐ-KH trên tờ trình đóng tờ trình và áp dụng thay đổi trong cùng transaction (Story 6.11). */
   async decideRequest(actor: SafeUserContext, projectId: string, requestType: typeof ADJUSTMENT | typeof EXTENSION, decision: "approve" | "reject", input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       if (!canSignApproval(currentActor, APPROVAL_SIGNERS[REQUEST_KIND[requestType]])) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Giám đốc hoặc Phó GĐ phụ trách Khoa học ký yêu cầu này." });
@@ -1001,9 +975,7 @@ export class ApprovedProjectsService {
       const submitted = request.revisions.find((revision: AnyRecord) => revision.revision === request.revision);
       if (!submitted || submitted.status !== "submitted") throw new ConflictException({ code: "CONTEXT_VERSION_MISMATCH" });
       const nextValues = submitted.proposedValues as AnyRecord;
-      // Only a change to the values this request depends on makes it stale (not report acceptance or officer reassignment).
       if (!sameBaseline(submitted.currentValues, requestBaseline(project, requestType, nextValues))) throw new ConflictException({ code: "CONTEXT_VERSION_MISMATCH", message: "Giá trị đã duyệt liên quan đã thay đổi; yêu cầu cần được bổ sung và xem xét lại." });
-      // Cổng tờ trình: đúng bước LEADERSHIP, đúng người ký, không xung đột. Lỗi ở đây rollback toàn bộ.
       await closeApprovalSubmission(tx, currentActor, { kind: REQUEST_KIND[requestType], subjectType: "project", subjectId: project.id, subjectRef: request.id }, decision === "approve" ? "APPROVED" : "REJECTED", input.reason ?? input.note ?? null);
       const endDate = requestType === EXTENSION ? this.assertExtensionValues(project, nextValues) : null;
       const next = endDate ? { endDate, planSnapshot: { ...(project.planSnapshot ?? {}), endDate: endDate.toISOString() } } : this.adjustmentUpdate(project, nextValues);
@@ -1026,7 +998,6 @@ export class ApprovedProjectsService {
       const request = await this.findRequest(tx, project, input.requestId);
       if (request.requesterId !== currentActor.id) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ PI đã tạo yêu cầu mới được rút yêu cầu." });
       if (request.requestType !== requestType || TERMINAL_REQUEST_STATUSES.includes(request.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Yêu cầu đã kết thúc hoặc không đúng loại." });
-      // Revisions and evidence stay untouched; only the request status becomes terminal. Tờ trình đang mở bị hủy (có ghi bước).
       await cancelPendingApprovals(tx, currentActor, { kind: REQUEST_KIND[requestType], subjectType: "project", subjectId: project.id, subjectRef: request.id }, "PI rút yêu cầu");
       const updated = await tx.projectRequest.update({ where: { id: request.id }, data: { status: "withdrawn" } });
       await this.recordRequestAction(tx, currentActor, project, request, "withdraw", "withdrawn", { reason: input.reason });
@@ -1065,7 +1036,6 @@ export class ApprovedProjectsService {
       if (!Object.keys(data).length) throw new BadRequestException({ code: "ADJUSTMENT_SCOPE_DENIED" });
       await tx.projectMilestone.update({ where: { id: milestone.id }, data });
     }
-    // Re-read so a milestone reassigned above no longer pins the member it moved away from.
     const milestones = values.membershipChanges ? await tx.projectMilestone.findMany({ where: { projectId: project.id } }) : project.milestones;
     for (const change of values.membershipChanges ?? []) {
       if (!change || typeof change !== "object" || Array.isArray(change)) throw new BadRequestException({ code: "ADJUSTMENT_SCOPE_DENIED" });
@@ -1078,27 +1048,21 @@ export class ApprovedProjectsService {
         if (!["TOPIC_MEMBER", "TOPIC_SECRETARY"].includes(change.participationRole)) throw new BadRequestException({ code: "ADJUSTMENT_SCOPE_DENIED" });
         const user = await tx.user.findUnique({ where: { id: change.userId }, include: { organizationScopes: true } });
         if (!user || user.status !== "active" || !user.organizationScopes.some((scope: AnyRecord) => scope.organizationUnitId === project.hostOrganizationUnitId)) throw new BadRequestException({ code: "MEMBER_INELIGIBLE" });
-        // D-041: chỉ chặn người mới thêm; thành viên đang có giữ nguyên.
         if (!participantPolicyFor(user, await readParticipantPolicy(tx)).pi) throw new BadRequestException({ code: "PARTICIPANT_ROLE_DENIED", message: `Vai trò ${(PARTICIPANT_POLICY_ROLE_LABELS as Record<string, string>)[user.systemRole] ?? user.systemRole} hiện không được cấu hình làm thành viên đề tài.` });
         if (project.members.some((item: AnyRecord) => item.userId === user.id && isRelationshipActiveAt(item, now))) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
-        // D-041 phần 2: CV phụ trách được làm thành viên khi vai trò của họ bật "Phụ trách".
         if ((await this.currentOfficer(tx, project.id, now))?.officerUserId === user.id) {
           if (!(await this.participantManage(tx, user))) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
           await recordParticipantWaiver(tx, actor, { entity: "approved-project", id: project.id }, "add-officer-as-project-member");
         }
         await this.assertNoEvaluationConflict(tx, user.id, project.proposalId);
-        // Tên lấy từ tài khoản được thêm, không lấy `change.name` do người lập yêu cầu gửi.
         await tx.approvedProjectMember.create({ data: { projectId: project.id, userId: user.id, name: user.displayName, role: change.participationRole, participationRole: change.participationRole, status: "ACTIVE", effectiveFrom: now, createdById: actor.id } });
       } else throw new BadRequestException({ code: "ADJUSTMENT_SCOPE_DENIED" });
     }
   }
 
-  // ---- Story 6.12: kinh phí dạng metadata và thanh lý ----
-
   private liquidationView(project: AnyRecord, actor: SafeUserContext, officer: AnyRecord | null) {
     const latest = (project.liquidations ?? [])[0] ?? null;
     const member = this.activeMember(project, actor.id);
-    // Số tiền thanh lý chỉ hiện với người được xem kinh phí đề tài (không PGĐ-TD, không CV ngoài phụ trách).
     const money = (value: unknown) => value === null || value === undefined || !this.canViewFunding(actor, project, officer) ? null : String(value);
     return {
       current: latest ? { id: latest.id, status: latest.status, outcome: latest.outcome, report: latest.report, decisionNote: latest.decisionNote, decidedAt: latest.decidedAt?.toISOString?.() ?? null, recoveredAmount: money(latest.recoveredAmount ?? 0), approvedBudget: money(latest.approvedBudget), totalDisbursed: money(latest.totalDisbursed), totalSettled: money(latest.totalSettled), liquidationNumber: latest.liquidationNumber ?? null, fileRecordIds: latest.fileRecordIds ?? [] } : null,
@@ -1109,14 +1073,12 @@ export class ApprovedProjectsService {
     };
   }
 
-  /** Ai xem được kinh phí từng đề tài: BGĐ-KH, TP, TB toàn Học viện; CV phụ trách; PP/PI/thành viên chỉ đề tài mình tham gia. PGĐ-TD và QT: không. */
   canViewFunding(actor: SafeUserContext, project: AnyRecord, officer: AnyRecord | null) {
     if (isAcademyWide(actor)) return true;
     if (isResearchManagementStaff(actor)) return officer?.officerUserId === actor.id;
     return !isResearchOversightAuthority(actor) && this.activeMember(project, actor.id);
   }
 
-  /** Ghi kinh phí: GĐ, TP, TB toàn Học viện; CV phụ trách. Không phải PGĐ-KH, PGĐ-TD, PP, QT, PI, thành viên. Người trong đề tài không tự ghi, trừ khi vai trò bật "Phụ trách" (D-041 phần 2). */
   private canWriteFunding(actor: SafeUserContext, project: AnyRecord, officer: AnyRecord | null, participantManage: boolean) {
     const allowed = isLeadership(actor) || isResearchManagementHead(actor) || isResearchBoardHead(actor) || (isResearchManagementStaff(actor) && officer?.officerUserId === actor.id);
     return allowed && (participantManage || !this.activeMember(project, actor.id));
@@ -1142,7 +1104,6 @@ export class ApprovedProjectsService {
     return { restricted: false, increases: increaseView, records: records.map((row) => ({ entryId: row.entryId, version: row.version, kind: row.kind, amount: String(row.amount), recordedOn: row.recordedOn?.toISOString?.().slice(0, 10) ?? null, note: row.note, fileRecordIds: row.fileRecordIds, recordedById: row.recordedById, createdAt: row.createdAt.toISOString() })), totals: fundingTotals(records), canWrite: this.canWriteFunding(actor, project, officer, manage) };
   }
 
-  /** Số liệu tổng hợp toàn Học viện; không có cột kinh phí từng đề tài. Dành cho vai trò theo dõi (gồm PGĐ-TD). */
   async fundingSummary(actor: SafeUserContext) {
     if (!(isAcademyWide(actor) || isResearchOversightAuthority(actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem số liệu tổng hợp kinh phí." });
     const rows = await (this.prisma as any).projectFundingRecord.findMany({ orderBy: { createdAt: "asc" } });
@@ -1152,7 +1113,6 @@ export class ApprovedProjectsService {
     return { projectCount: byProject.size, totals: fundingTotals(records) };
   }
 
-  /** Thêm số liệu giải ngân/quyết toán (entryId mới) hoặc phiên bản sửa (entryId cũ). Chỉ thêm, không ghi đè; mỗi lần có history và audit. Không nhận GRANT. */
   async recordFunding(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.mutate(actor, projectId, SKIP_CONTEXT, async (tx, currentActor, project) => {
       const officer = await this.currentOfficer(tx, project.id);
@@ -1160,7 +1120,6 @@ export class ApprovedProjectsService {
       if (this.activeMember(project, currentActor.id)) await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: project.id }, "record-project-funding");
       if ([PREPARING, PROJECT_STATUSES.closed].includes(project.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề tài chưa thực hiện hoặc đã đóng." });
       if (!(FUNDING_KINDS as readonly string[]).includes(input.kind)) throw new BadRequestException({ message: "Loại số liệu kinh phí không hợp lệ." });
-      // Quy tắc 2026-11-13: kinh phí được cấp chỉ đổi qua đề nghị nâng kinh phí do GĐ ký (kể cả sửa phiên bản qua entryId, vì entryId phải cùng loại).
       if (input.kind === "GRANT") throw new BadRequestException({ code: "FUNDING_GRANT_REQUIRES_SIGNATURE", message: "Kinh phí được cấp không ghi trực tiếp. Lập đề nghị nâng kinh phí để Giám đốc ký." });
       const amount = readFundingAmount(input.amount);
       const files = await this.assertUsableEvidence(tx, project.id, input.fileRecordIds);
@@ -1189,13 +1148,11 @@ export class ApprovedProjectsService {
     return ![PREPARING, PROJECT_STATUSES.closed].includes(project.status);
   }
 
-  /** Lập đề nghị nâng kinh phí: CV phụ trách hoặc TB (toàn Học viện). Người trong đề tài không tự lập, trừ khi vai trò bật "Phụ trách". */
   private canProposeFundingIncrease(actor: SafeUserContext, project: AnyRecord, officer: AnyRecord | null, participantManage: boolean) {
     const allowed = isResearchBoardHead(actor) || (isResearchManagementStaff(actor) && officer?.officerUserId === actor.id);
     return allowed && (participantManage || !this.activeMember(project, actor.id));
   }
 
-  /** CV phụ trách hoặc TB lập đề nghị và mở tờ trình FUNDING_INCREASE (TB → TP → GĐ; TB lập thì vào thẳng TP). Chưa đổi sổ kinh phí. */
   async submitFundingIncrease(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       const officer = await this.currentOfficer(tx, project.id);
@@ -1218,7 +1175,6 @@ export class ApprovedProjectsService {
     });
   }
 
-  /** Chỉ GĐ ký (PGĐ-KH không). Ký thì tờ trình đóng, đề nghị SIGNED và một dòng GRANT mới được thêm trong cùng transaction; từ chối không đổi sổ. */
   async decideFundingIncrease(actor: SafeUserContext, projectId: string, decision: "approve" | "reject", input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       if (!isLeadership(currentActor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Đề nghị nâng kinh phí do Giám đốc ký." });
@@ -1226,7 +1182,6 @@ export class ApprovedProjectsService {
       if (!increase || increase.status !== "SUBMITTED" || !this.fundingOpen(project)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề nghị không còn chờ ký hoặc đề tài đã đóng." });
       if (this.activeMember(project, currentActor.id)) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
       await this.assertNoEvaluationConflict(tx, currentActor.id, project.proposalId);
-      // Cổng chữ ký: không có tờ trình đang ở bước Ban giám đốc thì ném lỗi trước mọi thay đổi sổ.
       await closeApprovalSubmission(tx, currentActor, { kind: "FUNDING_INCREASE", subjectType: "project", subjectId: project.id, subjectRef: increase.id }, decision === "approve" ? "APPROVED" : "REJECTED", input.reason ?? null);
       const now = await readTransactionClockV1(tx);
       const status = decision === "approve" ? "SIGNED" : "REJECTED";
@@ -1256,7 +1211,6 @@ export class ApprovedProjectsService {
     return fundingTotals(latestFunding<any>(rows));
   }
 
-  /** CV phụ trách lập biên bản thanh lý và trình tờ trình LIQUIDATION (TB → TP → GĐ). Chỉ đề tài Accepted/Failed. */
   async submitLiquidation(actor: SafeUserContext, projectId: string, input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       await this.assertOfficer(tx, currentActor, project, "submit-liquidation");
@@ -1277,7 +1231,6 @@ export class ApprovedProjectsService {
     });
   }
 
-  /** Chỉ GĐ ký thanh lý (PGĐ-KH không). Ký thì biên bản SIGNED và đề tài Accepted/Failed → Closed trong cùng transaction (D-034). */
   async decideLiquidation(actor: SafeUserContext, projectId: string, decision: "approve" | "reject", input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       if (!isLeadership(currentActor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Thanh lý do Giám đốc ký." });
@@ -1288,11 +1241,9 @@ export class ApprovedProjectsService {
       if (decision === "reject" && !input.reason) throw new BadRequestException({ message: "Cần lý do từ chối." });
       let closing: AnyRecord = {};
       if (decision === "approve") {
-        // Số liệu chốt theo sổ ghi tại thời điểm ký; lệch dù 1 đồng cũng không ký được.
         const totals = await this.currentFundingTotals(tx, project.id);
         const recovered = Number(liquidation.recoveredAmount);
         if (totals.SETTLEMENT + recovered !== totals.DISBURSEMENT) throw new BadRequestException({ code: "LIQUIDATION_UNBALANCED", message: `Chưa cân đối kinh phí: đã giải ngân ${totals.DISBURSEMENT.toLocaleString("vi-VN")} đ, đã quyết toán ${totals.SETTLEMENT.toLocaleString("vi-VN")} đ, thu hồi ${recovered.toLocaleString("vi-VN")} đ. Phần chênh lệch phải được quyết toán hoặc thu hồi trước khi ký.` });
-        // Năm UTC cho cả nhãn và khoảng đếm, để hai thứ không lệch nhau quanh giao thừa.
         const year = (await readTransactionClockV1(tx)).getUTCFullYear();
         const liquidationNumber = await allocateLiquidationNumber(tx, year);
         closing = { approvedBudget: totals.GRANT, totalDisbursed: totals.DISBURSEMENT, totalSettled: totals.SETTLEMENT, liquidationNumber };
@@ -1332,8 +1283,6 @@ export class ApprovedProjectsService {
 function isAcademyWide(actor: SafeUserContext) { return isLeadership(actor) || isScienceDeputyDirector(actor) || isResearchManagementHead(actor) || isResearchBoardHead(actor); }
 function omitBudget(scope: AnyRecord | null) { if (!scope) return scope; const { budgetMetadata: _hidden, ...rest } = scope; return rest; }
 
-// The approved values a request depends on: end date for an extension; the touched scope/plan keys,
-// touched milestones and (for membership changes) the active member set for an adjustment.
 function requestBaseline(project: AnyRecord, requestType: string, values: AnyRecord) {
   if (requestType === EXTENSION) return plainJson({ endDate: project.endDate ?? null });
   const pick = (source: AnyRecord | null, keys: string[]) => Object.fromEntries(keys.map((key) => [key, source?.[key] ?? null]));
@@ -1347,7 +1296,6 @@ function requestBaseline(project: AnyRecord, requestType: string, values: AnyRec
   });
 }
 
-// Stored JSONB reorders keys and turns dates into strings, so compare normalized values.
 function plainJson(value: unknown) { return JSON.parse(JSON.stringify(value ?? null)); }
 function sameBaseline(stored: unknown, current: unknown) { return isDeepStrictEqual(plainJson(stored), plainJson(current)); }
 
@@ -1383,9 +1331,6 @@ export type ActiveIrbRejection = {
   finalizedAt: string | null;
 };
 
-/**
- * Story 22.6 (D-IRB-5): xác định đề tài có kết luận IRB "Không thông qua" chưa được cấp Giấy chứng nhận mới hơn hay không.
- */
 export async function findActiveIrbRejection(tx: any, projectId: string, at?: Date): Promise<ActiveIrbRejection | null> {
   const rejected = await tx.irbConclusion?.findFirst({
     where: { projectId, status: "finalized", decision: "rejected" },

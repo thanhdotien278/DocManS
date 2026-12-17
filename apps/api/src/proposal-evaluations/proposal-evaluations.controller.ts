@@ -28,11 +28,6 @@ import {
 import { ProposalReviewAssignmentsService } from "./proposal-review-assignments.service.js";
 import { ProposalReviewsService } from "./proposal-reviews.service.js";
 
-/**
- * EP-03 evaluation routes. They share the `research-proposals` base path with
- * `ResearchProposalsController` because they act on the same aggregate; the literal segments below
- * never collide with that controller's `:id` routes.
- */
 @Controller("api/v1/research-proposals")
 @UseGuards(SessionAuthGuard)
 @ApiTags("Proposal Evaluations")
@@ -45,9 +40,6 @@ export class ProposalEvaluationsController {
     private readonly councils: ProposalEvaluationCouncilService
   ) {}
 
-  // ST-3.2 ------------------------------------------------------------------------------------
-
-  /** Two path segments, so it can never be captured by `@Get(":id")` on the proposals controller. */
   @Get("review-assignments/mine")
   async listMyAssignments(@Req() request: RequestWithCurrentUser) {
     return { assignments: await this.assignments.listMyAssignments(request.currentUser!) };
@@ -82,7 +74,6 @@ export class ProposalEvaluationsController {
     return { assignment: await this.assignments.revokeAssignment(request.currentUser!, id, assignmentId, { reason: body.note, contextVersion: body.contextVersion }) };
   }
 
-  /** Người được mời trả lời; không cần contextVersion vì họ chưa đọc được hồ sơ. */
   @Post(":id/review-assignments/:assignmentId/respond")
   async respondToInvitation(
     @Req() request: RequestWithCurrentUser,
@@ -93,14 +84,11 @@ export class ProposalEvaluationsController {
     return { invitation: await this.assignments.respondToInvitation(request.currentUser!, id, assignmentId, body) };
   }
 
-  // Story 5.10 — hội đồng đánh giá do BGĐ ký ---------------------------------------------------
-
   @Get(":id/evaluation-council")
   async getCouncil(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {
     return { council: await this.councils.getCouncil(request.currentUser!, id) };
   }
 
-  /** Chỉ thư ký hội đồng: tiến độ và phiếu ẩn danh (spec P7). */
   @Get(":id/evaluation-council/reviews")
   async getSecretaryReviews(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {
     return this.councils.getSecretaryReviews(request.currentUser!, id);
@@ -120,8 +108,6 @@ export class ProposalEvaluationsController {
   async getReviewPackage(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {
     return { reviewPackage: await this.assignments.getReviewPackage(request.currentUser!, id) };
   }
-
-  // ST-3.3 ------------------------------------------------------------------------------------
 
   @Get(":id/my-review")
   async getMyReview(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {
@@ -146,8 +132,6 @@ export class ProposalEvaluationsController {
     return { review: await this.reviews.submitMyReview(request.currentUser!, id, body) };
   }
 
-  // ST-3.4 ------------------------------------------------------------------------------------
-
   @Get(":id/review-progress")
   async getReviewProgress(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {
     return { progress: await this.summaries.getReviewProgress(request.currentUser!, id) };
@@ -171,8 +155,6 @@ export class ProposalEvaluationsController {
   async finalizeEvaluationSummary(@Req() request: RequestWithCurrentUser, @Param("id") id: string, @Body(finalizeEvaluationSummaryPipe) body: { contextVersion: unknown }) {
     return this.summaries.finalizeEvaluationSummary(request.currentUser!, id, body);
   }
-
-  // ST-3.5 ------------------------------------------------------------------------------------
 
   @Get(":id/decision-package")
   async getDecisionPackage(@Req() request: RequestWithCurrentUser, @Param("id") id: string) {

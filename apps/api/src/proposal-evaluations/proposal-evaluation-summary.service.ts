@@ -42,12 +42,6 @@ export const EVALUATION_SUMMARY_STATUS = {
   readyForApproval: "ready_for_approval"
 } as const;
 
-/**
- * ST-3.4 — staff monitoring of review completion and the consolidated outcome.
- *
- * The consolidated summary is the only thing that can move a proposal to `ready_for_approval`, so
- * the ST-3.5 decision queue can never contain a proposal nobody consolidated (AC-ST-3.4-02).
- */
 @Injectable()
 export class ProposalEvaluationSummaryService {
   constructor(
@@ -78,16 +72,13 @@ export class ProposalEvaluationSummaryService {
     });
   }
 
-  /** Operational progress is for scoped staff without a same-proposal review duty. */
   async getReviewProgress(actor: SafeUserContext, proposalId: string) {
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
-    // D-041: "Xem" bật thì người tham gia đọc như khi không tham gia; xung đột phản biện vẫn chặn.
     const { view } = participantPolicyFor(actor, await readParticipantPolicy(this.prisma));
     await assertEvaluationReadScope(this.prisma, actor, proposal, view);
     if (!isWorkflowVisibleStatus(proposal.status)) throw new ForbiddenException();
     const conflict = await resolveReadConflict({ participation: this.participation, reviewAccess: this.reviewAccess }, actor.id, proposalId, view);
     if (conflict.conflicted) throw new ForbiddenException({ message: conflict.viewerMessage });
-    // Story 5.4 (matrix §611): người được mời/đã phản biện ở bất kỳ vòng nào không đọc tiến độ, mọi vai trò; không xác định → chặn.
     const reviewConflict = await this.reviewAccess.resolveConflictForProposal(actor.id, proposalId);
     if (reviewConflict.unresolved || reviewConflict.isAssignedReviewer || reviewConflict.hasPersistedReview) throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Người đánh giá hồ sơ không được xem tiến độ đánh giá của hồ sơ này." });
     const assignmentRecords = await this.assignments.findCurrentRoundAssignments(proposal);
@@ -120,11 +111,9 @@ export class ProposalEvaluationSummaryService {
     };
   }
 
-  /** Synthesis draft của TP¹/TB¹/CV³. A draft is allowed to change, but never routes the proposal. */
   async saveEvaluationSummary(actor: SafeUserContext, proposalId: string, input: Record<string, unknown>): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, currentActor) => service.saveEvaluationSummary(currentActor, proposalId, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
-    // Thư ký (đã nhận lời, hội đồng đã thành lập) chỉ soạn bản nháp; họ luôn là "người được phân công" nên không qua resolver xung đột của người tổng hợp.
     const access = await this.reviewAccess.resolveForProposal(actor.id, proposalId);
     const isSecretary = access.isAssignedReviewer && access.assignmentRole === "council_secretary";
     if (isSecretary) {
@@ -247,7 +236,6 @@ export class ProposalEvaluationSummaryService {
     };
   }
 
-  /** Freeze the current complete review round. This records a separate lifecycle event. */
   async finalizeEvaluationSummary(actor: SafeUserContext, proposalId: string, input: Record<string, unknown> = {}): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, currentActor) => service.finalizeEvaluationSummary(currentActor, proposalId, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
@@ -299,7 +287,6 @@ export class ProposalEvaluationSummaryService {
     return { evaluationSummary: this.toSummaryResponse(finalized), proposalStatus: proposal.status };
   }
 
-  /** Head review gate: submit an already-finalized Head summary without editing its content. */
   async submitCompletedPackage(actor: SafeUserContext, proposalId: string, input: Record<string, unknown> = {}): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, currentActor) => service.submitCompletedPackage(currentActor, proposalId, input));
 
@@ -349,7 +336,6 @@ export class ProposalEvaluationSummaryService {
       await tx.proposalReviewAssignment.updateMany({ where: { proposalId, reviewedSubmissionEventId: currentEvidence.eventId, status: REVIEW_ASSIGNMENT_STATUS.assigned }, data: { status: REVIEW_ASSIGNMENT_STATUS.completed, completedAt: now } as never });
       await tx.proposalSubmissionEvent.create({ data: { proposalId, actorId: actor.id, fromStatus: PROPOSAL_STATUS.underReview, toStatus: PROPOSAL_STATUS.readyForApproval, submittedAt: now, snapshot: { kind: "evaluation_package_submitted", schemaVersion: "proposal-evaluation-package.v1", revision: currentSummary.revision, submissionEventId: currentEvidence.eventId, finalizedEvidence }, note: "Lập tờ trình gói đánh giá đã chốt" } as never });
       await tx.auditLog.create({ data: { action: "submit-evaluation-package", result: "success", actorId: actor.id, targetEntity: "proposal-evaluation-summary", targetEntityId: record.id, username: actor.username, reason: JSON.stringify({ proposalId, sourceSummaryUpdatedById: existing.updatedById, submittedReviews: currentProgress.submittedCount, fromStatus: PROPOSAL_STATUS.underReview, toStatus: PROPOSAL_STATUS.readyForApproval }) } });
-      // Gói đánh giá lên BGĐ chỉ qua tờ trình TB → TP (Story 5.9); GĐ ký ở Story 5.10.
       await openApprovalSubmission(tx, actor, { kind: "DECISION_PACKAGE", subjectType: "proposal", subjectId: proposalId }, { title: proposal.title, hostOrganizationUnitId: proposal.hostOrganizationUnitId });
       return record;
     })) as unknown as EvaluationSummaryRecord;
@@ -387,10 +373,6 @@ export class ProposalEvaluationSummaryService {
     };
   }
 
-  /**
-   * Completion is measured against assignments that are still part of the round: a revoked
-   * assignment must not hold the proposal back, and a completed one counts as done.
-   */
   summarizeProgress(assignments: ReviewAssignmentRecord[], reviews: ProposalReviewRecord[]) {
     return summarizeReviewProgress(assignments, reviews);
   }
@@ -410,7 +392,6 @@ export class ProposalEvaluationSummaryService {
       JSON.stringify(ids(evidence.reviewIds)) === JSON.stringify(reviews.filter((review) => review.status === REVIEW_STATUS.submitted).map((review) => review.id).sort());
   }
 
-  /** Thư ký soạn bản nháp nhưng không chốt, không trình. */
   private async assertNotSecretary(actor: SafeUserContext, proposalId: string) {
     const access = await this.reviewAccess.resolveForProposal(actor.id, proposalId);
     if (access.isAssignedReviewer && access.assignmentRole === "council_secretary") {

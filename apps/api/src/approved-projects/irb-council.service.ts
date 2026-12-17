@@ -189,7 +189,6 @@ export const IRB_ROLE_LABELS: Record<IrbCouncilRole, string> = {
   committee_member: "Ủy viên"
 };
 
-/** Ghế còn hiệu lực (đang mời hoặc đã nhận lời); hàng đã từ chối chỉ chờ thu hồi. */
 export const IRB_SEAT_STATUSES = ["invited", "accepted"];
 const councilKey = (projectId: string, councilId: string): ApprovalKey => ({
   kind: "IRB_COUNCIL",
@@ -223,7 +222,6 @@ function memberDisplayName(row: IrbMemberRow) {
   return row.user?.researcherProfile?.fullName || row.user?.displayName || row.userId;
 }
 
-/** Danh sách điều kiện còn thiếu so với cơ cấu D-IRB-1 và tình trạng nhận lời. */
 export function irbCouncilBlockers(rows: IrbMemberRow[], memberCount: number) {
   const structure = IRB_COUNCIL_STRUCTURE(memberCount);
   const blockers: string[] = [];
@@ -238,7 +236,6 @@ export function irbCouncilBlockers(rows: IrbMemberRow[], memberCount: number) {
   return blockers;
 }
 
-/** Danh sách Phản biện đã nhận lời nhưng chưa gửi nhận xét (`status !== "submitted"`). */
 export function missingIrbReviewers(council: IrbCouncilRecord | null, reviewsOverride?: Array<{ memberId: string; status: string }>) {
   if (!council) return [];
   const reviews = reviewsOverride ?? council.reviews ?? [];
@@ -248,10 +245,6 @@ export function missingIrbReviewers(council: IrbCouncilRecord | null, reviewsOve
   );
 }
 
-/**
- * Story 22.2: Lập thành phần hội đồng IRB (bản nháp kèm ngày họp dự kiến), tìm ứng viên,
- * mời/thu hồi theo 4 vai trò và phản hồi lời mời có che dữ liệu hồ sơ y đức trước thành lập.
- */
 @Injectable()
 export class IrbCouncilService {
   constructor(private readonly prisma: PrismaService, private readonly projects: ApprovedProjectsService) {}
@@ -260,7 +253,6 @@ export class IrbCouncilService {
     return this.view(this.prisma, actor, projectId);
   }
 
-  /** Story 22.7: Ghế hội đồng IRB còn hiệu lực (đang mời hoặc đã nhận lời) thuộc vòng hiện hành của chính người xem. */
   async mySeats(actor: SafeUserContext) {
     const now = new Date();
     const rows = await this.prisma.irbCouncilMember.findMany({
@@ -350,7 +342,6 @@ export class IrbCouncilService {
     );
   }
 
-  /** Lưu bản nháp ngày họp dự kiến (cho phép lưu kể cả khi chưa mời ai hoặc chưa đủ người). */
   async saveDraft(actor: SafeUserContext, projectId: string, input: { plannedMeetingDate: Date | null; contextVersion?: unknown }) {
     return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.assertFormation(tx, current, project, "irb-council.invite", "save-irb-council-draft");
@@ -374,7 +365,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Ứng viên: tài khoản active, có ResearcherProfile, không phải QT/SV, không thuộc đề tài, chưa giữ ghế vòng hiện tại, không tự mời mình. */
   async candidates(actor: SafeUserContext, projectId: string, query = "") {
     const { project, capability } = await this.projects.loadAuthorized(this.prisma, actor, projectId);
     const denial = capabilityError(capability, "irb-council.invite");
@@ -461,7 +451,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Thu hồi bắt buộc lý do; giữ lại bản ghi (`revoked`) làm lịch sử và giải phóng ghế. */
   async revoke(actor: SafeUserContext, projectId: string, memberId: string, input: { reason?: string | null; contextVersion?: unknown }) {
     const reason = typeof input.reason === "string" ? input.reason.trim() : "";
     if (!reason) throw new BadRequestException({ code: "REVOKE_REASON_REQUIRED", message: "Nhập lý do thu hồi lời mời." });
@@ -489,7 +478,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Người được mời trả lời accept/decline (từ chối bắt buộc lý do); mỗi lời mời chỉ trả lời một lần. */
   async respond(actor: SafeUserContext, projectId: string, memberId: string, input: { decision: "accept" | "decline" | string; reason?: string | null }) {
     const accepting = input.decision === "accept";
     const reason = typeof input.reason === "string" ? input.reason.trim() : "";
@@ -538,7 +526,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Story 22.3: Lập tờ trình IRB_COUNCIL (4 bước) khi đủ cơ cấu và 100% thành viên còn hiệu lực đã nhận lời. */
   async submit(actor: SafeUserContext, projectId: string, input: { note?: string | null; contextVersion?: unknown }) {
     return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
       await this.authorize(tx, current, project.id, "irb-council.submit");
@@ -592,10 +579,6 @@ export class IrbCouncilService {
     });
   }
 
-  /**
-   * Story 22.3: GĐ hoặc PGĐ-KH ký thành lập hoặc trả lại/từ chối tờ trình IRB_COUNCIL ở bước LEADERSHIP.
-   * Ký kiểm tra lại cơ cấu & tư cách thành viên trong transaction; trả lại/từ chối bắt buộc lý do và đưa hội đồng về draft giữ nguyên danh sách.
-   */
   async decide(
     actor: SafeUserContext,
     projectId: string,
@@ -724,7 +707,6 @@ export class IrbCouncilService {
     }, { retrySerialization: true });
   }
 
-  /** Story 22.4: Thành viên IRB (Chủ tịch, Phản biện, Ủy viên) lưu nháp nhận xét chuyên môn; Thư ký bị chặn 403. */
   async saveReviewDraft(
     actor: SafeUserContext,
     projectId: string,
@@ -763,7 +745,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Story 22.4: Gửi nhận xét chuyên môn và khóa bất biến phiếu nhận xét (`submitted`). */
   async submitReview(
     actor: SafeUserContext,
     projectId: string,
@@ -825,7 +806,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Story 22.4: Thư ký IRB lưu nháp kết luận hội đồng. */
   async saveConclusionDraft(
     actor: SafeUserContext,
     projectId: string,
@@ -898,7 +878,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Story 22.4: Thư ký IRB chốt kết luận hội đồng (chặn nếu còn Phản biện chưa gửi nhận xét; khoá bất biến sau chốt). */
   async finalizeConclusion(
     actor: SafeUserContext,
     projectId: string,
@@ -1036,7 +1015,6 @@ export class IrbCouncilService {
     });
   }
 
-  /** Story 22.5: TP, TB hoặc CV phụ trách lập tờ trình IRB_CERTIFICATE 4 bước cho kết luận approved đã chốt. */
   async submitCertificate(
     actor: SafeUserContext,
     projectId: string,
@@ -1099,10 +1077,6 @@ export class IrbCouncilService {
     });
   }
 
-  /**
-   * Story 22.5: GĐ hoặc PGĐ-KH ký cấp Giấy chứng nhận đạo đức IRB (cấp số nguyên tử không trùng)
-   * hoặc trả lại kèm lý do bắt buộc (tạo kết luận nháp revision + 1 cho Thư ký sửa).
-   */
   async decideCertificate(
     actor: SafeUserContext,
     projectId: string,
@@ -1321,7 +1295,6 @@ export class IrbCouncilService {
     return { council, latest };
   }
 
-  /** Story 22.6: Tự động mở yêu cầu bổ sung hồ sơ y đức và reset cam kết khi kết luận IRB là có điều kiện hoặc không thông qua. */
   private async openSupplementFromConclusion(
     tx: Prisma.TransactionClient,
     actor: SafeUserContext,
@@ -1494,11 +1467,6 @@ export class IrbCouncilService {
     }, tx);
   }
 
-  /**
-   * Người có `project.read` thấy đầy đủ thành phần/cơ cấu/blockers.
-   * Người chỉ có ghế IRB (khi chưa ký thành lập) chỉ thấy tên đề tài, mã, `plannedMeetingDate` và ghế của chính mình.
-   * Sau khi thành lập, thành viên `accepted` thấy thành phần chính thức, hồ sơ tóm tắt, tiến độ nhận xét và kết luận đã chốt.
-   */
   private async view(tx: Prisma.TransactionClient, actor: SafeUserContext, projectId: string) {
     const { project, capability } = await this.projects.loadAuthorized(tx, actor, projectId, { irbCouncilSeat: true });
     const readsProject = capability.allowedActions.includes("project.read");

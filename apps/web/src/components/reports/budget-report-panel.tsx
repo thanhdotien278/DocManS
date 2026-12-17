@@ -48,7 +48,6 @@ function proposalBudgetAmount(proposal: ResearchProposal) {
   return Number(proposal.budgetMetadata?.approvedAmount ?? proposal.budgetMetadata?.amount ?? 0);
 }
 
-/** PGĐ theo dõi và Phó phòng chỉ xem báo cáo kinh phí tổng hợp; các vai trò được phép xem chi tiết từng hồ sơ. */
 export function BudgetReportPanel() {
   const { account } = useSession();
   if (SUMMARY_ONLY_ROLES.includes(account?.systemRole ?? "")) return <BudgetSummaryPanel />;

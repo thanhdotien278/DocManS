@@ -5,17 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
-import { createProject, getHistoricalImportMeta, listProjects, projectStatusLabel, type ProjectRecord } from "@/lib/projects-api";
+import { createProject, listProjects, listProjectsWithMeta, projectStatusLabel, type ProjectRecord } from "@/lib/projects-api";
 import { loadResearchProposal, loadResearchProposals, type ResearchProposal } from "@/lib/research-proposals-api";
 
 const PERSONAL_RELATIONSHIPS = ["TOPIC_PI", "TOPIC_MEMBER", "TOPIC_SECRETARY"];
 const isPersonal = (project: ProjectRecord) => !!project.viewerAuthorization?.viewerRelationships?.some((item) => PERSONAL_RELATIONSHIPS.includes(item.type));
-// Only the active proposal management officer may create the project (backend-enforced).
 const canCreateProject = (proposal: ResearchProposal) => !!proposal.viewerAuthorization?.viewerRelationships?.some((item) => item.type === "PROPOSAL_MANAGEMENT_OFFICER");
 
 function formatDate(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : ""; }
 
-/** Trong hồ sơ đề xuất đã duyệt: mở đề tài đã tạo, hoặc để chuyên viên phụ trách tạo đề tài ngay tại hồ sơ. */
 export function CreateProjectFromProposal({ proposal }: { proposal: ResearchProposal }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -52,14 +50,13 @@ export function ProjectList({ mine = false }: { mine?: boolean }) {
   async function refresh() {
     setState("loading");
     try {
-      const [items, proposals, importAllowed] = await Promise.all([
-        listProjects(),
-        mine ? Promise.resolve([]) : loadResearchProposals().catch(() => []),
-        mine ? Promise.resolve(false) : getHistoricalImportMeta().then(() => true, () => false)
+      const [{ projects: items, canImportHistorical: importAllowed }, proposals] = await Promise.all([
+        listProjectsWithMeta(),
+        mine ? Promise.resolve([]) : loadResearchProposals().catch(() => [])
       ]);
       setProjects(mine ? items.filter(isPersonal) : items);
       setApproved(proposals.filter((item) => item.status === "approved" && canCreateProject(item) && !items.some((project) => project.proposalId === item.id)));
-      setCanImportHistorical(importAllowed);
+      setCanImportHistorical(mine ? false : importAllowed);
       setState("ready");
     } catch { setState("error"); }
   }
@@ -79,7 +76,13 @@ export function ProjectList({ mine = false }: { mine?: boolean }) {
     finally { setBusy(false); }
   }
 
-  const projectYear = (project: ProjectRecord) => project.historicalYear ?? (project.startDate ? new Date(project.startDate).getUTCFullYear() : null);
+  const projectYear = (project: ProjectRecord) => {
+    if (project.historicalYear !== undefined && project.historicalYear !== null) return project.historicalYear;
+    const raw = project.startDate ?? project.createdAt;
+    if (!raw) return null;
+    const parsed = new Date(raw).getUTCFullYear();
+    return Number.isFinite(parsed) ? parsed : null;
+  };
   const years = [...new Set(projects.map(projectYear).filter((year): year is number => year !== null))].sort((a, b) => b - a);
   const visible = projects.filter((project) => {
     const statusOk = filter === "all" || (filter === "overdue" ? project.overdue : filter === "approaching" ? project.approaching : project.status === filter);

@@ -87,12 +87,10 @@ async function requestJson<T>(path: string, init?: RequestInit, fallbackMessage 
   return body as T;
 }
 
-/** Tải danh sách chuyên viên, mảng phụ trách đang hiệu lực và số hồ sơ chưa giao. */
 export async function loadManagementPortfolios() {
   return requestJson<ManagementPortfoliosResponse>("/management-portfolios", undefined, "Không thể tải danh sách mảng phụ trách.");
 }
 
-/** Thêm mới một mảng phụ trách cho chuyên viên QLKH. */
 export async function createManagementPortfolio(input: CreateManagementPortfolioInput) {
   return requestJson<CreateManagementPortfolioResponse>(
     "/management-portfolios",
@@ -104,7 +102,6 @@ export async function createManagementPortfolio(input: CreateManagementPortfolio
   );
 }
 
-/** Gỡ (thu hồi hiệu lực) một mảng phụ trách theo mã bản ghi. */
 export async function revokeManagementPortfolio(id: string) {
   return requestJson<{ ok: boolean }>(
     `/management-portfolios/${encodeURIComponent(id)}`,
@@ -113,7 +110,6 @@ export async function revokeManagementPortfolio(id: string) {
   );
 }
 
-/** Giao hàng loạt các hồ sơ chưa có chuyên viên phụ trách theo mảng đã cấu hình. */
 export async function assignUnassignedProposals() {
   return requestJson<AssignUnassignedProposalsResponse>(
     "/management-portfolios/assign-unassigned",

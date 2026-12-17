@@ -9,8 +9,6 @@ import { PasswordService } from "../dist/apps/api/auth/password.service.js";
 import { ResearcherProfilesService } from "../dist/apps/api/researcher-profiles/researcher-profiles.service.js";
 import { updateMyProfilePipe, updateResearcherProfilePipe } from "../dist/apps/api/researcher-profiles/researcher-profiles.dto.js";
 
-// Đổi quân hàm, học hàm, học vị trong lý lịch khoa học: danh sách đang dùng đổi theo; bản đã nộp, đã kết thúc giữ nguyên (CONTEXT.md, bất biến 5).
-
 let database;
 let db;
 let authStore;
@@ -137,7 +135,6 @@ describe("Scientist titles propagate to live lists, not to historical or issued 
       }
     });
 
-    // 1. Chuyên viên cập nhật lý lịch: Thiếu tá ThS. -> Thượng tá, PGS. TS.
     const updatedByStaff = await profiles.updateProfile(
       staff,
       profile.id,
@@ -153,7 +150,6 @@ describe("Scientist titles propagate to live lists, not to historical or issued 
     assert.equal((await db.proposalMember.findUnique({ where: { id: activeProposalMember.id } })).name, nextDisplay);
     assert.equal((await db.approvedProjectMember.findUnique({ where: { id: activeProjectMember.id } })).name, nextDisplay);
 
-    // Dữ liệu lịch sử & snapshot phải giữ nguyên tên cũ.
     assert.equal((await db.proposalMember.findUnique({ where: { id: endedProposalMember.id } })).name, oldDisplay);
     assert.equal((await db.approvedProjectMember.findUnique({ where: { id: endedProjectMember.id } })).name, oldDisplay);
     assert.equal((await db.proposalSubmissionEvent.findUnique({ where: { id: submission.id } })).snapshot.members[0].name, oldDisplay);
@@ -162,7 +158,6 @@ describe("Scientist titles propagate to live lists, not to historical or issued 
     const propagationAudit = await db.auditLog.findFirst({ where: { action: "propagate-researcher-titles", targetEntityId: profile.id } });
     assert.ok(propagationAudit);
 
-    // 2. Lưu lại mà không đổi danh xưng -> không ghi thêm audit propagate-researcher-titles.
     const beforeAuditCount = await db.auditLog.count({ where: { action: "propagate-researcher-titles", targetEntityId: profile.id } });
     const safeScientist = authStore.toSafeUser(await authStore.findUserById(scientistUser.id));
     await profiles.updateMyProfile(
@@ -171,7 +166,6 @@ describe("Scientist titles propagate to live lists, not to historical or issued 
     );
     assert.equal(await db.auditLog.count({ where: { action: "propagate-researcher-titles", targetEntityId: profile.id } }), beforeAuditCount);
 
-    // 3. Chủ hồ sơ tự cập nhật qua updateMyProfile: Thượng tá PGS. TS. -> Đại tá, GS. TS.
     const latest = await db.researcherProfile.findUnique({ where: { id: profile.id } });
     await profiles.updateMyProfile(
       safeScientist,

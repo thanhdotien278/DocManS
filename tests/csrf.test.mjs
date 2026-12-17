@@ -4,8 +4,6 @@ import express from "express";
 import { csrfProtection, csrfTokenForSession, isValidCsrfToken } from "../dist/apps/api/auth/csrf.js";
 import { createExpiredSessionCookie, createSessionCookie, readSessionCookie, sessionSetCookieHeaders } from "../dist/apps/api/auth/session-cookie.js";
 
-// Chống giả mạo yêu cầu (apps/api/src/auth/csrf.ts): kiểu dữ liệu, nguồn gửi, mã CSRF gắn với phiên.
-
 const ORIGIN = "https://docmans.example.test";
 process.env.CSRF_SECRET = "kiem-thu-khoa-csrf-it-nhat-32-ky-tu-0123456789";
 process.env.NODE_ENV = "test";

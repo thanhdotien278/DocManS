@@ -6,8 +6,6 @@ import { CSP_REPORT_PATH, cspReportHandler, parseCspReports } from "../dist/apps
 import { csrfProtection } from "../dist/apps/api/auth/csrf.js";
 import { cspHeaderName, cspMode, pageCsp } from "../apps/web/src/lib/csp.ts";
 
-// Báo cáo vi phạm CSP (apps/api/src/security/csp-report.ts) và cách giao diện gắn CSP (apps/web/src/proxy.ts).
-
 let server;
 let base;
 

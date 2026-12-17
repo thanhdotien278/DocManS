@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -35,13 +35,11 @@ export function HistoricalProjectImportPanel() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  // Excel import state
   const [excelFile, setExcelFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<HistoricalExcelPreviewResponse | null>(null);
   const [mode, setMode] = useState<"all_or_nothing" | "skip_errors">("all_or_nothing");
   const [commitResult, setCommitResult] = useState<HistoricalExcelCommitResponse | null>(null);
 
-  // Single import state
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [historicalYear, setHistoricalYear] = useState("");
@@ -56,6 +54,7 @@ export function HistoricalProjectImportPanel() {
   const [acceptanceResult, setAcceptanceResult] = useState("");
   const [piSearch, setPiSearch] = useState("");
   const [researchers, setResearchers] = useState<Array<{ id: string; username: string; displayName: string; unit: string | null }>>([]);
+  const [selectedUsers, setSelectedUsers] = useState<Record<string, { id: string; username: string; displayName: string; unit: string | null }>>({});
   const [piUserId, setPiUserId] = useState("");
   const [piName, setPiName] = useState("");
   const [members, setMembers] = useState<MemberDraft[]>([]);
@@ -67,6 +66,13 @@ export function HistoricalProjectImportPanel() {
   const [archiveNote, setArchiveNote] = useState("");
   const [archiveFile, setArchiveFile] = useState<File | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const excelInputRef = useRef<HTMLInputElement>(null);
+  const archiveInputRef = useRef<HTMLInputElement>(null);
+
+  const researcherOptions = [
+    ...Object.values(selectedUsers).filter((saved) => !researchers.some((item) => item.id === saved.id)),
+    ...researchers
+  ];
 
   async function loadMeta() {
     setMetaError("");
@@ -86,10 +92,21 @@ export function HistoricalProjectImportPanel() {
 
   useEffect(() => {
     if (!meta) return;
+    let active = true;
     const timer = setTimeout(() => {
-      void searchHistoricalResearchers(piSearch).then(setResearchers, () => setResearchers([]));
+      void searchHistoricalResearchers(piSearch).then(
+        (list) => {
+          if (active) setResearchers(list);
+        },
+        () => {
+          if (active) setResearchers([]);
+        }
+      );
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [meta, piSearch]);
 
   async function handlePreviewExcel() {
@@ -117,9 +134,23 @@ export function HistoricalProjectImportPanel() {
     try {
       const result = await commitHistoricalExcel(excelFile, mode);
       setCommitResult(result);
+      setExcelFile(null);
+      setPreview(null);
+      if (excelInputRef.current) excelInputRef.current.value = "";
       setNotice(tf("Đã nhập thành công {count} đề tài các năm trước.", { count: result.importedCount }));
       await loadMeta();
     } catch (cause) {
+      const maybeBody = (cause as { body?: { rows?: HistoricalExcelPreviewResponse["rows"] } })?.body;
+      if (Array.isArray(maybeBody?.rows) && excelFile) {
+        const rows = maybeBody.rows;
+        setPreview((prev) => ({
+          fileName: prev?.fileName ?? excelFile.name,
+          totalRows: prev?.totalRows ?? rows.length,
+          validCount: prev?.validCount ?? 0,
+          errorCount: rows.length,
+          rows
+        }));
+      }
       setError(cause instanceof Error ? cause.message : t("Không thể nhập danh sách đề tài."));
     } finally {
       setBusy(false);
@@ -166,18 +197,25 @@ export function HistoricalProjectImportPanel() {
       if (archiveFile) {
         try {
           const project = await getProject(result.project.id);
-          await uploadProjectFile(project, archiveFile, "HISTORICAL_ARCHIVE", archiveNote.trim() || undefined);
+          await uploadProjectFile(project, archiveFile, "HISTORICAL_ARCHIVE", archiveNote.trim().slice(0, 500) || undefined);
           archiveNotice = ` ${t("Đã đính kèm tệp hồ sơ lưu trữ.")}`;
         } catch (uploadCause) {
-          archiveNotice = ` ${t("Đề tài đã lưu nhưng chưa tải được tệp đính kèm:")} ${uploadCause instanceof Error ? uploadCause.message : ""}`;
+          setError(`${t("Đề tài đã lưu nhưng chưa tải được tệp đính kèm:")} ${uploadCause instanceof Error ? uploadCause.message : ""}`);
         }
       }
       setCreatedId(result.project.id);
       setNotice(`${tf("Đã lưu đề tài \"{title}\".", { title: result.project.title })}${archiveNotice}`);
       setCode("");
       setTitle("");
+      setStatus("closed");
+      setProposalTypeCode("");
+      setResearchFieldCode("");
+      setProposalNatureCode("");
+      setStartDate("");
+      setEndDate("");
       setApprovalDecisionNumber("");
       setAcceptanceResult("");
+      setPiSearch("");
       setPiUserId("");
       setPiName("");
       setMembers([]);
@@ -188,6 +226,7 @@ export function HistoricalProjectImportPanel() {
       setObjectives("");
       setArchiveNote("");
       setArchiveFile(null);
+      if (archiveInputRef.current) archiveInputRef.current.value = "";
       await loadMeta();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Không thể lưu đề tài các năm trước."));
@@ -251,6 +290,7 @@ export function HistoricalProjectImportPanel() {
             <label className="field">
               <span>{t("Chọn tệp Excel (.xlsx)")}</span>
               <input
+                ref={excelInputRef}
                 type="file"
                 accept=".xlsx"
                 disabled={busy}
@@ -278,7 +318,7 @@ export function HistoricalProjectImportPanel() {
             <button
               type="button"
               className="button primary"
-              disabled={busy || !excelFile || (preview !== null && (preview.validCount === 0 || (mode === "all_or_nothing" && preview.errorCount > 0)))}
+              disabled={busy || !excelFile || !preview || preview.validCount === 0 || (mode === "all_or_nothing" && preview.errorCount > 0)}
               onClick={() => void handleCommitExcel()}
             >
               {t("Xác nhận nhập lên hệ thống")}
@@ -438,12 +478,15 @@ export function HistoricalProjectImportPanel() {
                 onChange={(event) => {
                   const selectedId = event.target.value;
                   setPiUserId(selectedId);
-                  const found = researchers.find((item) => item.id === selectedId);
-                  if (found && !piName.trim()) setPiName(found.displayName);
+                  const found = researcherOptions.find((item) => item.id === selectedId);
+                  if (found) {
+                    setSelectedUsers((prev) => ({ ...prev, [found.id]: found }));
+                    if (!piName.trim()) setPiName(found.displayName);
+                  }
                 }}
               >
                 <option value="">{t("Không liên kết tài khoản (nhập tên tự do)")}</option>
-                {researchers.map((user) => (
+                {researcherOptions.map((user) => (
                   <option key={user.id} value={user.id}>{user.displayName} ({user.username})</option>
                 ))}
               </select>
@@ -483,7 +526,10 @@ export function HistoricalProjectImportPanel() {
                       value={member.userId}
                       onChange={(event) => {
                         const selectedId = event.target.value;
-                        const found = researchers.find((item) => item.id === selectedId);
+                        const found = researcherOptions.find((item) => item.id === selectedId);
+                        if (found) {
+                          setSelectedUsers((prev) => ({ ...prev, [found.id]: found }));
+                        }
                         setMembers((prev) =>
                           prev.map((row, idx) =>
                             idx === index ? { ...row, userId: selectedId, name: row.name || found?.displayName || "" } : row
@@ -492,7 +538,7 @@ export function HistoricalProjectImportPanel() {
                       }}
                     >
                       <option value="">{t("Không gắn tài khoản")}</option>
-                      {researchers.map((user) => (
+                      {researcherOptions.map((user) => (
                         <option key={user.id} value={user.id}>{user.displayName} ({user.username})</option>
                       ))}
                     </select>
@@ -557,6 +603,7 @@ export function HistoricalProjectImportPanel() {
             <label className="field">
               <span>{t("Đính kèm tệp hồ sơ lưu trữ gốc (tuỳ chọn)")}</span>
               <input
+                ref={archiveInputRef}
                 type="file"
                 accept=".pdf,.doc,.docx,.xls,.xlsx"
                 disabled={busy}

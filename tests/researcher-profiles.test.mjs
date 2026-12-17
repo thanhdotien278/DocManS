@@ -327,18 +327,15 @@ describe("Story 2.1 researcher profile contracts", () => {
       "researcher-profile.update"
     ]);
     assert.equal(capability.contextVersion.domain, "researcher-profile");
-    // A linked owner (here an in-scope HEAD) never sees activate/deactivate on their own profile, active or not.
     const head = { ...staff, id: "head-1", systemRole: "RESEARCH_MANAGEMENT_HEAD" };
     for (const status of ["ACTIVE", "INACTIVE"]) {
       const own = projectResearcherProfileAuthorization(head, profile({ linkedUserId: head.id, status })).allowedActions;
       assert.equal(own.includes("researcher-profile.activate") || own.includes("researcher-profile.deactivate"), false, status);
     }
-    // Only SYSTEM_ADMIN may link HEAD/STAFF accounts, and only to INTERNAL profiles.
     assert.deepEqual(linkableAccountRoles(admin, "INTERNAL"), ["RESEARCHER_INTERNAL_USER", "RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"]);
     assert.deepEqual(linkableAccountRoles(admin, "EXTERNAL"), ["EXTERNAL_RESEARCHER_USER"]);
     assert.deepEqual(linkableAccountRoles(staff, "INTERNAL"), ["RESEARCHER_INTERNAL_USER"]);
     assert.deepEqual(linkableAccountRoles(head, "INTERNAL"), ["RESEARCHER_INTERNAL_USER"]);
-    // HEAD-linked profile: in-scope peers lose manager writes, SYSTEM_ADMIN keeps them, the owner keeps self/cv grants.
     const headLinked = profile({ linkedUserId: head.id, linkedUser: { systemRole: "RESEARCH_MANAGEMENT_HEAD", status: "active" } });
     const writes = ["researcher-profile.update", "researcher-profile.deactivate", "researcher-profile.cv.update"];
     const peer = projectResearcherProfileAuthorization(staff, headLinked).allowedActions;
@@ -358,7 +355,6 @@ describe("Story 2.1 researcher profile contracts", () => {
     const contextVersion = projectResearcherProfileAuthorization(head, profile()).contextVersion;
     await assert.rejects(service.setStatus(head, "profile-1", "INACTIVE", contextVersion), (error) => error instanceof ForbiddenException && /tự thay đổi trạng thái/.test(error.getResponse().message));
     assert.equal(prisma.store.audits.length, 0);
-    // A STAFF peer cannot edit (or rename the account of) the HEAD-linked profile.
     await assert.rejects(service.updateProfile(staff, "profile-1", updateResearcherProfilePipe.transform({ contextVersion, fullName: "Đổi tên" })), ForbiddenException);
     assert.equal(prisma.store.audits.length, 0);
     assert.equal(prisma.store.users.find((user) => user.id === head.id).displayName, head.displayName);
@@ -644,7 +640,6 @@ describe("Story 2.1 researcher profile contracts", () => {
     const { service } = createService(prisma, audit);
     await assert.rejects(() => service.getProfile(outOfScopeStaff, "profile-1"), ForbiddenException);
     await assert.rejects(() => service.updateProfile(leadership, "profile-1", { curriculumVitae: validCv(), contextVersion: contextVersion() }), ForbiddenException);
-    // Story 13.7: an account without a linked profile is denied and nothing is created on first access.
     await assert.rejects(() => service.getMyProfile(researcher), ForbiddenException);
     await assert.rejects(() => service.updateMyProfile(researcher, updateMyProfilePipe.transform({ contextVersion: contextVersion(), curriculumVitae: validCv() })), ForbiddenException);
     assert.equal(prisma.store.profiles.length, 1);

@@ -1,24 +1,17 @@
 import { BadRequestException } from "@nestjs/common";
 import path from "node:path";
 
-/**
- * Quy tắc kiểm tra tệp tải lên dùng chung: đuôi tệp trong danh sách cho phép,
- * MIME khớp đuôi, dung lượng trong giới hạn và chữ ký đầu tệp khớp nội dung thực.
- */
-
 export const MIME_TYPES_BY_EXTENSION: Record<string, string[]> = {
   ".doc": ["application/msword"],
   ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   ".pdf": ["application/pdf"],
   ".xls": ["application/vnd.ms-excel"],
   ".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
-  // Ảnh chỉ dùng khi nơi gọi tự đưa vào allowedExtensions (minh chứng giấy khen); mặc định vẫn không cho phép.
   ".jpg": ["image/jpeg"],
   ".jpeg": ["image/jpeg"],
   ".png": ["image/png"]
 };
 
-// Chữ ký đầu tệp: MIME và đuôi tệp đều do trình duyệt khai, chỉ nội dung mới cho biết tệp thật là gì.
 const ZIP_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const OLE_SIGNATURE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0]);
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
@@ -41,7 +34,6 @@ export type FileModuleConfig = {
 
 export const FILE_MAX_UPLOAD_PARAMETER_KEY = "file_max_upload_mb";
 
-/** Giới hạn QT đặt trong tham số hệ thống (MB); không bao giờ vượt trần triển khai `FILE_MAX_UPLOAD_BYTES`. */
 export async function readMaxUploadBytes(
   prisma: { systemParameter?: { findUnique(args: { where: { key: string } }): Promise<{ value: string } | null> } },
   ceilingBytes: number
@@ -70,7 +62,6 @@ export function readUploadFileName(value: unknown) {
   return trimmed.normalize("NFC");
 }
 
-/** Quy tắc kiểm tra tệp tải lên dùng chung: đuôi tệp, MIME, dung lượng và chữ ký nội dung. */
 export function assertValidUpload(
   input: { fileName: string; mimeType: string; sizeBytes: number; content: Buffer },
   config: FileModuleConfig
@@ -80,7 +71,6 @@ export function assertValidUpload(
     throw new BadRequestException({ message: "Định dạng tệp không được hỗ trợ." });
   }
   const allowedMimeTypes = MIME_TYPES_BY_EXTENSION[extension];
-  // Đuôi tệp được cấu hình cho phép nhưng chưa có MIME/chữ ký đối chiếu thì từ chối, không bỏ qua kiểm tra.
   if (!allowedMimeTypes?.includes(input.mimeType)) {
     throw new BadRequestException({ message: "MIME type của tệp không khớp định dạng cho phép." });
   }

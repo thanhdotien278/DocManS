@@ -31,13 +31,6 @@ import {
   type ProposalReviewRecord
 } from "./proposal-evaluation-support.js";
 
-/**
- * ST-3.3 — reviewer scoring and comments.
- *
- * Every operation here is scoped to the caller's own assignment: the review row is addressed by
- * `assignmentId`, never by a reviewer id taken from the request, so there is no endpoint shape that
- * could reach another reviewer's review (AC-ST-3.3-01, AC-ST-3.3-04).
- */
 @Injectable()
 export class ProposalReviewsService {
   constructor(
@@ -55,12 +48,10 @@ export class ProposalReviewsService {
       service.transactional = true;
       const result = await work(service, currentActor);
       const updated = await tx.researchProposal.update({ where: { id }, data: { authorizationContextUpdatedAt: new Date() } });
-      // Story 5.4: token mới sau lần ghi cuối, để lần lưu/nộp kế tiếp không bị 409.
       return { ...result, contextVersion: proposalContextVersion(updated) };
     });
   }
 
-  /** The rubric the reviewer form renders. Fixed in code by design — ST-3.3 rules out a builder. */
   getScoreCriteria() {
     return {
       criteria: REVIEW_SCORE_CRITERIA.map((criterion) => ({ ...criterion })),
@@ -81,11 +72,6 @@ export class ProposalReviewsService {
     };
   }
 
-  /**
-   * AC-ST-3.3-02 rejects an incomplete *submit*; a draft save deliberately accepts partial scores so
-   * a reviewer can stop halfway. Anything that is present is still range-checked, so a draft can
-   * never hold a score the rubric would reject.
-   */
   async saveMyReview(actor: SafeUserContext, proposalId: string, input: Record<string, unknown>): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (s, a) => s.saveMyReview(a, proposalId, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
@@ -97,8 +83,6 @@ export class ProposalReviewsService {
     const evidence = await assertCurrentCompletenessEvidence(this.prisma, proposal);
     const reviewEvidence = this.buildReviewEvidence(proposal, evidence, assignmentId, actor.id);
 
-    // A field that is present replaces what was stored; a field that is absent keeps it. Reading an
-    // omitted field as "empty" would let a partial payload silently erase work already saved.
     const { scoreData, totalScore } =
       input.scoreData === undefined
         ? this.readScores(existing?.scoreData ?? {}, { partial: true })
@@ -129,10 +113,6 @@ export class ProposalReviewsService {
     };
   }
 
-  /**
-   * AC-ST-3.3-01 / AC-ST-3.3-03. Submitting completes the assignment and writes the audit entry;
-   * a draft save writes none, matching "audit logging must happen on submit, not just on save".
-   */
   async submitMyReview(actor: SafeUserContext, proposalId: string, input: Record<string, unknown>): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (s, a) => s.submitMyReview(a, proposalId, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
@@ -144,8 +124,6 @@ export class ProposalReviewsService {
     const evidence = await assertCurrentCompletenessEvidence(this.prisma, proposal);
     const reviewEvidence = this.buildReviewEvidence(proposal, evidence, assignmentId, actor.id);
 
-    // Fall back to whatever the draft already holds, so submit works from the stored review as well
-    // as from a full form payload.
     const scoreSource = input.scoreData ?? existing?.scoreData ?? {};
     const { scoreData, totalScore, fieldErrors } = this.readScores(scoreSource, { partial: false });
     const comment = this.readComment(input.comment ?? existing?.comment ?? "");
@@ -215,8 +193,6 @@ export class ProposalReviewsService {
         } as never
       });
 
-      // AC-ST-3.3-03: staff read review completion from the proposal timeline, so the submission is
-      // a workflow event and not only a row in proposal_reviews.
       await tx.proposalSubmissionEvent.create({
         data: {
           proposalId,
@@ -251,7 +227,6 @@ export class ProposalReviewsService {
         }
       });
 
-      // Story 5.4: CV phụ trách hiện hành nhận thông báo; không có CV thì vẫn nộp, không gửi. Không nêu danh tính người đánh giá.
       const officer = await new ProposalManagementOfficerService(tx as unknown as PrismaService).resolveForProposal(proposalId, await readTransactionClockV1(tx));
       await notifyUsers(tx, { userIds: [officer.officer?.officerUserId], exclude: [actor.id], type: "review.submitted", title: "Có phiếu đánh giá mới được nộp", body: proposal.title, link: `/proposals/${proposalId}`, sourceType: "proposal", sourceId: proposalId, idempotencyKey: `review-submit:${review.id}` });
 
@@ -279,7 +254,6 @@ export class ProposalReviewsService {
     };
   }
 
-  /** Staff/leadership read of submitted reviews for consolidation (ST-3.4) and decisions (ST-3.5). */
   toSubmittedReviewResponse(review: ProposalReviewRecord) {
     return {
       id: review.id,
@@ -324,7 +298,6 @@ export class ProposalReviewsService {
   }
 
   private assertReviewIsOpen(review: ProposalReviewRecord | null) {
-    // Submitted reviews are immutable; ST-3.3 leaves any reopen policy to a later explicit story.
     if (review?.status === REVIEW_STATUS.submitted) {
       throw new BadRequestException({ message: "Phiếu đánh giá đã gửi và không còn được chỉnh sửa." });
     }
@@ -403,7 +376,6 @@ export class ProposalReviewsService {
       };
     }
 
-    // A partial save still refuses an out-of-range number: "missing" is fine, "invalid" is not.
     if (options.partial) {
       const rangeErrors = errors.filter((error) => error.includes("phải là số nguyên"));
       if (rangeErrors.length > 0) {

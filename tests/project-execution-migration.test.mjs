@@ -6,8 +6,6 @@ import { Client } from "pg";
 
 const MIGRATIONS_ROOT = new URL("../apps/api/prisma/migrations/", import.meta.url);
 
-// GF4 tables reference users, organization units, proposals and file records, so the whole chain is replayed
-// in a throwaway schema; the public/dev schema is never touched.
 test("GF4 migrations: status checks, immutable revisions/evidence and append-only history", async () => {
   assert.ok(process.env.DATABASE_URL, "DATABASE_URL is required for the clean-schema migration test");
   const client = new Client({ connectionString: process.env.DATABASE_URL });
@@ -30,11 +28,9 @@ test("GF4 migrations: status checks, immutable revisions/evidence and append-onl
 
     const rejects = (sql, params, pattern) => assert.rejects(client.query(sql, params), pattern);
 
-    // Request status check accepts the terminal 'withdrawn' status.
     await client.query(`INSERT INTO project_requests (id, project_id, request_type, requester_id, current_values, proposed_values, reason, status, updated_at) VALUES ('req-1', 'p1', 'extension', 'u-pi', '{}', '{}', 'x', 'withdrawn', now())`);
     await rejects(`UPDATE project_requests SET status = 'cancelled' WHERE id = 'req-1'`, [], /project_requests_status_check/);
 
-    // A returned revision is superseded by its correction; status may advance, content may not.
     await client.query(`INSERT INTO project_report_revisions (id, project_id, revision, progress_results, author_id, status, updated_at) VALUES ('rep-1', 'p1', 1, 'Nội dung', 'u-pi', 'draft', now())`);
     await client.query(`UPDATE project_report_revisions SET status = 'submitted', submitted_at = now() WHERE id = 'rep-1'`);
     await client.query(`INSERT INTO project_report_evidence (id, report_revision_id, file_record_id) VALUES ('ev-1', 'rep-1', 'f-1')`);
@@ -48,11 +44,9 @@ test("GF4 migrations: status checks, immutable revisions/evidence and append-onl
     await client.query(`UPDATE project_report_revisions SET status = 'submitted', submitted_at = now() WHERE id = 'rep-2'`);
     await rejects(`UPDATE project_report_revisions SET supersedes_report_id = NULL WHERE id = 'rep-2'`, [], /immutable/);
 
-    // Evidence links and their pinned files are immutable.
     await rejects(`DELETE FROM project_report_evidence WHERE id = 'ev-1'`, [], /immutable/);
     await rejects(`UPDATE file_records SET original_file_name = 'b.pdf' WHERE id = 'f-1'`, [], /immutable/);
 
-    // History is append-only.
     await client.query(`INSERT INTO project_history (id, project_id, actor_id, action) VALUES ('h-1', 'p1', 'u-pi', 'project.created')`);
     await rejects(`UPDATE project_history SET action = 'x' WHERE id = 'h-1'`, [], /append-only/);
     await rejects(`DELETE FROM project_history WHERE id = 'h-1'`, [], /append-only/);

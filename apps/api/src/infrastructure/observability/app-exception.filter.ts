@@ -9,7 +9,6 @@ function isPrismaKnownError(error: unknown): error is PrismaKnownError {
   return !!value && typeof value.code === "string" && /^P\d{4}$/.test(value.code) && typeof value.clientVersion === "string";
 }
 
-/** Lỗi ràng buộc của Prisma lọt ra ngoài service → mã HTTP đúng nghĩa thay vì 500. */
 export function mapPrismaError(error: PrismaKnownError): HttpException | null {
   switch (error.code) {
     case "P2002": return new ConflictException({ code: "UNIQUE_CONSTRAINT_VIOLATION", message: "Dữ liệu bị trùng với bản ghi đã có." });
@@ -20,10 +19,6 @@ export function mapPrismaError(error: PrismaKnownError): HttpException | null {
   }
 }
 
-/**
- * Bộ lọc lỗi toàn cục. HttpException giữ nguyên cách Nest trả lời; lỗi Prisma đã biết được đổi mã;
- * lỗi không lường trước trả 500 kèm mã tra cứu (request id) và được log đầy đủ stack.
- */
 @Catch()
 export class AppExceptionFilter extends BaseExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {

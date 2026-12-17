@@ -5,7 +5,6 @@ import type { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 export const COUNCIL_TYPES = ["EVALUATION", "ACCEPTANCE", "IRB"] as const;
 export type CouncilType = (typeof COUNCIL_TYPES)[number];
 
-/** Bốn role Phòng KHQS mà Admin được tích (spec P3). Thứ tự này là thứ tự chuẩn hóa khi lưu. */
 export const COUNCIL_FORMATION_SELECTABLE_ROLES: readonly string[] = [
   "RESEARCH_MANAGEMENT_HEAD",
   "RESEARCH_MANAGEMENT_DEPUTY_HEAD",
@@ -58,7 +57,6 @@ function invalid(message: string): never {
   throw new BadRequestException({ code: "COUNCIL_CONFIG_INVALID", message });
 }
 
-/** Validate và chuẩn hóa (sort role theo thứ tự chuẩn). Ném 400 COUNCIL_CONFIG_INVALID. */
 export function parseCouncilFormationValue(type: CouncilType, raw: unknown): { allowedRoles: string[]; memberCount: number } {
   let value = raw;
   if (typeof raw === "string") {
@@ -93,7 +91,6 @@ const UNREADABLE = {
   message: "Cấu hình hội đồng không hợp lệ. Liên hệ quản trị hệ thống."
 };
 
-/** Thiếu khóa → mặc định. Giá trị DB hỏng → fail closed (503), không tự dùng mặc định. */
 export async function readCouncilFormationConfig(
   prisma: Pick<PrismaService, "systemParameter">,
   type: CouncilType
@@ -112,7 +109,6 @@ export async function readCouncilFormationConfig(
   }
 }
 
-/** Cấu trúc cố định: 1 Chủ tịch, 2 Phản biện, 1 Thư ký, Ủy viên = memberCount − 4 (spec P1). */
 export const EVALUATION_COUNCIL_STRUCTURE = (memberCount: number) => ({
   council_chair: 1,
   reviewer: 2,
@@ -120,7 +116,6 @@ export const EVALUATION_COUNCIL_STRUCTURE = (memberCount: number) => ({
   council_secretary: 1
 });
 
-/** Cơ cấu cố định hội đồng IRB (D-IRB-1): 1 Chủ tịch, 2 Phản biện, 1 Thư ký, Ủy viên = memberCount − 4. */
 export const IRB_COUNCIL_STRUCTURE = (memberCount: number) => ({
   council_chair: 1,
   reviewer: 2,

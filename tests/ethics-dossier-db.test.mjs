@@ -14,7 +14,6 @@ import { ProposalReviewAccessService } from "../dist/apps/api/proposals-shared/p
 import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-shared/proposal-management-officer.service.js";
 import { NotificationsService } from "../dist/apps/api/notifications/notifications.service.js";
 
-// Story 10.3 (phần 1): hồ sơ đạo đức trên PostgreSQL thật — ma trận I/O của spec.
 let database;
 let db;
 const originalUrl = process.env.DATABASE_URL;
@@ -35,7 +34,6 @@ const status = (code) => (error) => error.status === code || error.getStatus?.()
 const coded = (httpStatus, code) => (error) => error.getStatus?.() === httpStatus && error.response?.code === code;
 
 async function fixture(code, projectStatus = "executing") {
-  // Chỉ một Trưởng ban đang hoạt động toàn hệ thống.
   await db.user.updateMany({ where: { systemRole: "RESEARCH_BOARD_HEAD" }, data: { status: "disabled" } });
   const org = await db.organizationUnit.create({ data: { code, name: `Phòng ${code}` } });
   const make = async (username, systemRole) => {
@@ -73,7 +71,6 @@ async function fixture(code, projectStatus = "executing") {
   return { org, people, proposal, project, officer, projects, ethics, files, ctx, create, edit, submit, upload };
 }
 
-// Thông báo được lọc lại theo quyền khi đọc; kiểm tra người nhận thực sự thấy nó.
 async function seesNotification(actor, projectId) {
   const service = new NotificationsService(db, new ProposalParticipationService(db), new ProposalReviewAccessService(db), new ProposalManagementOfficerService(db));
   return (await service.list(actor, 20)).notifications.some((row) => row.link === `/projects/${projectId}/ethics-dossier`);
@@ -251,7 +248,6 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   for (const [section, value] of Object.entries(FILLED)) await f.edit(people.pi, section, value);
   await f.edit(people.pi, "commitment", true);
 
-  // Chưa nộp (draft) thì chưa yêu cầu bổ sung được
   const futureDeadline = new Date(Date.now() + 14 * 86400_000);
   await assert.rejects(
     async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Chưa nộp", deadline: futureDeadline, contextVersion: await f.ctx() }),
@@ -260,14 +256,12 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
 
   await f.submit(people.pi);
 
-  // PI, thư ký, thành viên, PP, PGĐ-TD không có quyền yêu cầu bổ sung
   for (const denied of [people.pi, people.secretary, people.member, people.deputy, people.oversight]) {
     await assert.rejects(
       async () => f.ethics.requestSupplement(denied, f.project.id, { reason: "Thử yêu cầu", deadline: futureDeadline, contextVersion: await f.ctx() }),
       coded(403, "ACTION_NOT_GRANTED")
     );
   }
-  // Thiếu lý do hoặc hạn không ở tương lai bị chặn 400
   await assert.rejects(
     async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "   ", deadline: futureDeadline, contextVersion: await f.ctx() }),
     coded(400, "SUPPLEMENT_REASON_REQUIRED")
@@ -276,13 +270,11 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
     async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Cần bổ sung", deadline: new Date(Date.now() - 86400_000), contextVersion: await f.ctx() }),
     coded(400, "DEADLINE_INVALID")
   );
-  // Ngày hôm nay theo giờ Việt Nam (00:00Z) không được xem là tương lai
   await assert.rejects(
     async () => f.ethics.requestSupplement(people.staff, f.project.id, { reason: "Hôm nay", deadline: new Date(`${vietnamIsoDate(new Date())}T00:00:00.000Z`), contextVersion: await f.ctx() }),
     coded(400, "DEADLINE_INVALID")
   );
 
-  // CV phụ trách yêu cầu bổ sung hợp lệ -> status = supplement_requested, reset commitment, tạo request, ghi audit/history & notify PI
   const supView = await f.ethics.requestSupplement(people.staff, f.project.id, {
     reason: "Làm rõ tiêu chí loại trừ bệnh nhân và cập nhật đề cương",
     deadline: futureDeadline,
@@ -298,7 +290,6 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   assert.ok(await db.auditLog.findFirst({ where: { action: "request-ethics-dossier-supplement", targetEntityId: dossierId } }));
   assert.ok(await db.userNotification.findFirst({ where: { userId: people.pi.id, type: "ethics-dossier.supplement-requested", sourceId: dossierId } }));
 
-  // Tệp đã nộp ở v1 bị ghim (400 EVIDENCE_PINNED); tệp mới tải trong supplement_requested có thể xóa
   const v1AppFile = supView.dossier.files.find((item) => item.id === v1Files.ETHICS_APPLICATION.id);
   assert.equal(v1AppFile?.pinned, true);
   assert.equal(v1AppFile?.canDelete, false);
@@ -315,11 +306,9 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   await f.files.deleteFile(people.pi, tempOther.id, await f.ctx());
   const v2Protocol = await f.upload(people.pi, dossierId, "ETHICS_PROTOCOL");
 
-  // Thư ký sửa mục 2 nhưng không tích commitment được; nộp khi chưa tích lại commitment bị chặn READINESS_INCOMPLETE
   await f.edit(people.secretary, "methods", "Thử nghiệm lâm sàng ngẫu nhiên có đối chứng (bổ sung tiêu chí loại trừ)");
   await assert.rejects(() => f.submit(people.pi), coded(400, "READINESS_INCOMPLETE"));
 
-  // PI xác nhận lại cam kết và nộp lại -> version tăng lên 2, giữ nguyên snapshot v1, đánh dấu resolvedAt
   await f.edit(people.pi, "commitment", true);
   const resubmitted = await f.submit(people.pi);
   assert.equal(resubmitted.dossier.status, "submitted");
@@ -333,7 +322,6 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   assert.ok(resolvedReq.resolvedAt);
   assert.equal(resolvedReq.resolvedVersion, 2);
 
-  // TP và TB có quyền yêu cầu bổ sung; quản lý là thành viên đề tài bị chặn 403 CONFLICT_DENIED
   const supByHead = await f.ethics.requestSupplement(people.head, f.project.id, {
     reason: "Trưởng phòng yêu cầu làm rõ bổ sung lần 2",
     deadline: futureDeadline,
@@ -361,7 +349,6 @@ test("22.6: yêu cầu bổ sung hồ sơ y đức trước thành lập IRB, t�
   );
   await db.approvedProjectMember.delete({ where: { id: conflictMember.id } });
 
-  // Giao nhau PI + CV phụ trách khi bật participantManage phải ghi audit participant-waiver-used
   const prevPolicy = await db.systemParameter.findUnique({ where: { key: "participant_policy" } });
   const managePolicy = JSON.stringify({
     RESEARCH_MANAGEMENT_HEAD: { pi: true, view: false, manage: false },

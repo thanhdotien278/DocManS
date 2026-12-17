@@ -10,7 +10,6 @@ type DownloadResponse = {
   send(content: Buffer): void;
 };
 
-/** Báo cáo kết quả công tác KHQS theo kỳ: /api/v1/khqs-reports/:year/:period (period = H1 | FY). */
 @Controller("api/v1/khqs-reports")
 @UseGuards(SessionAuthGuard)
 @ApiTags("KHQS Reports")
@@ -22,7 +21,6 @@ export class KhqsReportsController {
     return this.service.get(request.currentUser, year, period);
   }
 
-  /** Lưu văn bản báo cáo, các biểu nhập tay và phần sửa kết quả / ghi chú của KQ-1, KQ-2. */
   @Put(":year/:period")
   async save(@Req() request: RequestWithCurrentUser, @Param("year") year: string, @Param("period") period: string, @Body() body: unknown) {
     return this.service.save(request.currentUser, year, period, body);

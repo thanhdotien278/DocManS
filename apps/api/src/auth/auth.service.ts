@@ -25,10 +25,8 @@ const TITLE_ABBREVIATIONS: Record<string, string> = {
   bsckii: "BSCKII."
 };
 const KNOWN_TITLE_PARTS = new Set(Object.values(TITLE_ABBREVIATIONS).map((title) => title.slice(0, -1)));
-// Covers "TS.", "TS" and the common joined form "PGS.TS.".
 const isTitleToken = (token: string) => token.split(".").filter(Boolean).every((part) => KNOWN_TITLE_PARTS.has(part));
 
-/** Display-only: "GS. TS. <name>" (rank before degree) and the CV unit, falling back to the scope unit. */
 function composeProfileDisplay(row: ProfileDisplayRow, scopeUnit: string) {
   const prefixes = [row.rankCode, row.degreeCode].map((code) => (code ? TITLE_ABBREVIATIONS[code] : undefined)).filter(Boolean);
   const displayFullName = prefixes.length
@@ -59,11 +57,8 @@ export class AuthService {
     const username = input.username?.trim() ?? "";
     const password = input.password ?? "";
     const rateLimitKey = this.createRateLimitKey(username, context.ip);
-    // Per-account cap, independent of the address: rotating addresses must not give unlimited guesses on one account.
     const accountRateLimitKey = `login-account:${username.toLowerCase()}`;
     this.rateLimit.assertCanAttempt(rateLimitKey);
-    // An address this account has already logged in from keeps only its own 5-attempt limit, so guesses
-    // from elsewhere cannot lock the real user out of their usual machine.
     if (!this.rateLimit.isTrusted(rateLimitKey)) this.rateLimit.assertCanAttempt(accountRateLimitKey, Date.now(), undefined, MAX_FAILED_LOGINS_PER_ACCOUNT);
 
     const user = username ? await this.authStore.findUserByUsername(username) : null;
@@ -97,7 +92,6 @@ export class AuthService {
 
     this.rateLimit.reset(rateLimitKey);
 
-    // Xác thực hai lớp: mật khẩu đúng chưa cấp phiên, gửi mã qua thư và chờ /auth/login/verify (auth/login-otp.ts).
     if (loginOtpApplies(user)) {
       const challenge = await this.otp().start(user, context).catch(async (error) => {
         await this.auditLog.record({
@@ -129,7 +123,6 @@ export class AuthService {
     return this.openSession(user, context);
   }
 
-  /** Nhập đúng mã thì cấp phiên; phiên chỉ cấp được khi mật khẩu chưa đổi từ lúc gửi mã (credentialVersion). */
   async verifyLoginOtp(input: { challengeId?: unknown; code?: unknown }, context: RequestContext) {
     const challengeId = typeof input.challengeId === "string" ? input.challengeId : "";
     const code = typeof input.code === "string" ? input.code.trim() : "";
@@ -169,7 +162,6 @@ export class AuthService {
     return challenge;
   }
 
-  /** Tự bật / tắt xác thực hai lớp. Vai trò bắt buộc không tắt được; bật cần có thư công vụ. */
   async setLoginOtpEnabled(userId: string, enabled: unknown, context: RequestContext) {
     if (typeof enabled !== "boolean") throw new BadRequestException({ message: "Giá trị bật/tắt không hợp lệ." });
     const user = await this.authStore.findUserById(userId);
@@ -221,7 +213,6 @@ export class AuthService {
 
   async logout(sessionId: string | null, context: RequestContext) {
     const session = sessionId ? await this.authStore.revokeSession(sessionId) : null;
-    // Không có phiên hợp lệ thì không ghi nhật ký: endpoint này không cần đăng nhập nên ai cũng có thể gọi liên tục.
     if (!session) return { success: true };
     const user = await this.authStore.findUserById(session.userId);
 
@@ -250,7 +241,6 @@ export class AuthService {
     return user?.status === "active" && session?.credentialVersion === user.credentialVersion ? this.authStore.toSafeUser(user) : null;
   }
 
-  /** `/auth/me` response only; never feeds `request.currentUser`, audit facts, or authorization. */
   async getCurrentUserView(user: SafeUserContext) {
     const profile = await this.authStore.findProfileDisplay(user.id);
     return profile ? { ...user, ...composeProfileDisplay(profile, user.unit) } : user;
@@ -261,7 +251,6 @@ export class AuthService {
   }
 
   async changePassword(userId: string, input: { currentPassword: string; newPassword: string }, context: RequestContext) {
-    // Phiên bị chiếm không được đoán mật khẩu hiện tại vô hạn lần.
     const rateLimitKey = `change-password:${userId}`;
     this.rateLimit.assertCanAttempt(rateLimitKey, Date.now(), CHANGE_PASSWORD_RATE_LIMIT_MESSAGE);
     const user = await this.authStore.findUserById(userId);
@@ -298,7 +287,6 @@ export class AuthService {
     return { token: reset.token, expiresAt: expiresAt.toISOString() };
   }
 
-  /** Quên mật khẩu tự phục vụ: luôn trả cùng một thông điệp để không lộ tài khoản nào tồn tại. */
   async requestPasswordReset(input: { identifier: string }, context: RequestContext) {
     const keys = [`password-reset-request-ip:${context.ip ?? "unknown"}`, `password-reset-request:${input.identifier}`];
     for (const key of keys) this.rateLimit.assertCanAttempt(key, Date.now(), PASSWORD_RESET_RATE_LIMIT_MESSAGE);
@@ -312,9 +300,7 @@ export class AuthService {
     }
     const reset = this.passwordService.createResetToken();
     const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
-    // Giữ các liên kết cũ: nếu không, ai biết tên đăng nhập cũng có thể liên tục hủy liên kết của chủ tài khoản.
     await this.authStore.createPasswordResetToken(user.id, user.id, reset.tokenHash, expiresAt, false);
-    // Gửi nền để thời gian phản hồi như nhau dù tài khoản có tồn tại hay không (chống dò tài khoản qua timing).
     void this.mailService.sendPasswordReset({ to: user.credentialEmail, displayName: user.displayName, resetUrl: this.mailService.passwordResetUrl(reset.token), expiresAt })
       .then(() => this.auditLog.record({ action: "request-password-reset", result: "success", actorId: user.id, targetEntity: "user", targetEntityId: user.id, ip: context.ip, userAgent: context.userAgent, afterFacts: { expiresAt: expiresAt.toISOString() } }),
         () => this.auditLog.record({ action: "request-password-reset", result: "failure", actorId: user.id, targetEntity: "user", targetEntityId: user.id, ip: context.ip, userAgent: context.userAgent, reason: "MAIL_DELIVERY_FAILED" }))
@@ -331,7 +317,6 @@ export class AuthService {
       await this.recordPasswordResetFailure(context, "new_password_policy_invalid");
       throw error;
     }
-    // Tra token trước: request rác không được tốn một lần scrypt.
     const tokenHash = this.passwordService.hashResetToken(input.token);
     const userId = (await this.authStore.isPasswordResetTokenLive(tokenHash))
       ? await this.authStore.completePasswordReset(tokenHash, await this.passwordService.hashPassword(input.newPassword))

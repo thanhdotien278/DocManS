@@ -9,7 +9,6 @@ type ApprovalActionBody = { expectedStage: ApprovalStage; note: unknown };
 
 const STAGES = ["BOARD_REVIEW", "HEAD_REVIEW", "LEADERSHIP"];
 
-/** `expectedStage` là bước người dùng đang xem; thiếu thì từ chối (không xử lý theo context không rõ). */
 export const approvalActionPipe: PipeTransform<unknown, ApprovalActionBody> = {
   transform(value) {
     const body = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -18,7 +17,6 @@ export const approvalActionPipe: PipeTransform<unknown, ApprovalActionBody> = {
   }
 };
 
-/** Tờ trình qua Phòng KHQS theo hồ sơ nguồn. Hàng chờ/inbox thuộc Story 11.6. */
 @Controller("api/v1/approval-submissions")
 @UseGuards(SessionAuthGuard)
 @ApiTags("Approvals")

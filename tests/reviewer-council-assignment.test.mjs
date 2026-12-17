@@ -8,8 +8,6 @@ import { ProposalReviewAccessService } from '../dist/apps/api/proposals-shared/p
 import { proposalContextVersion } from '../dist/apps/api/proposals-shared/proposal-mutation.js';
 import { assignProposalReviewerPipe } from '../dist/apps/api/proposal-evaluations/proposal-evaluations.dto.js';
 
-// Run after build:api against an empty disposable database initialized with prisma db push.
-// Set REVIEWER_ASSIGNMENT_TEST_DATABASE_URL explicitly; ordinary npm test skips database writes.
 const url = process.env.REVIEWER_ASSIGNMENT_TEST_DATABASE_URL;
 
 function contextFor(user, organizationScopes = []) {
@@ -24,9 +22,6 @@ function contextFor(user, organizationScopes = []) {
   };
 }
 
-// Story 5.3 sau delta 5.11: TP mời; ứng viên phải active và có lý lịch. Luật loại QT/tự mời/vai trò được mời
-// nằm ở tests/approval-routing-db.test.mjs; ở đây chỉ giữ phần riêng của 5.3: tài khoản không hoạt động,
-// context cũ, audit khi phân công thất bại và lịch sử thu hồi.
 test('5.3 + 5.11: TP invites active profiled accounts; inactive, pending and participants fail with audit; stale context and revoke keep history', { skip: !url }, async () => {
   assert.match(new URL(url).pathname, /^\/docmans_assignment_test_[a-z0-9_]+$/);
   process.env.DATABASE_URL = url;

@@ -1,6 +1,5 @@
 import { getApiBaseUrl } from "@/lib/session";
 
-/** Tải một tệp do API dựng (Excel…) kèm cookie phiên rồi lưu về máy với `fileName`. Lỗi: ném Error có thông báo của API. */
 export async function downloadFromApi(path: string, fileName: string, fallbackMessage = "Không tải được tệp. Vui lòng thử lại.") {
   let response: Response;
   try {

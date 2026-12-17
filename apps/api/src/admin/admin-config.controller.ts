@@ -75,7 +75,6 @@ export class AdminConfigController {
   }
 }
 
-// Không gắn SessionAuthGuard: tên theme không nhạy cảm và trang đăng nhập cũng cần đọc.
 @Controller("api/v1/ui-theme")
 @ApiTags("Admin - UI Theme")
 export class UiThemeController {

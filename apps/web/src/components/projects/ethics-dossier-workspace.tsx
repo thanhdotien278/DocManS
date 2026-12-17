@@ -32,7 +32,6 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [missing, setMissing] = useState<{ sections: string[]; files: string[] } | null>(null);
   const [drafts, setDraftState] = useState<EthicsSections | null>(null);
-  // Cards with unsaved edits; every other card mirrors the latest server view.
   const [dirty, setDirty] = useState<Set<EthicsSectionKey>>(new Set());
   const [supplement, setSupplement] = useState({ reason: "", deadline: "" });
   const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
@@ -50,8 +49,6 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     finally { setLoading(false); }
   }
   useEffect(() => { setExpandedVersion(null); void refresh(); }, [projectId]);
-  // Reseed every clean card from each new view so other editors' saves show up; dirty cards keep local edits.
-  // Commitment always mirrors the server because any non-PI edit resets it there.
   useEffect(() => {
     if (!dossier) { setDraftState(null); return; }
     setDraftState((current) => {
@@ -67,7 +64,6 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     setBusy(true); setNotice(null); setMissing(null);
     try {
       const next = await task();
-      // File operations return no dossier view but bump the project version, so re-read it.
       if (next) setView(next); else setView(await getEthicsDossier(projectId));
       return true;
     } catch (error) {
@@ -83,7 +79,6 @@ export function EthicsDossierWorkspace({ projectId }: { projectId: string }) {
     const value = drafts[section];
     await act(async () => {
       const next = await saveEthicsSection(projectId, section, value, view.contextVersion);
-      // The saved card is clean again, so the view effect reseeds it from the server.
       setDirty((current) => { const left = new Set(current); left.delete(section); return left; });
       setNoticeText(tf("Đã lưu {section}.", { section: t(ETHICS_SECTION_LABELS[section]) }), false);
       return next;
