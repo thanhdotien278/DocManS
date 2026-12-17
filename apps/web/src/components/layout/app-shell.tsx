@@ -153,9 +153,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         ) : null}
       </header>
-      {isInstitutional ? (
-        <div className={`inst-app-body${sidebarCollapsed ? " is-collapsed" : ""}${mobileSidebarOpen ? " is-mobile-open" : ""}`}>
-          {mobileSidebarOpen ? <div className="inst-sidebar-backdrop" aria-hidden="true" onClick={() => setMobileSidebarOpen(false)} /> : null}
+      <div
+        className={
+          isInstitutional
+            ? `inst-app-body${sidebarCollapsed ? " is-collapsed" : ""}${mobileSidebarOpen ? " is-mobile-open" : ""}`
+            : "classic-app-body"
+        }
+      >
+        {isInstitutional && mobileSidebarOpen ? (
+          <div className="inst-sidebar-backdrop" aria-hidden="true" onClick={() => setMobileSidebarOpen(false)} />
+        ) : null}
+        {isInstitutional ? (
           <aside className="inst-sidebar" aria-label={t("Điều hướng chính")}>
             {institutionalGroups.map((group) => (
               <div className="inst-nav-group" key={group.id}>
@@ -168,15 +176,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             ))}
           </aside>
-          <main className="content" id="main-content" tabIndex={-1}>
-            {children}
-          </main>
-        </div>
-      ) : (
+        ) : null}
         <main className="content" id="main-content" tabIndex={-1}>
           {children}
         </main>
-      )}
+      </div>
     </div>
   );
 }
