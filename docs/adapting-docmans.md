@@ -55,7 +55,7 @@ Open **Cấu hình hệ thống** (`/system-settings`). Values are validated on 
 | `self_registration_enabled` | `false` | Let researchers request an account by email |
 | `student_registration_enabled` | `false` | Let students request an account |
 | `participant_policy` | all `pi: true, view: false, manage: false` | Whether research-office roles (TP, TB, CV) may lead or join proposals, see management data on them, and manage records they take part in |
-| `ui_theme` | `classic` | Interface layout: `classic`, `workspace`, `guided`, `academy` |
+| `ui_theme` | `classic` | Interface layout: `classic`, `institutional` |
 
 Notification templates (`user_created`, `researcher_account_activation`) are edited on the same screen. Email delivery needs the `SMTP_*` variables in `.env`; see `.env.example`.
 

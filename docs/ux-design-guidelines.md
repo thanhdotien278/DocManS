@@ -382,27 +382,8 @@ accessible dialogs. Separate project-state badges from overdue/report/request fl
 Never offer generic status edits or direct changes to approved controlled fields.
 No TP/TB/CV approval control for adjustments or extensions exists; only the BGĐ signature applies the change.
 
-## Năm theme giao diện
+## Hai theme giao diện
 
-QT chọn tại Cấu hình hệ thống (tham số `ui_theme`); mặc định là theme hiện tại (`classic`, điều hướng ngang).
-Theme "Không gian làm việc" (`workspace`) dùng cùng bảng màu §3, đưa điều hướng sang sidebar trái theo §5, bỏ bóng
-đổ panel và giảm radius còn `6px`. Riêng theme này: menu theo nhóm việc của từng vai trò (`getWorkspaceNavigation` trong
-`apps/web/src/lib/navigation.ts`, đủ 10 vai trò và vai trò Sinh viên, không liệt kê Giao việc/Báo cáo vì chưa có nguồn dữ liệu thật); trang đầu
-là "Việc cần xử lý" lấy từ API nghiệp vụ, việc tiếp theo suy ra từ `allowedActions` (`components/layout/workspace-home.tsx`,
-`lib/proposal-next-step.ts`); trang có từ 4 panel trở lên có mục lục phần (`components/layout/section-nav.tsx`); chi tiết hồ sơ
-đề xuất có khối tóm tắt đầu trang (tên, trạng thái, quan hệ của người xem, việc đang chờ); trường bị khóa hiện như văn bản,
-nút bị khóa kém nổi bật; mobile có header một hàng và drawer theo nhóm. Theme không đổi quyền, workflow hay dữ liệu công bố.
-Theme "Theo nhóm công việc" (`guided`) kế thừa sidebar đó, gom menu thành nhóm có tiêu đề
-(Tổng quan, Việc của tôi, Đề xuất và đề tài, Nhà khoa học và tài khoản, Hệ thống — khai báo tại
-`apps/web/src/lib/navigation.ts`), hiện vai trò cạnh tên người dùng, chữ nền `16px`, mục menu cao `44px`.
-Dưới `901px` mọi theme dùng chung menu thu gọn. Quy tắc theme nằm cuối `apps/web/src/app/globals.css`
-dưới `:root[data-theme]` (chung cho theme có sidebar) và `:root[data-theme="guided"]`; không thêm màu ngoài bảng màu.
-Theme "Học viện" (`academy`) kế thừa sidebar và menu theo nhóm của `guided`; masthead và sidebar cùng nền `--primary-dark`
-tạo khung chữ L, chữ menu trắng, radius `4px`, panel có viền đỉnh `3px` màu `--primary`, tiêu đề panel chữ hoa `14px`,
-tiêu đề bảng nền `--primary-soft` gạch chân `--primary`. Vàng `--accent-gold` chỉ xuất hiện ở ba chỗ: vạch `3px` trên đỉnh
-masthead, viền trái mục menu đang mở và vạch dưới tiêu đề trang. Quy tắc nằm dưới `:root[data-theme="academy"]`.
-Theme "Chính quy — Trực quan" (`clarity`) dùng đầu trang trắng gọn một hàng (`56px`, chỉ nhận diện `--primary` trên đỉnh),
-sidebar trái `252px` nền trung tính xanh nhạt (`#edf3ef`) với menu phân nhóm đầy đủ 11 vai trò (`getClarityNavigation`,
-khôi phục `/approvals` cho TP và TB, ẩn `/system-logs` chưa có trang thực), ưu tiên tab "Việc cần xử lý" cho các vai trò tác nghiệp,
-mục lục phần `SectionNav` có scroll-spy, bảng màu biểu đồ chuẩn Học viện (loại bỏ cam/hồng), bề mặt phẳng không viền cạnh bo góc,
-bộ chọn theme có xem trước trực tiếp trước khi áp dụng, và nút chạm tối thiểu `40px` trên mobile. Quy tắc nằm dưới `:root[data-theme="clarity"]`.
+QT chọn tại Cấu hình hệ thống (`/system-settings`, tham số `ui_theme`, hỗ trợ xem trước trực tiếp trước khi lưu); mặc định là giao diện hiện tại (`classic`, điều hướng ngang 2 hàng).
+Theme "Học viện Tinh lọc (Bản A)" (`institutional`) giữ nguyên header thể chế trên cùng (`68px`, `#0E442A`, logo, VI/EN, chuông, tài khoản) kết hợp sidebar dọc bên trái `266px` nền `#0B3822` thu gọn được (`getInstitutionalNavigation` trong `apps/web/src/lib/navigation.ts`, phân nhóm đủ 11 vai trò), cỡ chữ nền `15.5px` với `Be Vietnam Pro` và `JetBrains Mono`.
+Ba màn hình trọng tâm được tối ưu cho tác nghiệp: Dashboard ưu tiên tab "Việc cần xử lý", cảnh báo quá hạn và pipeline 5 giai đoạn bấm lọc trực tiếp; Hồ sơ đề xuất có chip lọc nhanh, đồng bộ bộ lọc lên URL, lọc đợt/sắp xếp và phím tắt `/`; Chi tiết hồ sơ có stepper 6 bước, phân mục tab và cột phải sticky giữ nguyên kiểm soát quyền theo capability. Quy tắc nằm cuối `apps/web/src/app/globals.css` dưới `:root[data-theme="institutional"]`.

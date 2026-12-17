@@ -8,7 +8,7 @@ import { loadProposalCatalogs,
 } from "@/lib/research-proposals-api";
 import { getResearcherProfile, loadResearcherProfileCatalogs } from "@/lib/researcher-profiles-api";
 import { ProposalMembersEditor } from "@/components/research-proposals/proposal-members-editor";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, FileText, Plus, Save, Search } from "lucide-react";
 import { useSession } from "@/components/auth/session-provider";
 import { useI18n } from "@/lib/i18n";
@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { loadProposalIntakePeriods, type ProposalIntakePeriod } from "@/lib/proposal-intake-periods-api";
+import { proposalNextStep } from "@/lib/proposal-next-step";
 import { formatVndNumber, parseVndNumber } from "@/lib/vietnamese-currency";
 import {
   createResearchProposalDraft,
@@ -67,7 +68,11 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
   const [keyword, setKeyword] = useState("");
   const [reviewQueue, setReviewQueue] = useState(initialReviewQueue);
   const [statusFilter, setStatusFilter] = useState("");
+  const [intakeFilter, setIntakeFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"default" | "budget_desc" | "title_asc">("default");
   const [managementOfficerFilter, setManagementOfficerFilter] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const urlReadyRef = useRef(false);
   const [form, setForm] = useState<ProposalDraftInput>(() => defaultForm());
   const [formError, setFormError] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -96,6 +101,55 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
     void loadResearcherProfileCatalogs().then((cat) => setUnitOptions(cat.organizationUnitOptions ?? [])).catch(() => setMessage(t("Không tải được danh sách đơn vị. Vui lòng tải lại.")));
     void getResearcherProfile("my-profile").then(({ profile }) => setPiUnit({ name: profile.curriculumVitae?.personalInfo?.organization?.trim() ?? "", id: profile.managementOrganization?.id ?? "" })).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (creationOnly || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    const status = params.get("status");
+    const queue = params.get("reviewQueue");
+    const intake = params.get("intake");
+    const officer = params.get("officer");
+    const sort = params.get("sort");
+    if (q) setKeyword(q);
+    if (status) setStatusFilter(status);
+    if (!initialReviewQueue && queue) setReviewQueue(queue);
+    if (intake) setIntakeFilter(intake);
+    if (officer) setManagementOfficerFilter(officer);
+    if (sort === "budget_desc" || sort === "title_asc") setSortBy(sort);
+    urlReadyRef.current = true;
+  }, [creationOnly, initialReviewQueue]);
+
+  useEffect(() => {
+    if (creationOnly || !urlReadyRef.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const sync = (key: string, value: string) => {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    };
+    sync("q", keyword.trim());
+    sync("status", statusFilter);
+    sync("reviewQueue", reviewQueue);
+    sync("intake", intakeFilter);
+    sync("officer", managementOfficerFilter);
+    sync("sort", sortBy === "default" ? "" : sortBy);
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
+  }, [creationOnly, intakeFilter, keyword, managementOfficerFilter, reviewQueue, sortBy, statusFilter]);
+
+  useEffect(() => {
+    if (creationOnly || typeof window === "undefined") return;
+    const handleSlashShortcut = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", handleSlashShortcut);
+    return () => window.removeEventListener("keydown", handleSlashShortcut);
+  }, [creationOnly]);
 
   useEffect(() => {
     if (!piUnit || !unitOptions.length) return;
@@ -135,14 +189,46 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
     };
   }, [proposals]);
 
+  const intakeOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const proposal of proposals) {
+      const label = proposal.intakePeriodTitle || intakes.find((intake) => intake.id === proposal.intakePeriodId)?.title || proposal.intakePeriodId;
+      if (proposal.intakePeriodId && label && !map.has(proposal.intakePeriodId)) {
+        map.set(proposal.intakePeriodId, label);
+      }
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "vi"));
+  }, [intakes, proposals]);
+
+  const statusChips = useMemo(() => {
+    const overdueCount = proposals.filter((p) => p.status === "under_review" && (p.reviewWorkflow?.overdueCount ?? 0) > 0).length;
+    const underReviewCount = proposals.filter((p) => p.status === "under_review").length;
+    const supplementCount = proposals.filter((p) => p.status === "supplement_requested").length;
+    const readyApprovalCount = proposals.filter((p) => p.status === "ready_for_approval").length;
+    const approvedCount = proposals.filter((p) => p.status === "approved").length;
+    const rejectedCount = proposals.filter((p) => p.status === "rejected").length;
+    return [
+      { key: "all", label: t("Tất cả"), count: proposals.length, status: "", queue: "", show: true },
+      { key: "under_review", label: t("Đang đánh giá"), count: underReviewCount, status: "under_review", queue: "", show: true },
+      { key: "overdue", label: t("Có phiếu quá hạn"), count: overdueCount, status: "", queue: "overdue", show: overdueCount > 0 },
+      { key: "supplement", label: t("Chờ bổ sung"), count: supplementCount, status: "supplement_requested", queue: "", show: supplementCount > 0 },
+      { key: "ready_for_approval", label: t("Chờ phê duyệt"), count: readyApprovalCount, status: "ready_for_approval", queue: "", show: readyApprovalCount > 0 },
+      { key: "approved", label: t("Đã duyệt"), count: approvedCount, status: "approved", queue: "", show: true },
+      { key: "rejected", label: t("Từ chối"), count: rejectedCount, status: "rejected", queue: "", show: true }
+    ].filter((chip) => chip.show);
+  }, [proposals, t]);
+
   const filteredProposals = useMemo(() => {
     const normalizedKeyword = keyword.trim().toLowerCase();
-    return proposals.filter((proposal) => {
+    const list = proposals.filter((proposal) => {
       const matchesKeyword =
         !normalizedKeyword ||
         proposal.title.toLowerCase().includes(normalizedKeyword) ||
-        proposal.code.toLowerCase().includes(normalizedKeyword);
+        proposal.code.toLowerCase().includes(normalizedKeyword) ||
+        (proposal.ownerDisplayName ?? "").toLowerCase().includes(normalizedKeyword) ||
+        (proposal.hostOrganizationUnitName ?? "").toLowerCase().includes(normalizedKeyword);
       const matchesStatus = !statusFilter || proposal.status === statusFilter;
+      const matchesIntake = !intakeFilter || proposal.intakePeriodId === intakeFilter;
       const officerState = proposal.managementOfficer;
       const officerId = officerState && !officerState.resolved
         ? "unresolved"
@@ -156,9 +242,16 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
         (reviewQueue === "overdue" && proposal.status === "under_review" && flow.overdueCount > 0) ||
         (reviewQueue === "synthesis" && proposal.status === "under_review" && flow.readyForSynthesis)
       ));
-      return matchesKeyword && matchesStatus && matchesOfficer && matchesQueue;
+      return matchesKeyword && matchesStatus && matchesIntake && matchesOfficer && matchesQueue;
     });
-  }, [keyword, managementOfficerFilter, proposals, statusFilter, reviewQueue]);
+    if (sortBy === "budget_desc") {
+      return [...list].sort((a, b) => Number(b.budgetMetadata?.amount ?? 0) - Number(a.budgetMetadata?.amount ?? 0));
+    }
+    if (sortBy === "title_asc") {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title, "vi"));
+    }
+    return list;
+  }, [intakeFilter, keyword, managementOfficerFilter, proposals, reviewQueue, sortBy, statusFilter]);
 
   const showManagementOfficerFilter = account?.systemRole === "RESEARCH_MANAGEMENT_HEAD";
 
@@ -220,12 +313,38 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
   return (
     <div className={creationOnly ? "proposal-create-page" : "grid"}>
       {!creationOnly ? <SectionCard title={t("Danh sách hồ sơ")} subtitle={t("Theo dõi hồ sơ theo đợt tiếp nhận và trạng thái")} action={allowCreate && intakes.some((intake) => intake.capabilities?.canCreateProposal) ? <Link className="button primary" href="/my-proposals/new"><Plus size={18} aria-hidden="true" />{t("Tạo hồ sơ")}</Link> : undefined}>
+        <div className="inst-only inst-chip-row" role="tablist" aria-label={t("Lọc nhanh theo trạng thái")}>
+          {statusChips.map((chip) => {
+            const isActive = chip.key === "all"
+              ? !statusFilter && !reviewQueue
+              : chip.queue
+                ? reviewQueue === chip.queue
+                : statusFilter === chip.status && !reviewQueue;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`inst-chip${isActive ? " is-active" : ""}`}
+                onClick={() => {
+                  setStatusFilter(chip.status);
+                  setReviewQueue(chip.queue);
+                }}
+              >
+                <span>{chip.label}</span>
+                <span className="inst-chip-cnt">{chip.count}</span>
+              </button>
+            );
+          })}
+        </div>
         <div className="filter-bar">
           <label className="filter-field">
             <span>{t("Từ khóa")}</span>
             <span className="field-input plain">
               <Search size={16} aria-hidden="true" />
-              <input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={t("Tên đề tài hoặc mã hồ sơ")} />
+              <input ref={searchInputRef} value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder={t("Tên đề tài, mã hồ sơ, chủ nhiệm, đơn vị...")} />
+              <kbd className="inst-only inst-kbd">/</kbd>
             </span>
           </label>
           <label className="filter-field">
@@ -242,6 +361,17 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
               <option value="rejected">{t("Từ chối")}</option>
             </select>
           </label>
+          {intakeOptions.length > 0 ? (
+            <label className="filter-field">
+              <span>{t("Đợt tiếp nhận")}</span>
+              <select value={intakeFilter} onChange={(event) => setIntakeFilter(event.target.value)}>
+                <option value="">{t("Tất cả đợt tiếp nhận")}</option>
+                {intakeOptions.map(([id, title]) => (
+                  <option key={id} value={id}>{title}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"].includes(account?.systemRole ?? "") ? <label className="filter-field">
             <span>{t("Công việc đánh giá")}</span>
             <select value={reviewQueue} onChange={(event) => setReviewQueue(event.target.value)}>
@@ -266,6 +396,14 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
               </select>
             </label>
           ) : null}
+          <label className="filter-field">
+            <span>{t("Sắp xếp")}</span>
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as "default" | "budget_desc" | "title_asc")}>
+              <option value="default">{t("Mặc định")}</option>
+              <option value="budget_desc">{t("Kinh phí cao → thấp")}</option>
+              <option value="title_asc">{t("Tên đề tài A → Z")}</option>
+            </select>
+          </label>
         </div>
         {showManagementOfficerFilter ? (
           <p className="record-meta" role="status">
@@ -273,7 +411,7 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
           </p>
         ) : null}
 
-        <div className="filter-summary"><span role="status">{state === "ready" ? tf("{count} hồ sơ", { count: filteredProposals.length }) : ""}</span>{[keyword, statusFilter, reviewQueue, managementOfficerFilter].some(Boolean) ? <button className="button" type="button" onClick={() => { setKeyword(""); setStatusFilter(""); setReviewQueue(""); setManagementOfficerFilter(""); }}>{t("Xóa bộ lọc")}</button> : null}</div>
+        <div className="filter-summary"><span role="status">{state === "ready" ? tf("{count} hồ sơ", { count: filteredProposals.length }) : ""}</span>{[keyword, statusFilter, intakeFilter, reviewQueue, managementOfficerFilter, sortBy !== "default" ? sortBy : ""].some(Boolean) ? <button className="button" type="button" onClick={() => { setKeyword(""); setStatusFilter(""); setIntakeFilter(""); setReviewQueue(""); setManagementOfficerFilter(""); setSortBy("default"); }}>{t("Xóa bộ lọc")}</button> : null}</div>
         {state === "loading" ? <p className="state-message" role="status">{t("Đang tải hồ sơ...")}</p> : null}
         {state === "error" ? <p className="state-message error" role="alert">{t("Không thể tải danh sách hồ sơ.")} <button className="button" type="button" onClick={() => void refresh()}>{t("Thử lại")}</button></p> : null}
         {state === "ready" && filteredProposals.length === 0 ? (
@@ -296,13 +434,21 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProposals.map((proposal) => (
+                  {filteredProposals.map((proposal) => {
+                    const nextStep = proposalNextStep(proposal);
+                    const overdueCount = proposal.status === "under_review" ? (proposal.reviewWorkflow?.overdueCount ?? 0) : 0;
+                    return (
                     <tr key={proposal.id}>
                       <td>
                         <Link className="record-title" href={`/proposals/${proposal.id}`}>
                           {proposal.title}
                         </Link>
-                        <span className="record-meta">{proposal.code || proposal.id}</span>
+                        <span className="record-meta mono-code">{proposal.code || proposal.id}</span>
+                        {overdueCount > 0 ? (
+                          <span className="inst-only inst-row-hint is-danger">{tf("Quá hạn {count} phiếu", { count: overdueCount })}</span>
+                        ) : nextStep ? (
+                          <span className="inst-only inst-row-hint">{t(nextStep.waiting)}</span>
+                        ) : null}
                       </td>
                       <td>
                         {(proposal.viewerAuthorization?.viewerRelationships ?? []).map((relationship) => (
@@ -314,10 +460,10 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
                         <span className="record-meta">{managementOfficerLabel(proposal).detail}</span>
                       </td>
                       <td>{proposal.intakePeriodTitle || intakes.find((intake) => intake.id === proposal.intakePeriodId)?.title || proposal.intakePeriodId}</td>
-                      <td>
+                      <td className="num-cell">
                         {formatDate(proposal.startDate, none)} - {formatDate(proposal.endDate, none)}
                       </td>
-                      <td>
+                      <td className="num-cell">
                         {Number(proposal.budgetMetadata?.amount ?? 0).toLocaleString("vi-VN")} {proposal.budgetMetadata?.currency ?? "VND"}
                       </td>
                       <td>
@@ -330,7 +476,7 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
                         </Link>
                       </td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>

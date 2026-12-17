@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/auth/session-provider";
 import { useI18n } from "@/lib/i18n";
 import { AdminDashboardPanel } from "@/components/admin/admin-dashboard-panel";
@@ -10,11 +10,30 @@ import { ManagementDashboardPanel } from "@/components/research-proposals/manage
 import { StudentResearchPanel } from "@/components/student-research/student-research-panel";
 
 type DashboardTab = "analytics" | "work";
+const ANALYTICS_QUERY_KEYS = ["year", "unitId", "level", "field", "scope", "officerId", "health"];
 
 export default function DashboardPage() {
   const { account } = useSession();
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<DashboardTab>("analytics");
+  const manualTabRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    const syncDefaultTab = () => {
+      if (manualTabRef.current) return;
+      const params = new URLSearchParams(window.location.search);
+      const hasAnalyticsFilter = params.get("tab") === "analytics" || ANALYTICS_QUERY_KEYS.some((key) => Boolean(params.get(key)));
+      if (document.documentElement.dataset.theme === "institutional" && !hasAnalyticsFilter) {
+        setActiveTab("work");
+      } else if (document.documentElement.dataset.theme !== "institutional" && params.get("tab") !== "work") {
+        setActiveTab("analytics");
+      }
+    };
+    syncDefaultTab();
+    window.addEventListener("docmans-ui-theme-changed", syncDefaultTab);
+    return () => window.removeEventListener("docmans-ui-theme-changed", syncDefaultTab);
+  }, []);
 
   if (!account) return null;
   if (account.systemRole === "SYSTEM_ADMIN") return <AdminDashboardPanel />;
@@ -44,6 +63,7 @@ export default function DashboardPage() {
           aria-controls="dash-panel-analytics"
           className={`dash-tab ${activeTab === "analytics" ? "is-active" : ""}`}
           onClick={() => {
+            manualTabRef.current = true;
             setActiveTab("analytics");
           }}
         >
@@ -57,6 +77,7 @@ export default function DashboardPage() {
           aria-controls="dash-panel-work"
           className={`dash-tab ${activeTab === "work" ? "is-active" : ""}`}
           onClick={() => {
+            manualTabRef.current = true;
             setActiveTab("work");
           }}
         >
