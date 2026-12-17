@@ -2,7 +2,6 @@ import { apiFetch, setCsrfToken } from "@/lib/csrf";
 import { getApiBaseUrl, type CurrentUser } from "@/lib/session";
 import { SYSTEM_ROLES } from "@rtms/permissions";
 
-/** Lượt đăng nhập chờ mã xác thực gửi qua thư (apps/api/src/auth/login-otp.ts). */
 export type LoginOtpChallenge = { challengeId: string; emailHint: string; expiresAt: string; resendAfterSeconds: number };
 
 export type LoginResult =
@@ -61,8 +60,6 @@ export async function loginWithPassword(username: string, password: string): Pro
     });
 
     if (!response.ok) {
-      // Story 13.11: API chỉ trả mã này khi mật khẩu đúng, nên hiển thị nguyên thông báo chờ duyệt.
-      // Sai mật khẩu (401) luôn chỉ báo chung; lỗi khác (giới hạn, chưa có thư, không gửi được mã) báo đúng nội dung.
       const error = (await response.json().catch(() => ({}))) as { code?: unknown; message?: unknown };
       const showMessage = response.status !== 401 || error.code === "ACCOUNT_PENDING_APPROVAL";
       return { ok: false, message: showMessage && typeof error.message === "string" ? error.message : safeAuthError };
@@ -82,7 +79,6 @@ export async function loginWithPassword(username: string, password: string): Pro
   }
 }
 
-/** Nhập mã xác thực; đúng thì API cấp phiên (cookie) như đăng nhập thường. */
 export async function verifyLoginOtp(
   challengeId: string,
   code: string
@@ -125,7 +121,6 @@ export async function resendLoginOtp(challengeId: string): Promise<{ ok: true; o
   }
 }
 
-/** Tự bật / tắt xác thực hai lớp cho tài khoản đang đăng nhập. */
 export async function setLoginOtpEnabled(enabled: boolean) {
   const response = await apiFetch(`${getApiBaseUrl()}/auth/login-otp`, {
     method: "POST",

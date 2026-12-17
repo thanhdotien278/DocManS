@@ -1,5 +1,4 @@
 import { BadRequestException, type PipeTransform } from "@nestjs/common";
-// @ts-ignore: runtime package is JavaScript; repository consumers use its TypeScript source contract.
 import { isContextVersionTokenV1, type ContextVersionTokenV1 } from "@rtms/permissions";
 import { REVIEW_ASSIGNMENT_ROLES, REVIEW_RECOMMENDATIONS, type ReviewRecommendation } from "../proposals-shared/proposal-review-access.js";
 import { readOptionalDate } from "../proposals-shared/proposal-validation.js";
@@ -51,7 +50,6 @@ export class ProposalDecisionDto {
   requiredFollowUp?: string;
 }
 
-/** Revocation requires a nonblank reason, bounded at 2000 characters. */
 export class RevokeReviewAssignmentDto {
   [key: string]: unknown;
 
@@ -157,8 +155,6 @@ export const saveEvaluationSummaryPipe: PipeTransform<unknown, SaveEvaluationSum
 
 export const proposalDecisionPipe: PipeTransform<unknown, ProposalDecisionDto> = {
   transform(value: unknown) {
-    // The body may omit the optional note, but the current package revision and context token are
-    // required for every approve/reject mutation; the reject-needs-a-reason rule stays in the service.
     const input = value === undefined || value === null || value === "" ? {} : assertRecord(value);
     assertOptionalText(input.note, "note", 2000);
     assertOptionalText(input.decisionNumber, "decisionNumber", 80);
@@ -176,7 +172,6 @@ export const proposalDecisionPipe: PipeTransform<unknown, ProposalDecisionDto> =
   }
 };
 
-/** Named separately from the decision pipe so the revoke route does not read as a decision. */
 export const revokeReviewAssignmentPipe: PipeTransform<unknown, RevokeReviewAssignmentDto> = {
   transform(value: unknown) {
     const input = value === undefined || value === null || value === "" ? {} : assertRecord(value);
@@ -201,7 +196,6 @@ export const finalizeEvaluationSummaryPipe: PipeTransform<unknown, FinalizeEvalu
 
 export type RespondReviewInvitationDto = { decision: "accept" | "decline"; reason?: string };
 
-/** Người được mời không có contextVersion của hồ sơ, nên route này không đòi. */
 export const respondReviewInvitationPipe: PipeTransform<unknown, RespondReviewInvitationDto> = {
   transform(value: unknown) {
     const input = assertRecord(value);

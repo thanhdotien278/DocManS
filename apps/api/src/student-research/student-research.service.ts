@@ -35,11 +35,9 @@ type FileRow = { id: string; relatedEntityId: string; filePurpose: string; origi
 const isStudent = (actor: SafeUserContext) => actor.systemRole === "STUDENT_USER";
 const isStaff = (actor: SafeUserContext) => isResearchManagementHead(actor) || isResearchBoardHead(actor) || isResearchManagementStaff(actor);
 const isOfficer = (actor: SafeUserContext, period: Period) => isResearchManagementStaff(actor) && period.responsibleOfficerUserId === actor.id;
-/** TP, TB và CV phụ trách đợt: xem mọi đề tài của đợt, đổi hạn. Chỉ CV phụ trách được duyệt, chấm và đóng. */
 const canManage = (actor: SafeUserContext, period: Period) => isResearchManagementHead(actor) || isResearchBoardHead(actor) || isOfficer(actor, period);
 const effectiveDeadline = (topic: Topic) => topic.deadlineOverride ?? topic.period.submissionDeadline;
 
-// Thư mời đi tới địa chỉ bất kỳ: mỗi Trưởng nhóm tối đa 5 thư trong 15 phút.
 const invitationLimit = new AuthRateLimitService();
 
 const PROFILE_INCOMPLETE = { code: "STUDENT_PROFILE_INCOMPLETE", message: "Hãy hoàn thiện hồ sơ sinh viên (mã sinh viên, lớp, số điện thoại, điểm tổng kết) trước khi đăng ký hoặc tham gia đề tài." };
@@ -57,7 +55,6 @@ export class StudentResearchService {
     private readonly mailService?: MailService
   ) {}
 
-  /** Hàng StudentProfile chỉ tồn tại khi đã nhập đủ bốn trường nên có hàng = hồ sơ đầy đủ. */
   async getProfile(actor: SafeUserContext) {
     if (!isStudent(actor)) forbid("Chỉ tài khoản Sinh viên có hồ sơ sinh viên.");
     const [user, profile] = await Promise.all([
@@ -136,7 +133,6 @@ export class StudentResearchService {
     };
   }
 
-  /** Mọi thay đổi chạy trong giao dịch Serializable; tệp đã đưa lên MinIO bị xoá nếu giao dịch thất bại. */
   private async mutate<T>(actor: SafeUserContext, conflictMessage: string, work: (tx: PrismaService, actor: SafeUserContext, uploadedKeys: string[]) => Promise<T>): Promise<T> {
     const uploadedKeys: string[] = [];
     try {
@@ -162,7 +158,6 @@ export class StudentResearchService {
     return topic;
   }
 
-  /** Đề tài do Trưởng nhóm sửa: còn trong hạn và ở trạng thái chờ duyệt hoặc bị từ chối. */
   private async lockEditableTopic(tx: PrismaService, actor: SafeUserContext, topicId: string) {
     const topic = await this.lockTopic(tx, topicId);
     await this.assertEditable(tx, actor, topic);
@@ -185,7 +180,6 @@ export class StudentResearchService {
     assertValidUpload({ fileName: file.originalname, mimeType: file.mimetype, sizeBytes: file.size, content: file.buffer }, { ...config, allowedExtensions: extensions, maxFileSizeBytes: await readMaxUploadBytes(tx, config.maxFileSizeBytes) });
     const where = { relatedEntityType: entity.type, relatedEntityId: entity.id, documentType: purpose };
     const latest = await tx.fileRecord.findFirst({ where, orderBy: { version: "desc" }, select: { version: true } });
-    // Thay tệp: bản cũ giữ lại ở trạng thái đã xoá để còn lịch sử phiên bản.
     if (replace) await tx.fileRecord.updateMany({ where: { ...where, status: "active" }, data: { status: "deleted", deletedAt: new Date() } });
     const id = randomUUID();
     const objectKey = `student-research/${entity.id}/${id}`;
@@ -203,8 +197,6 @@ export class StudentResearchService {
     return new AuditLogService(tx).record({ action, result: "success", actorId: actor.id, targetEntity, targetEntityId, username: actor.username, afterFacts, reason } as never);
   }
 
-  // ---- Đợt ----
-
   async officerCandidates(actor: SafeUserContext) {
     if (!isResearchManagementHead(actor)) forbid("Chỉ trưởng phòng được chọn chuyên viên phụ trách đợt.");
     return this.prisma.user.findMany({ where: { status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF" }, select: { id: true, displayName: true }, orderBy: { displayName: "asc" } });
@@ -213,7 +205,6 @@ export class StudentResearchService {
   async createPeriod(actor: SafeUserContext, input: PeriodDto) {
     return this.mutate(actor, "Năm này đã có đợt Sinh viên NCKH.", async (tx, current) => {
       if (!isResearchManagementStaff(current)) forbid("Chỉ chuyên viên được lập đợt Sinh viên NCKH.");
-      // CV lập đợt là CV phụ trách; TP có thể giao lại.
       const period = await tx.studentResearchPeriod.create({ data: { ...input, responsibleOfficerUserId: current.id, responsibleOfficerAssignedById: current.id } });
       await this.audit(tx, current, "create-student-research-period", "student-research-period", period.id, { year: input.year, maxMembers: input.maxMembers, submissionDeadline: input.submissionDeadline.toISOString() });
       return { id: period.id };
@@ -225,7 +216,6 @@ export class StudentResearchService {
       const period = await this.lockPeriod(tx, periodId);
       if (!canManage(current, period)) forbid("Bạn không phụ trách đợt này.");
       const { responsibleOfficerUserId, title, maxMembers, submissionDeadline } = input;
-      // TP/TB chỉ đổi hạn; tên đợt và số thành viên do CV phụ trách quản lý.
       if ((title !== undefined || maxMembers !== undefined) && !isOfficer(current, period)) forbid("Chỉ chuyên viên phụ trách được sửa thông tin đợt.");
       const officer: Record<string, unknown> = {};
       if (responsibleOfficerUserId !== undefined && responsibleOfficerUserId !== period.responsibleOfficerUserId) {
@@ -249,8 +239,6 @@ export class StudentResearchService {
     });
   }
 
-  // ---- Đề tài ----
-
   async createTopic(actor: SafeUserContext, input: CreateTopicDto, file?: StudentResearchUpload) {
     return this.mutate(actor, "Bạn đã tham gia một đề tài trong đợt này.", async (tx, current, keys) => {
       if (!isStudent(current)) forbid("Chỉ tài khoản Sinh viên được đăng ký đề tài.");
@@ -265,7 +253,6 @@ export class StudentResearchService {
     });
   }
 
-  /** Sửa đề tài bị từ chối cũng là gửi lại cho CV duyệt. */
   async updateTopic(actor: SafeUserContext, topicId: string, input: TopicDto) {
     return this.mutate(actor, "Không cập nhật được đề tài.", async (tx, current) => {
       const topic = await this.lockEditableTopic(tx, current, topicId);
@@ -283,7 +270,6 @@ export class StudentResearchService {
       const topic = await this.lockEditableTopic(tx, current, topicId);
       if (topic.members.length >= topic.period.maxMembers) throw new ConflictException({ message: `Nhóm đã đủ ${topic.period.maxMembers} thành viên (tính cả Trưởng nhóm và lời mời).` });
       const user = await tx.user.findFirst({ where: byEmail ? { credentialEmail: identifier } : { usernameKey: identifier }, select: { id: true, status: true, systemRole: true } });
-      // Email chưa có tài khoản (hoặc tài khoản sinh viên chưa xác minh email): mời, tự vào nhóm khi kích hoạt.
       const invite = byEmail && (!user || (user.systemRole === "STUDENT_USER" && user.status === "pending_email_verification"));
       if (!invite && !user) throw new NotFoundException({ message: "Không tìm thấy sinh viên có tên đăng nhập này." });
       if (!invite && (user!.systemRole !== "STUDENT_USER" || user!.status !== "active")) throw new BadRequestException({ message: "Chỉ thêm được tài khoản Sinh viên đang hoạt động." });
@@ -297,7 +283,6 @@ export class StudentResearchService {
     return { id: result.id, invited: result.invite };
   }
 
-  /** Best effort: lời mời đã lưu; gửi mail lỗi thì Trưởng nhóm vẫn thấy trạng thái "đã mời" và tự báo cho thành viên. */
   private async sendInvitation(email: string, leaderName: string, title: string) {
     try {
       const registerUrl = new URL("/register", this.mailService!.configuration().loginUrl).toString();
@@ -306,14 +291,13 @@ export class StudentResearchService {
         subject: "Lời mời tham gia đề tài Sinh viên NCKH",
         text: `Xin chào,\n\n${leaderName} mời bạn tham gia đề tài nghiên cứu khoa học sinh viên "${title}".\nHãy đăng ký tài khoản loại Sinh viên bằng đúng địa chỉ email này tại ${registerUrl}; sau khi kích hoạt, bạn sẽ tự động vào nhóm.`
       });
-    } catch { /* xem ghi chú trên */ }
+    } catch { }
   }
 
   async removeMember(actor: SafeUserContext, topicId: string, memberId: string) {
     return this.mutate(actor, "Không xoá được thành viên.", async (tx, current) => {
       const topic = await this.lockTopic(tx, topicId);
       const member = topic.members.find((item) => item.id === memberId);
-      // Thành viên tự rời nhóm bất kỳ lúc nào trước khi đề tài đóng (kể cả khi bị thêm vào ngoài ý muốn); còn lại do Trưởng nhóm.
       if (member?.userId && member.userId === current.id && member.userId !== topic.leaderUserId) {
         if (topic.status === STATUS.closed) throw new ConflictException({ message: "Đề tài đã đóng." });
       } else await this.assertEditable(tx, current, topic);
@@ -337,7 +321,6 @@ export class StudentResearchService {
     });
   }
 
-  /** Mở khoá cho riêng một đề tài bằng hạn riêng; null = quay về hạn chung của đợt. */
   async setTopicDeadline(actor: SafeUserContext, topicId: string, deadlineOverride: Date | null) {
     return this.mutate(actor, "Không cập nhật được hạn.", async (tx, current) => {
       const topic = await this.lockTopic(tx, topicId);
@@ -380,9 +363,6 @@ export class StudentResearchService {
     });
   }
 
-  // ---- Tải tệp ----
-
-  /** Văn bản mẫu: mọi tài khoản dùng phân hệ. Tài liệu đề tài: thành viên nhóm, TP/TB và CV phụ trách. */
   async download(actor: SafeUserContext, fileId: string) {
     const notFound = () => new NotFoundException({ message: "Không tìm thấy tệp." });
     const file = await this.prisma.fileRecord.findFirst({ where: { id: fileId, relatedEntityType: { in: [PERIOD_ENTITY, TOPIC_ENTITY] }, status: "active", deletedAt: null } });

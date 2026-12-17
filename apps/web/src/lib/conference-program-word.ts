@@ -16,7 +16,6 @@ function text(value: unknown) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** Các phiên nhóm theo ngày (giờ Việt Nam), trong ngày xếp theo giờ bắt đầu. */
 export function sessionsByDay(snapshot: ProgramSnapshot) {
   const groups = new Map<string, ProgramSnapshot["sessions"]>();
   const ordered = [...snapshot.sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -41,7 +40,6 @@ function sessionTable(session: ProgramSnapshot["sessions"][number]) {
   return `${header}<table class="border-table"><thead><tr><th style="width: 18%;">Thời gian</th><th>Tên báo cáo</th><th style="width: 32%;">Báo cáo viên</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-/** Xuất chương trình chi tiết đã chốt ra tệp Word (.docx). */
 export async function exportProgramWord(snapshot: ProgramSnapshot, versionNumber: number) {
   const days = sessionsByDay(snapshot).map(([day, sessions]) => `<p style="font-weight: bold; margin-top: 12pt;">Ngày ${day}</p>${sessions.map(sessionTable).join("")}`).join("");
   const contentHtml = `

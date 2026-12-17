@@ -1,10 +1,3 @@
-/**
- * ST-3.2 / ST-3.3 — assignment-scoped review primitives.
- *
- * Pure policy layer, in the same spirit as `proposal-participation.ts`: reviewer authority is a
- * property of an assignment record on one proposal, never of the `reviewer` account role. Every
- * caller resolves the same shape from its own query so the rule is stated once.
- */
 
 export const REVIEW_ASSIGNMENT_STATUS = {
   assigned: "assigned",
@@ -14,7 +7,6 @@ export const REVIEW_ASSIGNMENT_STATUS = {
 
 export type ReviewAssignmentStatus = (typeof REVIEW_ASSIGNMENT_STATUS)[keyof typeof REVIEW_ASSIGNMENT_STATUS];
 
-/** Vị trí trong hội đồng thẩm định (spec hội đồng §5). `reviewer` = Phản biện, `committee_member` = Ủy viên. */
 export type ReviewAssignmentRole = "council_chair" | "reviewer" | "committee_member" | "council_secretary";
 
 export const REVIEW_ASSIGNMENT_ROLES = ["council_chair", "reviewer", "committee_member", "council_secretary"] as const satisfies readonly ReviewAssignmentRole[];
@@ -26,7 +18,6 @@ export const REVIEW_ASSIGNMENT_ROLE_LABELS: Record<ReviewAssignmentRole, string>
   council_secretary: "Thư ký hội đồng"
 };
 
-/** Thư ký soạn tổng hợp/biên bản, không chấm phiếu. */
 export function isScoringRole(role: unknown) {
   return normalizeAssignmentRole(role) !== "council_secretary";
 }
@@ -60,11 +51,6 @@ export const REVIEW_RECOMMENDATION_LABELS: Record<ReviewRecommendation, string> 
 
 export const REVIEW_RECOMMENDATIONS = Object.keys(REVIEW_RECOMMENDATION_LABELS) as ReviewRecommendation[];
 
-/**
- * A deliberately fixed rubric rather than a configurable engine (ST-3.3 explicitly rules one out).
- * Criterion codes match the `scoring-criterion` catalog type seeded in EP-01, so a later story can
- * move this table into the catalog without changing the stored `scoreData` shape.
- */
 export const REVIEW_SCORE_CRITERIA = [
   { code: "scientific-value", label: "Giá trị khoa học", maxScore: 30 },
   { code: "feasibility", label: "Tính khả thi", maxScore: 25 },
@@ -83,25 +69,18 @@ export type ReviewAssignmentLike = {
   assignedAt?: Date | null;
   effectiveFrom?: Date | null;
   effectiveUntil?: Date | null;
-  /** Story 5.11: chỉ `accepted` mới đọc được hồ sơ. Thiếu trường (dữ liệu/mock cũ) coi là đã chấp nhận. */
   invitationStatus?: string | null;
-  /** Story 5.10: thiếu trường coi là đã thành lập; null nghĩa là BGĐ chưa ký hội đồng. */
   councilEstablishedAt?: Date | null;
 };
 
 export type ProposalReviewAccess = {
-  /** True only while an assignment row for this user on this proposal is still active. */
   isAssignedReviewer: boolean;
-  /** The active assignment, if any. Reviews are written against this id, never against a user id. */
   assignmentId: string;
   assignmentRole: ReviewAssignmentRole | "none";
   effectiveFrom: string;
   effectiveUntil: string | null;
-  /** A retained draft/submitted review remains a conflict after its assignment expires. */
   hasPersistedReview?: boolean;
-  /** Non-revoked review duties also conflict before their access interval starts. */
   hasReviewConflict?: boolean;
-  /** True when the review history could not be resolved safely. */
   conflictUnresolved?: boolean;
 };
 
@@ -115,7 +94,6 @@ const NO_REVIEW_ACCESS: ProposalReviewAccess = {
   conflictUnresolved: false
 };
 
-/** Giá trị lạ trả `null` để mutation từ chối 400; đường đọc dùng `?? "reviewer"` (dữ liệu cũ). */
 export function normalizeAssignmentRole(value: unknown): ReviewAssignmentRole | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -130,16 +108,10 @@ export function getRecommendationLabel(value: string | null | undefined) {
   return value && value in REVIEW_RECOMMENDATION_LABELS ? REVIEW_RECOMMENDATION_LABELS[value as ReviewRecommendation] : "";
 }
 
-/** Hồ sơ chỉ mở cho thành viên đã chấp nhận và hội đồng đã được BGĐ ký thành lập. */
 export function grantsReviewAccess(assignment: Pick<ReviewAssignmentLike, "invitationStatus" | "councilEstablishedAt">) {
   return (assignment.invitationStatus ?? "accepted") === "accepted" && assignment.councilEstablishedAt !== null;
 }
 
-/**
- * Resolves what a user may do on one proposal from that user's assignment rows on it. Only an
- * `assigned` row grants access: a revoked assignment stays in history but stops granting anything,
- * and a completed one keeps read access to the package the review was written against.
- */
 export function resolveProposalReviewAccess(assignments?: ReviewAssignmentLike[] | null, asOf = new Date()): ProposalReviewAccess {
   if (!assignments?.length) {
     return NO_REVIEW_ACCESS;
@@ -167,10 +139,6 @@ export function resolveProposalReviewAccess(assignments?: ReviewAssignmentLike[]
   };
 }
 
-/**
- * Validates a submitted score set against the fixed rubric. Returns the normalized entries and the
- * total; throws nothing so the caller decides which exception type fits its transport.
- */
 export function validateReviewScores(value: unknown): { entries: ReviewScoreEntry[]; totalScore: number; errors: string[] } {
   const errors: string[] = [];
   const source = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -198,11 +166,6 @@ export function validateReviewScores(value: unknown): { entries: ReviewScoreEntr
   return { entries, totalScore, errors };
 }
 
-/**
- * Accepts a number, or the decimal string an HTML number input produces. Everything else is
- * rejected rather than coerced: bare `Number()` would turn `true` into 1 and `[5]` into 5, which
- * would let a hand-built request store a score nobody entered.
- */
 function readScoreNumber(raw: unknown): number | null {
   if (typeof raw === "number") {
     return Number.isFinite(raw) ? raw : null;

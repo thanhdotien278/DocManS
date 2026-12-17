@@ -12,7 +12,6 @@ import {
 } from "./student-research.dto.js";
 import { StudentResearchService, type StudentResearchUpload } from "./student-research.service.js";
 
-// Enforced while the body streams in, so an oversized upload is never buffered in memory.
 const SINGLE_FILE = () => FileInterceptor("file", uploadInterceptorOptions());
 
 @Controller("api/v1/student-research")

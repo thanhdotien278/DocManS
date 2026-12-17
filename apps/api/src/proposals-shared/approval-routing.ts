@@ -16,14 +16,6 @@ import {
 } from "./proposal-access.js";
 import { ProposalReviewAccessService } from "./proposal-review-access.service.js";
 
-/**
- * Luồng tờ trình qua Phòng KHQS (Story 5.9, D-037). Một nguồn quy tắc cho mọi thủ tục cần Ban giám đốc ký:
- *   người lập (CV/TB/TP) → BOARD_REVIEW (TB rà soát) → HEAD_REVIEW (TP duyệt) → LEADERSHIP (BGĐ ký) → CLOSED.
- * TB lập thì bắt đầu ở HEAD_REVIEW; CV và TP lập bắt đầu ở BOARD_REVIEW; TP lập thì TB chuyển thẳng LEADERSHIP. Không bỏ bước, không tự rà soát.
- * TB/TP chỉ chuyển tiếp hoặc trả lại (RETURNED, bắt buộc lý do); chỉ người ký ở LEADERSHIP được APPROVED/REJECTED.
- * Các story sau gọi các hàm này trong transaction nghiệp vụ của mình: `tx` là client transaction.
- */
-
 export const APPROVAL_KINDS = [
   "EVALUATION_COUNCIL",
   "DECISION_PACKAGE",
@@ -98,7 +90,6 @@ export type ApprovalSubmissionRow = {
   status: ApprovalStatus;
   signer: ApprovalSigner;
   submittedById: string;
-  /** Vai trò của tác giả lúc lập (không đổi theo tài khoản về sau). */
   authorRole: string;
   lastNote: string | null;
   createdAt: Date;
@@ -112,7 +103,6 @@ function keyWhere(key: ApprovalKey) {
   return { kind: key.kind, subjectType: key.subjectType, subjectId: key.subjectId, subjectRef: key.subjectRef ?? "" };
 }
 
-/** Ghi chú/lý do: bắt buộc và không rỗng khi `required` (trả lại, từ chối). */
 export function readApprovalNote(value: unknown, required: boolean) {
   if (value !== undefined && value !== null && typeof value !== "string") throw new BadRequestException({ message: "Ghi chú không hợp lệ." });
   const trimmed = (value ?? "").trim();
@@ -121,12 +111,10 @@ export function readApprovalNote(value: unknown, required: boolean) {
   return trimmed || null;
 }
 
-/** BGĐ ký toàn Học viện: GĐ mọi thủ tục; PGĐ-KH chỉ thủ tục `DIRECTOR_OR_SCIENCE_DEPUTY`. */
 export function canSignApproval(actor: SafeUserContext | undefined, signer: ApprovalSigner) {
   return isLeadership(actor) || (signer === "DIRECTOR_OR_SCIENCE_DEPUTY" && isScienceDeputyDirector(actor));
 }
 
-/** Người xem được hồ sơ trình nội bộ: cán bộ Phòng KHQS và BGĐ, không giới hạn theo đơn vị. */
 export function canViewApproval(actor: SafeUserContext | undefined, row: Pick<ApprovalSubmissionRow, "hostOrganizationUnitId">) {
   if (!actor) return false;
   if (isLeadership(actor) || isScienceDeputyDirector(actor)) return true;
@@ -134,20 +122,13 @@ export function canViewApproval(actor: SafeUserContext | undefined, row: Pick<Ap
   return internal;
 }
 
-/**
- * Xung đột lợi ích trên bản ghi nguồn: participant/reviewer của hồ sơ, thành viên đề tài.
- * D-041 phần 2: "Phụ trách" bật cho vai trò của `actor` bỏ qua xung đột do tham gia (xung đột phản biện vẫn chặn);
- * `operation` (chỉ mutation) ghi audit `participant-waiver-used` khi dùng ngoại lệ.
- */
 export async function actorConflicted(tx: Prisma.TransactionClient, actor: ParticipantWaiverActor, row: Pick<ApprovalSubmissionRow, "subjectType" | "subjectId"> & { kind?: string; subjectRef?: string }, operation?: string) {
   const prisma = tx as unknown as PrismaService;
   if (row.subjectType === "proposal") {
     const decision = await resolveManagerConflict(prisma, { participation: new ProposalParticipationService(prisma), reviewAccess: new ProposalReviewAccessService(prisma) }, actor, row.subjectId, operation);
     return decision.conflicted;
   }
-  // Story 6.9: người có ghế hội đồng nghiệm thu không xử lý tờ trình thành lập chính hội đồng đó (không áp "Phụ trách").
   if (row.kind === "ACCEPTANCE_COUNCIL" && await tx.acceptanceCouncilMember.findFirst({ where: { projectId: row.subjectId, userId: actor.id, invitationStatus: { in: ["invited", "accepted"] } }, select: { id: true } })) return true;
-  // Story 22.3: người có ghế hội đồng IRB còn hiệu lực (vòng chưa superseded) không xử lý tờ trình IRB_COUNCIL / IRB_CERTIFICATE.
   if (
     (row.kind === "IRB_COUNCIL" || row.kind === "IRB_CERTIFICATE") &&
     await tx.irbCouncilMember.findFirst({
@@ -171,7 +152,6 @@ export async function actorConflicted(tx: Prisma.TransactionClient, actor: Parti
   return false;
 }
 
-/** Đúng người, đúng bước, không phải tác giả, không xung đột. Ném lỗi nếu không được xử lý. `operation` chỉ truyền khi thực sự chuyển bước. */
 async function assertStageActor(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow, operation?: string) {
   const allowed = row.stage === "BOARD_REVIEW" ? isResearchBoardHead(actor) : row.stage === "HEAD_REVIEW" ? isResearchManagementHead(actor) : false;
   if (!allowed) throw new ForbiddenException({ code: "APPROVAL_STAGE_DENIED", message: `Tờ trình đang ở bước "${APPROVAL_STAGE_LABELS[row.stage]}"; bạn không xử lý bước này.` });
@@ -197,13 +177,13 @@ async function projectLeadershipConflictReason(
     select: { id: true }
   });
   if (activeMember) return "member";
-  const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true } });
-  if (!project?.proposalId) return "evaluation";
+  const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true, origin: true } });
+  if (!project) return "evaluation";
+  if (!project.proposalId) return project.origin === "historical_import" ? null : "evaluation";
   const reviewConflict = await new ProposalReviewAccessService(tx as unknown as PrismaService).resolveConflictForProposal(actor.id, project.proposalId, now);
   return reviewConflict.unresolved || reviewConflict.isAssignedReviewer || reviewConflict.hasPersistedReview ? "evaluation" : null;
 }
 
-/** Thành viên đề tài hoặc từng phản biện đề xuất nguồn bị chặn ký mọi tờ trình của đề tài ở bước LEADERSHIP (không áp ngoại lệ D-041). */
 export async function hasProjectLeadershipConflict(
   tx: Prisma.TransactionClient,
   actor: Pick<SafeUserContext, "id">,
@@ -212,7 +192,6 @@ export async function hasProjectLeadershipConflict(
   return Boolean(await projectLeadershipConflictReason(tx, actor, row));
 }
 
-/** Hành động backend cho phép trên tờ trình này (UI chỉ hiển thị, không suy diễn quyền). */
 export async function resolveApprovalActions(
   tx: Prisma.TransactionClient,
   actor: SafeUserContext,
@@ -248,7 +227,6 @@ async function loadPending(tx: Prisma.TransactionClient, id: string, expectedSta
   return row;
 }
 
-/** Chuyển bước/đóng bằng điều kiện trên stage hiện tại: không ghi một phần khi đồng thời hoặc context cũ. */
 async function transition(tx: Prisma.TransactionClient, row: ApprovalSubmissionRow, data: Prisma.ApprovalSubmissionUpdateManyMutationInput) {
   const moved = await tx.approvalSubmission.updateMany({ where: { id: row.id, status: "PENDING", stage: row.stage }, data });
   if (moved.count !== 1) throw new ConflictException({ code: "APPROVAL_CONTEXT_STALE", message: "Tờ trình vừa thay đổi. Vui lòng tải lại." });
@@ -274,13 +252,10 @@ async function recordStep(
       afterFacts: { stage: step.toStage, status: step.toStatus, decision: step.action, kind: row.kind, subjectType: row.subjectType, subjectId: row.subjectId, submittedById: row.submittedById }
     } as never
   });
-  // Bước đã được xử lý: việc "chờ xử lý" cũ của tờ trình này (kể cả của TP còn lại) không còn treo chưa đọc.
   await tx.userNotification.updateMany({ where: { sourceType: "approval", sourceId: row.id, type: "approval.action-required", readAt: null }, data: { readAt: new Date() } });
-  // CANCEL đi qua đây cả khi lập lại tờ trình (`cancelPendingApprovals`): không thông báo.
   if (step.action !== "CANCEL") await notifyApprovalStep(tx, actor, row, step);
 }
 
-/** Người xử lý bước kế tiếp theo nơi tờ trình **đến**. PP và PGĐ-TD chỉ theo dõi nên không bao giờ nhận. */
 const STAGE_ROLES: Partial<Record<ApprovalStage, string[]>> = {
   BOARD_REVIEW: ["RESEARCH_BOARD_HEAD"],
   HEAD_REVIEW: ["RESEARCH_MANAGEMENT_HEAD"],
@@ -289,7 +264,6 @@ const STAGE_ROLES: Partial<Record<ApprovalStage, string[]>> = {
 
 const CLOSED_TITLES: Partial<Record<ApprovalStatus, string>> = { RETURNED: "Tờ trình bị trả lại", APPROVED: "Tờ trình đã được ký duyệt", REJECTED: "Tờ trình không được phê duyệt" };
 
-/** Story 11.1: không chép ghi chú/lý do vào thông báo; người nhận mở link, trang đích tự kiểm tra quyền. */
 async function notifyApprovalStep(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow, step: { action: string; stage: ApprovalStage; toStage: ApprovalStage; toStatus: ApprovalStatus }) {
   const base = {
     sourceType: "approval" as const,
@@ -316,7 +290,6 @@ async function notifyApprovalStep(tx: Prisma.TransactionClient, actor: SafeUserC
   await notifyUsers(tx, { ...base, userIds: recipients, exclude: [actor.id, row.submittedById], type: "approval.action-required", title: `Tờ trình chờ xử lý: ${kindLabel}`, body: `${row.title} — ${APPROVAL_STAGE_LABELS[step.toStage]}` });
 }
 
-/** Hủy tờ trình PENDING của (kind, subject, ref): lập lại (D-037) hoặc người nộp rút yêu cầu nguồn. */
 export async function cancelPendingApprovals(tx: Prisma.TransactionClient, actor: SafeUserContext, key: ApprovalKey, note: string) {
   const pending = (await tx.approvalSubmission.findMany({ where: { ...keyWhere(key), status: "PENDING" } })) as ApprovalSubmissionRow[];
   for (const old of pending) {
@@ -325,10 +298,6 @@ export async function cancelPendingApprovals(tx: Prisma.TransactionClient, actor
   }
 }
 
-/**
- * Lập tờ trình. Tác giả phải là CV/TB/TP trong scope đơn vị chủ quản. Tờ trình PENDING cũ của cùng
- * (kind, subject) chuyển CANCELLED/CLOSED trong cùng transaction (D-037).
- */
 export async function openApprovalSubmission(
   tx: Prisma.TransactionClient,
   actor: SafeUserContext,
@@ -348,19 +317,16 @@ export async function openApprovalSubmission(
   return created;
 }
 
-/** TB: BOARD_REVIEW → HEAD_REVIEW. TP: HEAD_REVIEW → LEADERSHIP. `expectedStage` là context mà người dùng đã xem. */
 export async function advanceApprovalSubmission(tx: Prisma.TransactionClient, actor: SafeUserContext, id: string, input: { expectedStage: ApprovalStage; note?: string | null }) {
   const note = readApprovalNote(input.note, false);
   const row = await loadPending(tx, id, input.expectedStage);
   await assertStageActor(tx, actor, row, "advance-approval-submission");
-  // TP lập tờ trình thì việc lập đã là duyệt của TP: TB chuyển thẳng LEADERSHIP (D-037).
   const next: ApprovalStage = row.stage === "BOARD_REVIEW" && row.authorRole !== "RESEARCH_MANAGEMENT_HEAD" ? "HEAD_REVIEW" : "LEADERSHIP";
   await transition(tx, row, { stage: next, lastNote: note ?? row.lastNote });
   await recordStep(tx, actor, row, { action: row.stage === "BOARD_REVIEW" ? "FORWARD" : "APPROVE", stage: row.stage, note, toStage: next, toStatus: "PENDING", auditAction: row.stage === "BOARD_REVIEW" ? "forward-approval-submission" : "approve-approval-submission" });
   return { ...row, stage: next };
 }
 
-/** TB/TP trả lại tác giả; lý do bắt buộc. Nguồn quay về trạng thái sửa được (xem `revertSourceOnReturn`). */
 export async function returnApprovalSubmission(tx: Prisma.TransactionClient, actor: SafeUserContext, id: string, input: { expectedStage: ApprovalStage; note: unknown }) {
   const note = readApprovalNote(input.note, true)!;
   const row = await loadPending(tx, id, input.expectedStage);
@@ -376,21 +342,14 @@ async function closeRow(tx: Prisma.TransactionClient, actor: SafeUserContext, ro
   if (decision === "RETURNED") await revertSourceOnReturn(tx, actor, row, note ?? "");
 }
 
-/**
- * Trả lại thì nguồn về trạng thái sửa được: `DECISION_PACKAGE` (gói đánh giá → "đã chốt", hồ sơ → `under_review`);
- * `PROJECT_ADJUSTMENT`/`PROJECT_EXTENSION` (Story 6.11, yêu cầu về bước CV thẩm định); `LIQUIDATION` (Story 6.12, biên bản về nháp); `FUNDING_INCREASE` (đề nghị nâng kinh phí thành RETURNED).
- * Các loại khác do story lập tờ trình tương ứng xử lý (5.5 hội đồng, 10.7–10.8 IRB/nghiệm thu).
- */
 async function revertSourceOnReturn(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow, note: string) {
   if (row.kind === "PROJECT_ADJUSTMENT" || row.kind === "PROJECT_EXTENSION") return revertProjectRequest(tx, actor, row, note);
   if (row.kind === "LIQUIDATION") {
-    // Cập nhật có điều kiện: đường trả lại của TB/TP không giữ khóa đề tài.
     const moved = await tx.projectLiquidation.updateMany({ where: { id: row.subjectRef, status: "SUBMITTED" }, data: { status: "DRAFT" } });
     if (moved.count) await tx.projectHistory.create({ data: { projectId: row.subjectId, actorId: actor.id, action: "project.liquidation.return", fromStatus: "SUBMITTED", toStatus: "DRAFT", reason: note, afterFacts: { liquidationId: row.subjectRef } } });
     return;
   }
   if (row.kind === "FUNDING_INCREASE") {
-    // Đề nghị bị trả lại là kết thúc; người lập sửa thì lập đề nghị mới.
     const moved = await tx.projectFundingIncrease.updateMany({ where: { id: row.subjectRef, status: "SUBMITTED" }, data: { status: "RETURNED", decisionNote: note } });
     if (moved.count) await tx.projectHistory.create({ data: { projectId: row.subjectId, actorId: actor.id, action: "project.funding-increase.return", fromStatus: "SUBMITTED", toStatus: "RETURNED", reason: note, afterFacts: { increaseId: row.subjectRef } } });
     return;
@@ -494,7 +453,6 @@ async function revertSourceOnReturn(tx: Prisma.TransactionClient, actor: SafeUse
   await tx.proposalSubmissionEvent.create({ data: { proposalId: row.subjectId, actorId: actor.id, fromStatus: "ready_for_approval", toStatus: "under_review", submittedAt: new Date(), note: `Tờ trình bị trả lại: ${note}` } });
 }
 
-/** Yêu cầu điều chỉnh/gia hạn: ready_for_head_decision (đã trình) → bước CV thẩm định của loại đó, CV sửa rồi trình lại. */
 async function revertProjectRequest(tx: Prisma.TransactionClient, actor: SafeUserContext, row: ApprovalSubmissionRow, note: string) {
   const back = row.kind === "PROJECT_ADJUSTMENT" ? "under_staff_review" : "under_staff_validation";
   const moved = await tx.projectRequest.updateMany({ where: { id: row.subjectRef, projectId: row.subjectId, status: "ready_for_head_decision" }, data: { status: back, preparedById: null, preparedAt: null } });
@@ -505,10 +463,6 @@ async function revertProjectRequest(tx: Prisma.TransactionClient, actor: SafeUse
   await tx.projectHistory.create({ data: { projectId: row.subjectId, actorId: actor.id, action, requestId: row.subjectRef, fromStatus: "ready_for_head_decision", toStatus: back, reason: note } });
 }
 
-/**
- * Cổng cho story ký: tờ trình PENDING của thủ tục phải đang ở LEADERSHIP, người ký đúng loại, không xung đột.
- * Không có tờ trình thì từ chối (không còn đường ký tắt).
- */
 export async function assertReadyForLeadership(tx: Prisma.TransactionClient, actor: SafeUserContext, key: ApprovalKey) {
   const pending = (await tx.approvalSubmission.findFirst({ where: { ...keyWhere(key), status: "PENDING" } })) as ApprovalSubmissionRow | null;
   if (!pending) throw new BadRequestException({ code: "APPROVAL_NOT_READY", message: "Chưa có tờ trình đang chờ Ban giám đốc cho thủ tục này." });
@@ -529,10 +483,6 @@ export async function assertReadyForLeadership(tx: Prisma.TransactionClient, act
   return pending;
 }
 
-/**
- * BGĐ quyết định: APPROVED, REJECTED (lý do bắt buộc, chỉ ở LEADERSHIP) hoặc RETURNED (lý do bắt buộc).
- * Gọi trong cùng transaction áp dụng thay đổi nguồn để cả hai commit/rollback cùng nhau.
- */
 export async function closeApprovalSubmission(tx: Prisma.TransactionClient, actor: SafeUserContext, key: ApprovalKey, decision: "APPROVED" | "REJECTED" | "RETURNED", note?: unknown) {
   const reason = readApprovalNote(note, decision !== "APPROVED");
   const row = await assertReadyForLeadership(tx, actor, key);
@@ -540,7 +490,6 @@ export async function closeApprovalSubmission(tx: Prisma.TransactionClient, acto
   return { ...row, status: decision, stage: "CLOSED" as const };
 }
 
-/** Tờ trình đang mở theo đối tượng (để story khác ẩn/hiện thao tác theo bước). */
 export async function pendingApprovalStages(tx: Prisma.TransactionClient, subjectType: ApprovalSubjectType, subjectIds: string[]) {
   const result = new Map<string, Partial<Record<ApprovalKind, { stage: ApprovalStage; subjectRef: string; signer: ApprovalSigner }>>>();
   if (!subjectIds.length) return result;

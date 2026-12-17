@@ -2,11 +2,6 @@ import "dotenv/config";
 import { execFileSync } from "node:child_process";
 import { Client } from "pg";
 
-/**
- * Creates an empty PostgreSQL database next to DATABASE_URL, applies every committed
- * migration with `prisma migrate deploy`, and returns its URL plus a drop() cleanup.
- * The primary database is only used to issue CREATE/DROP DATABASE; no data is touched.
- */
 export async function createMigratedDatabase(label) {
   const baseUrl = process.env.DATABASE_URL;
   if (!baseUrl) throw new Error("DATABASE_URL is required for real-PostgreSQL tests (start it with `docker compose up -d postgres`).");

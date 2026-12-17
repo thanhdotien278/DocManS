@@ -35,7 +35,6 @@ test('readiness needs an established council and a review from every scoring mem
   const duplicate = full.map((a, i) => i === 4 ? { ...a, reviewerUserId: full[3].reviewerUserId } : a);
   assert.equal(ready(duplicate, scoringSubmitted(duplicate)), false);
 
-  // Cơ cấu 1 CT + 2 PB + (memberCount − 4) UV + 1 TK chỉ kiểm khi lập tờ trình và khi ký.
   assert.deepEqual(councilRosterBlockers(full, 7), []);
   assert.deepEqual(councilRosterBlockers(full.filter(a => a.assignmentRole !== 'council_secretary'), 7), ['Cần 1 Thư ký hội đồng (hiện 0).']);
   assert.deepEqual(councilRosterBlockers(full, 8), ['Cần 4 Ủy viên (hiện 3).']);

@@ -6,10 +6,8 @@ import { EN as conferences } from "@/lib/i18n-dict/conferences";
 import { EN as dashboard_reports } from "@/lib/i18n-dict/dashboard-reports";
 import { EN as misc } from "@/lib/i18n-dict/misc";
 
-// Bản dịch EN, khóa là câu tiếng Việt gốc trong giao diện. Thêm câu mới ở đây, không cần sửa nơi gọi t().
 export const EN_TEXT: Record<string, string> = {
   ...research_proposals, ...admin, ...projects, ...researcher_profiles, ...conferences, ...dashboard_reports, ...misc,
-  // Khung chung
   "Ngôn ngữ": "Language",
   "Hồ sơ của tôi|cv": "My profile",
   "Đến nội dung chính": "Skip to main content",
@@ -28,7 +26,6 @@ export const EN_TEXT: Record<string, string> = {
   " điều hướng": " navigation",
   "Đường dẫn điều hướng": "Breadcrumb",
 
-  // Menu
   "Dashboard": "Dashboard",
   "Giám sát hồ sơ đề xuất": "Proposal oversight",
   "Chờ tôi quyết định": "Awaiting my decision",
@@ -78,7 +75,6 @@ export const EN_TEXT: Record<string, string> = {
   "Nghiên cứu của tôi": "My research",
   "Tài khoản": "Accounts",
 
-  // Tiêu đề trang
   "Hồ sơ chờ phê duyệt": "Proposals awaiting approval",
   "Báo cáo định kỳ": "Periodic reports",
   "Hồ sơ được phân công": "Assigned proposals",
@@ -87,7 +83,6 @@ export const EN_TEXT: Record<string, string> = {
   "Sinh viên nghiên cứu khoa học": "Student scientific research",
   "Điều hành": "Operations",
 
-  // Đăng nhập
   "Cổng thông tin nghiên cứu": "Research portal",
   "Đăng nhập hệ thống": "Log in",
   "Dùng tài khoản được cấp hoặc đã đăng ký để truy cập khu vực nghiệp vụ.": "Use your assigned or registered account to access the workspace.",
@@ -122,7 +117,6 @@ export const EN_TEXT: Record<string, string> = {
   "Gửi lại mã": "Resend code",
   "Đăng nhập lại": "Log in again",
 
-  // Hội đồng Đạo đức (IRB) — Story 22.2
   "Hội đồng đạo đức (IRB)": "Ethics Committee (IRB)",
   "Chi tiết đề tài": "Project detail",
   "Hội đồng Đạo đức (IRB)": "Institutional Review Board (IRB)",
@@ -168,7 +162,6 @@ export const EN_TEXT: Record<string, string> = {
   "Thu hồi lời mời hội đồng đạo đức (IRB)": "Revoke IRB council invitation",
   "Nhận lời tham gia hội đồng đạo đức (IRB)": "Accept IRB council invitation",
 
-  // Hội đồng Đạo đức (IRB) — Story 22.3
   "Đã lập tờ trình thành lập hội đồng IRB.": "IRB council establishment submission created.",
   "Lập tờ trình thành lập hội đồng IRB": "Submit IRB council establishment",
   "Đã ký quyết định thành lập hội đồng IRB.": "IRB council establishment decision signed.",
@@ -184,7 +177,6 @@ export const EN_TEXT: Record<string, string> = {
   "Quyết định thành lập Hội đồng Đạo đức trong nghiên cứu Y sinh học (IRB)": "Decision on Establishing the Institutional Review Board (IRB)",
   "Quyết định thành lập Hội đồng IRB - {name}": "IRB Council Establishment Decision - {name}",
 
-  // Hội đồng Đạo đức (IRB) — Story 22.4
   "Chưa nhận xét": "Not reviewed",
   "Đang soạn nháp": "Drafting",
   "Đã gửi nhận xét": "Submitted",

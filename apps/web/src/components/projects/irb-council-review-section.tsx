@@ -70,10 +70,6 @@ type Props = {
   onUpdated: (next: IrbCouncilView, message: string) => void;
 };
 
-/**
- * Story 22.4: Khối đọc tóm tắt hồ sơ đạo đức, gửi nhận xét chuyên môn của thành viên
- * (không chấm điểm theo D-IRB-2) và lập/chốt kết luận của Thư ký hội đồng IRB.
- */
 export function IrbCouncilReviewSection({ projectId, view, ownSeat, busy, onRefresh, onUpdated }: Props) {
   const { t, tf } = useI18n();
   const [submitting, setSubmitting] = useState(false);

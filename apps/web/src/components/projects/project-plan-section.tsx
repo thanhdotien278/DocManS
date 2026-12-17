@@ -16,7 +16,6 @@ const emptyCheckpoint: CheckpointRow = { title: "", dueDate: "", milestonePositi
 function day(value?: string | null) { return value?.slice(0, 10) ?? ""; }
 function formatDate(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(new Date(value)) : ""; }
 
-/** Story 6.2: lập nhiều mốc/điểm báo cáo khi chuẩn bị; CV phụ trách sửa mốc thường khi đang thực hiện. Mốc quan trọng đổi qua yêu cầu điều chỉnh. */
 export function ProjectPlanSection({ project, busy, canSetup, canMaintain, run }: { project: ProjectRecord; busy: boolean; canSetup: boolean; canMaintain: boolean; run: Run }) {
   const { t, tf } = useI18n();
   const date = (value?: string | null) => formatDate(value) || t("Chưa có");

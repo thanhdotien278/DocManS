@@ -14,7 +14,6 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type RegistrationStatus = { enabled: boolean; studentEnabled: boolean };
 
-/** enabled: nhà nghiên cứu (chờ duyệt); studentEnabled: sinh viên (tự kích hoạt). Hai công tắc độc lập. */
 export async function getRegistrationStatus(): Promise<RegistrationStatus> {
   try {
     const status = await requestJson<Partial<RegistrationStatus>>("/registration/status");

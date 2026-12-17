@@ -26,10 +26,6 @@ async function hasValidSession(request: NextRequest) {
   }
 }
 
-/**
- * Gắn chính sách bảo mật nội dung (lib/csp.ts): nonce mới cho mỗi yêu cầu trang, đặt vào cả header
- * của yêu cầu (Next.js đọc nonce từ đó để gắn vào script/style framework) lẫn header phản hồi.
- */
 function withContentSecurityPolicy(request: NextRequest) {
   const mode = cspMode();
   if (mode === "off") return NextResponse.next();
@@ -44,7 +40,6 @@ function withContentSecurityPolicy(request: NextRequest) {
   const policy = pageCsp({ nonce, isDev, apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
-  // Next.js chỉ đọc nonce từ header Content-Security-Policy của yêu cầu, kể cả khi đang ở chế độ chỉ báo cáo.
   requestHeaders.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set(headerName, policy);

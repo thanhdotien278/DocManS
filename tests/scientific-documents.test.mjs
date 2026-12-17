@@ -19,7 +19,6 @@ import { ScientificDocumentsService } from "../dist/apps/api/scientific-document
 import { createScientificDocumentPipe, queryScientificDocumentsPipe, updateScientificDocumentPipe } from "../dist/apps/api/scientific-documents/scientific-documents.dto.js";
 import { createMigratedDatabase } from "./helpers/disposable-database.mjs";
 
-// Nội dung tệp thử mang đúng chữ ký đầu tệp theo đuôi (PDF hoặc ZIP của docx/xlsx).
 const fileBytes = (name, size) => Buffer.concat([name.endsWith(".pdf") ? Buffer.from("%PDF") : Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(size - 4, "x")]);
 
 describe("ScientificDocumentsService", () => {
@@ -235,7 +234,6 @@ describe("ScientificDocumentsService", () => {
     const auditLog = { record: async () => {} };
     const service = new ScientificDocumentsService(prisma, auditLog, {});
 
-    // Denied for researcher
     await assert.rejects(
       async () => {
         await service.deleteDocument(researcherActor, "doc-1");
@@ -243,7 +241,6 @@ describe("ScientificDocumentsService", () => {
       (err) => err.status === 403
     );
 
-    // Allowed for admin
     const result = await service.deleteDocument(adminActor, "doc-1");
     assert.equal(result.success, true);
     assert.equal(updatedWhere.id, "doc-1");
@@ -438,7 +435,6 @@ describe("ScientificDocumentsService", () => {
     assert.equal(dlVer.fileName, versionRow.fileName);
     assert.equal(getObjectCalls.length, 2);
 
-    // Cross-document version ID is also rejected with 404
     await assert.rejects(() => service.downloadVersion(staffActor, inactiveDoc.id, "ver-other-doc"), (err) => err.status === 404);
   });
 
@@ -492,7 +488,6 @@ describe("ScientificDocumentsService", () => {
       fileConfig
     );
 
-    // Reject unknown organizationUnitId and missing replacement before storing file
     await assert.rejects(
       () => service.createDocument(staffActor, {
         documentNumber: "KH-ERR-1",
@@ -623,7 +618,6 @@ describe("ScientificDocumentsService", () => {
       fileConfig
     );
 
-    // Reject self-replacement before uploading
     await assert.rejects(
       () => service.updateDocument(staffActor, doc.id, { replacedByDocumentId: doc.id }, upload("plan-v2.pdf", "application/pdf")),
       (err) => err.status === 400
@@ -688,7 +682,6 @@ describe("ScientificDocumentsService", () => {
     assert.equal(captured[0].status, "INACTIVE");
     assert.equal(captured[0].OR.length, 4);
 
-    // Non-manager requesting status=INACTIVE is still constrained to ACTIVE
     await service.listDocuments(researcherActor, { category: "PLAN", status: "INACTIVE" });
     assert.equal(captured[1].status, "ACTIVE");
     assert.equal(captured[1].deletedAt, null);
@@ -754,7 +747,6 @@ describe("ScientificDocumentsService", () => {
     assert.equal(queryScientificDocumentsPipe.transform({ planYear: "" }).planYear, undefined);
     assert.throws(() => queryScientificDocumentsPipe.transform({ planYear: "1999" }), BadRequestException);
 
-    // expiryDate: null clears date via ""; rolled-over invalid calendar dates are rejected
     assert.deepEqual(updateScientificDocumentPipe.transform({ expiryDate: null, issuedDate: null }), {
       issuedDate: "",
       expiryDate: ""
@@ -855,7 +847,6 @@ describe("ScientificDocumentsService", () => {
     };
     const service = new ScientificDocumentsService(prisma, { record: async () => {} }, storage, fileConfig);
 
-    // 0-byte file and changeNote without file are rejected
     await assert.rejects(
       () => service.updateDocument(staffActor, "doc-a", {}, { originalname: "empty.pdf", mimetype: "application/pdf", size: 0, buffer: Buffer.alloc(0) }),
       (err) => err.status === 400
@@ -865,14 +856,12 @@ describe("ScientificDocumentsService", () => {
       (err) => err.status === 400
     );
 
-    // Multi-hop cycle (doc-a -> doc-c -> doc-b -> doc-a) rejected before uploading
     await assert.rejects(
       () => service.updateDocument(staffActor, "doc-a", { replacedByDocumentId: "doc-c" }, upload("a-v2.pdf", "application/pdf")),
       (err) => err.status === 400
     );
     assert.equal(puts.length, 0);
 
-    // Metadata-only update setting then clearing planYear, expiryDate, organizationUnitId, replacedByDocumentId without creating a version
     const updatedMeta = await service.updateDocument(staffActor, "doc-a", {
       planYear: null,
       expiryDate: "",
@@ -887,7 +876,6 @@ describe("ScientificDocumentsService", () => {
     assert.equal(updatedMeta.replacedByDocumentId, null);
     assert.equal(versions.length, 0);
 
-    // DB error during updateDocument version write cleans up uploaded object
     failVersionCreate = true;
     await assert.rejects(
       () => service.updateDocument(staffActor, "doc-a", {}, upload("fail.pdf", "application/pdf")),
@@ -897,7 +885,6 @@ describe("ScientificDocumentsService", () => {
     assert.deepEqual(deletes, [puts[0].objectKey]);
     failVersionCreate = false;
 
-    // Concurrent soft-delete during updateDocument maps P2025 -> 404 NotFoundException and cleans up uploaded object
     simulateConcurrentDelete = true;
     await assert.rejects(
       () => service.updateDocument(staffActor, "doc-a", {}, upload("race.pdf", "application/pdf")),
@@ -915,7 +902,6 @@ describe("ScientificDocumentsService", () => {
       scientificDocumentVersion: { findFirst: async () => ver }
     };
 
-    // Missing object / generic storage error -> 404 NotFoundException; ServiceUnavailableException preserved
     const missingStorage = { getObject: async () => { throw new Error("NoSuchKey"); } };
     const svcMissing = new ScientificDocumentsService(prisma, { record: async () => {} }, missingStorage, fileConfig);
     await assert.rejects(() => svcMissing.downloadDocument(researcherActor, doc.id), (err) => err instanceof NotFoundException && err.status === 404);
@@ -925,7 +911,6 @@ describe("ScientificDocumentsService", () => {
     const svcOutage = new ScientificDocumentsService(prisma, { record: async () => {} }, outageStorage, fileConfig);
     await assert.rejects(() => svcOutage.downloadDocument(researcherActor, doc.id), (err) => err instanceof ServiceUnavailableException && err.status === 503);
 
-    // Opened Readable stream is destroyed when auditLog.record throws
     const openedStreams = [];
     const streamStorage = {
       getObject: async () => {
@@ -958,7 +943,6 @@ describe("ScientificDocumentsService", () => {
     const updateArgs = Object.values(Reflect.getMetadata(ROUTE_ARGS_METADATA, ScientificDocumentsController, "updateDocument"));
     assert.ok(updateArgs.some((a) => a.pipes?.includes(updateScientificDocumentPipe)));
 
-    // Verify Content-Type, Content-Disposition, and Content-Length when streaming Readable via downloadVersion
     const payload = Buffer.from("%PDF-streamed-v1");
     const mockService = {
       downloadVersion: async (actor, id, versionId) => {
@@ -987,7 +971,6 @@ describe("ScientificDocumentsService", () => {
     assert.equal(headers["Content-Length"], String(payload.length));
     assert.deepEqual(Buffer.concat(chunks), payload);
 
-    // Verify module factory forwards optional SCIENTIFIC_DOCUMENTS_FILE_CONFIG token
     const providers = Reflect.getMetadata("providers", ScientificDocumentsModule);
     const factoryProvider = providers.find((p) => p?.provide === ScientificDocumentsService);
     assert.ok(factoryProvider);
@@ -1019,7 +1002,6 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
   });
 
   it("backfills pre-existing scientific_documents rows into scientific_document_versions in an isolated schema and executes real CRUD/transaction/controller checks", async () => {
-    // 1. Verify migration SQL backfill against pre-existing scientific_documents rows in an isolated schema
     const bfClient = new Client({ connectionString: database.url });
     await bfClient.connect();
     try {
@@ -1064,7 +1046,6 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
       await bfClient.end();
     }
 
-    // 2. Real PrismaService CRUD, $transaction rollback, filtering, redaction, INACTIVE 404, and controller check
     const unit = await prisma.organizationUnit.create({ data: { code: "KHQS-19-1", name: "Phòng KHQS" } });
     const staff = await prisma.user.create({
       data: { username: "staff19_1", usernameKey: "staff19_1", displayName: "Staff 19.1", passwordHash: "x", status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF", unit: unit.name }
@@ -1118,13 +1099,11 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
     );
     assert.equal(planDoc.version, 1);
 
-    // Cycle A -> B -> A rejected on real DB
     await assert.rejects(
       () => service.updateDocument(staffActor, inactiveTarget.id, { replacedByDocumentId: planDoc.id }),
       (err) => err.status === 400
     );
 
-    // Upload v2 and verify versions + redaction of INACTIVE replacement for non-manager
     const updated = await service.updateDocument(
       staffActor,
       planDoc.id,
@@ -1152,7 +1131,6 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
     assert.equal(listRes[0].replacedByDocumentId, null);
     assert.equal(listRes[0].versionCount, 2);
 
-    // Real controller downloadVersion streams v1 with Content-Length
     const v1 = detailRes.versions.find((v) => v.versionNumber === 1);
     const headers = {};
     const outChunks = [];
@@ -1163,7 +1141,6 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
     assert.equal(headers["Content-Length"], String(pdf1.length));
     assert.deepEqual(Buffer.concat(outChunks), pdf1);
 
-    // $transaction rollback check: invalid actor id triggers FK failure on ScientificDocumentVersion, rolling back ScientificDocument + cleaning MinIO
     const keysBeforeRollback = objectStore.size;
     await assert.rejects(() =>
       service.createDocument(
@@ -1175,7 +1152,6 @@ describe("ScientificDocuments PostgreSQL integration (Story 19.1)", () => {
     assert.equal(await prisma.scientificDocument.count({ where: { documentNumber: "KH-FAIL" } }), 0);
     assert.equal(objectStore.size, keysBeforeRollback);
 
-    // INACTIVE isolation: researcher gets 404 on getDocument, downloadDocument, downloadVersion
     await service.updateDocument(staffActor, planDoc.id, { status: "INACTIVE" });
     await assert.rejects(() => service.getDocument(resActor, planDoc.id), (err) => err.status === 404);
     await assert.rejects(() => service.downloadDocument(resActor, planDoc.id), (err) => err.status === 404);
@@ -1522,7 +1498,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(parsedUrl.searchParams.get("organizationUnitId"), "unit-1");
     assert.equal(parsedUrl.searchParams.get("search"), "kế hoạch");
 
-    // NaN, out-of-range integers, and malformed strings must not serialize planYear; valid string " 2026 " serializes
     await api.listScientificDocuments({ planYear: Number.NaN });
     assert.equal(fetchCalls[2].url, "https://api.example.test/api/v1/scientific-documents");
     responseQueue.unshift({ ok: true, json: async () => ({ documents: [] }) });
@@ -1542,7 +1517,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(detail.id, "doc/1");
     assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
 
-    // Blank/whitespace id throws immediately without calling apiFetch on get/update/delete; missing body.document throws
     const callsBeforeBlank = fetchCalls.length;
     await assert.rejects(() => api.getScientificDocument("   "), /Không tìm thấy văn bản hoặc biểu mẫu\./);
     await assert.rejects(() => api.updateScientificDocument("   ", new FormData()), /Không tìm thấy văn bản hoặc biểu mẫu\./);
@@ -1550,7 +1524,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(fetchCalls.length, callsBeforeBlank);
     await assert.rejects(() => api.getScientificDocument("doc-missing"), /Không tìm thấy văn bản hoặc biểu mẫu\./);
 
-    // create / update / delete mutations
     const fdCreate = new FormData();
     fdCreate.set("title", "Kế hoạch 2026");
     const created = await api.createScientificDocument(fdCreate);
@@ -1570,11 +1543,9 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(fetchCalls.at(-1).url, "https://api.example.test/api/v1/scientific-documents/doc%2F1");
     assert.equal(fetchCalls.at(-1).init.method, "DELETE");
 
-    // !response.ok array message & fallback message
     await assert.rejects(() => api.listScientificDocuments(), /Lỗi validation 1/);
     await assert.rejects(() => api.deleteScientificDocument("d1"), /Không thể xóa văn bản \/ biểu mẫu\./);
 
-    // Network failure
     const netApi = loadScientificDocumentsApi([], [], { rejectWith: new Error("ECONNREFUSED") });
     await assert.rejects(() => netApi.listScientificDocuments(), /Không kết nối được tới máy chủ/);
 
@@ -1596,7 +1567,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     let catalogCalls = 0;
     const enDict = { ...loadFullEnDict(), "31/12/2099": "31/12/2099" };
 
-    // Non-manager in EN locale: 5 categories + legacy grouping, no upload/status filter, no catalog fetch, Expiry uses "Expires:" not "Expired:", TT -> No.
     const resHarness = createPanelHarness({
       account: { id: "u-res", systemRole: "RESEARCHER_INTERNAL_USER", organizationScopes: [] },
       lang: "en",
@@ -1624,7 +1594,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.doesNotMatch(resView.html, /Trạng thái hiệu lực|Effective status/);
     assert.doesNotMatch(resView.html, /Tải lên văn bản/);
 
-    // Manager in EN locale with INACTIVE document: status filter & badge render "Inactive" (not "Expired")
     const enMgrHarness = createPanelHarness({
       account: { id: "u-mgr-en", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] },
       lang: "en",
@@ -1650,7 +1619,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.match(enMgrView.html, />Inactive<\/span>/);
     assert.doesNotMatch(enMgrView.html, />Expired<\/span>/);
 
-    // RESEARCH_BOARD_HEAD without researcherProfileId: canManage=true, but canFetchCatalogUnits=false
     const boardHarness = createPanelHarness({
       account: { id: "u-bh", systemRole: "RESEARCH_BOARD_HEAD", organizationScopes: [{ id: "org-1", code: "KHQS", name: "Phòng KHQS" }] },
       apiMocks: {
@@ -1668,7 +1636,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.match(boardView.html, /Tải lên văn bản/);
     assert.match(boardView.html, /Ngừng hiệu lực/);
 
-    // RESEARCH_MANAGEMENT_STAFF: canFetchCatalogUnits=true
     const staffHarness = createPanelHarness({
       account: { id: "u-st", systemRole: "RESEARCH_MANAGEMENT_STAFF", organizationScopes: [] },
       apiMocks: {
@@ -1758,7 +1725,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
       }
     });
 
-    // 1. Initial error state + Retry button recovery
     harness.render();
     await harness.flush();
     let view = harness.render();
@@ -1771,7 +1737,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     view = harness.render();
     assert.doesNotMatch(view.html, /Mạng lỗi/);
 
-    // 2. parseFilterPlanYear ("202" ignored in API query, "2026" sent) and clearFilters
     const yearInput = findElements(view.tree, (el) => el.type === "input" && el.props?.type === "number")[0];
     yearInput.props.onChange({ target: { value: "202" } });
     view = harness.render();
@@ -1790,7 +1755,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     await harness.flush();
     assert.equal(listQueries.at(-1).planYear, undefined);
 
-    // 3. handleToggleStatus sanitizes "|" -> " / " in confirm prompt and sends status="INACTIVE"
     view = harness.render();
     const bm01Row = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01"))[0];
     assert.ok(bm01Row);
@@ -1804,7 +1768,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(updatedPayloads[0].id, "doc-1");
     assert.equal(updatedPayloads[0].fd.get("status"), "INACTIVE");
 
-    // 4. handleSubmit: Create deletes status; Edit preserves legacy category FORM_TEMPLATE & deletes file/changeNote; 0-byte replacement errors
     view = harness.render();
     const uploadBtn = findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0];
     uploadBtn.props.onClick();
@@ -1818,11 +1781,9 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     createFd.set("file", new File([Buffer.from("%PDF-ok")], "plan.pdf", { type: "application/pdf" }));
     createForm.props.onSubmit({ preventDefault() {}, currentTarget: createFd });
     await harness.flushMicrotasks();
-    // Verify status was stripped on POST (createFormData passed to createScientificDocument)
     assert.equal(createdPayloads.length, 1);
     assert.equal(createdPayloads[0].has("status"), false);
 
-    // Edit doc-1 (legacy FORM_TEMPLATE): category select value is DOCUMENT_TEMPLATE -> preserved as FORM_TEMPLATE; empty file deletes file & changeNote
     view = harness.render();
     const editBtn = findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa BM-01")[0];
     editBtn.props.onClick();
@@ -1841,7 +1802,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(metaPatch.fd.has("file"), false);
     assert.equal(metaPatch.fd.has("changeNote"), false);
 
-    // Edit with 0-byte replacement file reveals changeNote and sets error without calling updateScientificDocument
     editBtn.props.onClick();
     await harness.flushMicrotasks();
     view = harness.render();
@@ -1861,7 +1821,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.match(view.html, /Tệp văn bản tải lên không hợp lệ hoặc rỗng\./);
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
 
-    // 5. Detail modal: version download URLs (ver-2, ver-1) + replacedBy navigation hides stale doc-1 metadata/versions while loading
     view = harness.render();
     const bm01RowForDetail = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01"))[0];
     const detailBtn = findElements(bm01RowForDetail, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0];
@@ -1876,7 +1835,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.ok(replacedBtn);
     replacedBtn.props.onClick();
     view = harness.render();
-    // While replacement detail is still loading, stale doc-1 metadata/versions must NOT remain visible
     assert.match(view.html, /Kế hoạch thay thế/);
     assert.doesNotMatch(view.html, /bm-v2\.docx/);
     assert.doesNotMatch(view.html, /ver-2\/download/);
@@ -2038,7 +1996,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     await harness.flush();
     let view = harness.render();
 
-    // 1. Detail modal preserves "|" in title/subtitle, renders metadata, handles detailError Back/Retry, empty versions, and stale detailRequestId
     const detailBtn = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
     findElements(detailBtn, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0].props.onClick();
     await harness.flushMicrotasks();
@@ -2063,7 +2020,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     view = harness.render();
     assert.match(view.html, /<h2 class="section-title">Quy chế \| Bản 1<\/h2>/);
 
-    // Empty versions fallback on doc-2
     detailMode = "normal";
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("KH-2027"))[0].props.onClick();
     await harness.flushMicrotasks();
@@ -2071,7 +2027,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.match(view.html, /Chưa có lịch sử phiên bản\./);
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
 
-    // Stale detailRequestId discarded after closeDetail
     detailMode = "stale-race";
     view = harness.render();
     const doc1Row = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
@@ -2083,7 +2038,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     view = harness.render();
     assert.doesNotMatch(view.html, /Stale Doc/);
 
-    // 2. Filters (keyword, issuingAuthority, planYear out-of-range hint, PLAN tab, INACTIVE filter & restore)
     detailMode = "normal";
     const searchInput = findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0];
     const authInput = findElements(view.tree, (el) => el.type === "input" && el.props?.list === "scientific-doc-authorities")[0];
@@ -2113,7 +2067,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     view = harness.render();
     await harness.flush();
 
-    // Switch to INACTIVE and restore document
     const statusSelect = findElements(view.tree, (el) => el.type === "select" && el.props?.value === "ACTIVE")[0];
     statusSelect.props.onChange({ target: { value: "INACTIVE" } });
     view = harness.render();
@@ -2127,14 +2080,12 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(updatedPayloads.at(-1).id, "doc-inactive");
     assert.equal(updatedPayloads.at(-1).fd.get("status"), "ACTIVE");
 
-    // 3. Create while statusFilter==="INACTIVE" resets statusFilter to "ACTIVE", and slow refresh does not lock reopened form
     holdNextRefresh = true;
     view = harness.render();
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0].props.onClick();
     view = harness.render();
     const createForm = findElements(view.tree, (el) => el.type === "form")[0];
 
-    // Whitespace-only title rejected client-side
     const wsFd = new FormData();
     wsFd.set("documentNumber", "  ");
     wsFd.set("title", "   ");
@@ -2152,7 +2103,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     validCreateFd.set("file", new File([Buffer.from("%PDF-ok")], "p.pdf", { type: "application/pdf" }));
     createForm.props.onSubmit({ preventDefault() {}, currentTarget: validCreateFd });
     await harness.flushMicrotasks();
-    // Reopen form while refresh() is still pending -> must NOT be locked in "Đang lưu"
     view = harness.render();
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0].props.onClick();
     const reopenedView = harness.render();
@@ -2163,7 +2113,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     await harness.flushMicrotasks();
     assert.equal(listQueries.at(-1).status, "ACTIVE");
 
-    // 4. Edit form: cycle exclusion (doc-3 points back to doc-1), deleted replacement cleanup, and valid replacement file + changeNote
     detailMode = "deleted-replacement";
     view = harness.render();
     findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa BM-01|A")[0].props.onClick();
@@ -2176,7 +2125,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(optionValues.includes("doc-3"), false);
     assert.equal(optionValues.includes("doc-inactive"), false);
 
-    // Old slow refreshActiveDocsCache resolving now must not overwrite newer cache
     resolveOlderCache([{ id: "doc-stale-cache", documentNumber: "OLD", title: "Stale", category: "PLAN", status: "ACTIVE", fileName: "o.pdf", fileSize: 1 }]);
     await harness.flushMicrotasks();
 
@@ -2193,7 +2141,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(updatedPayloads.at(-1).fd.get("changeNote"), "Cập nhật bản v3");
     assert.equal(updatedPayloads.at(-1).fd.get("file").name, "v3.pdf");
 
-    // 5. handleDelete: cancel skips API, in-flight disables row "Chi tiết", confirm closes viewed modal, error sets pageError
     detailMode = "normal";
     view = harness.render();
     const row1 = findElements(view.tree, (el) => el.type === "tr" && extractText(el).includes("BM-01|A"))[0];
@@ -2255,7 +2202,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.match(view.html, /Văn bản Đề tài &amp; Hội nghị/);
     assert.doesNotMatch(view.html, /data-testid="related-documents-directory"/);
 
-    // Conditional aria-controls: active tab exposes aria-controls, inactive tab omits it
     const getTabButtons = (tree) => ({
       repoTab: findElements(tree, (el) => el.type === "button" && el.props?.id === "documents-tab-repository")[0],
       relatedTab: findElements(tree, (el) => el.type === "button" && el.props?.id === "documents-tab-related")[0]
@@ -2266,7 +2212,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(tabs.relatedTab.props["aria-selected"], false);
     assert.equal(tabs.relatedTab.props["aria-controls"], undefined);
 
-    // Modifier keys (Alt/Ctrl/Meta/Shift) must not intercept browser shortcuts or switch tabs
     for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
       let prevented = false;
       tabs.repoTab.props.onKeyDown({
@@ -2281,7 +2226,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
       assert.doesNotMatch(view.html, /data-testid="related-documents-directory"/);
     }
 
-    // Open upload modal, then switch to related tab via ArrowRight -> modal closes, directory mounts, no extra repo fetch
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Tải lên văn bản"))[0].props.onClick();
     view = harness.render();
     assert.match(view.html, /<dialog /);
@@ -2308,7 +2252,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(tabs.relatedTab.props["aria-selected"], true);
     assert.equal(tabs.relatedTab.props["aria-controls"], "documents-panel-related");
 
-    // Alt+ArrowLeft on related tab is bypassed
     let altLeftPrevented = false;
     tabs.relatedTab.props.onKeyDown({
       key: "ArrowLeft",
@@ -2321,7 +2264,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.equal(altLeftPrevented, false);
     assert.match(view.html, /data-testid="related-documents-directory"/);
 
-    // Switch back via click -> repository content reappears, upload modal stays absent, no refetch
     tabs = getTabButtons(view.tree);
     tabs.repoTab.props.onClick();
     await harness.flush();
@@ -2331,7 +2273,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.doesNotMatch(view.html, /data-testid="related-documents-directory"/);
     assert.equal(repoListCalls, callsBeforeSwitch);
 
-    // Click #documents-tab-related, then test ArrowLeft / End / Home keyboard navigation
     tabs = getTabButtons(view.tree);
     tabs.relatedTab.props.onClick();
     view = harness.render();
@@ -2352,7 +2293,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     view = harness.render();
     assert.match(view.html, /Kho văn bản &amp; biểu mẫu/);
 
-    // Open detail modal ("Chi tiết") while getScientificDocument is pending -> switch to related -> resolve detail -> switch back -> modal stays closed
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Chi tiết"))[0].props.onClick();
     view = harness.render();
     assert.match(view.html, /<dialog /);
@@ -2382,7 +2322,6 @@ describe("Story 19.2 scientific-documents-api client and ScientificDocumentsPane
     assert.doesNotMatch(view.html, /<dialog /);
     assert.equal(repoListCalls, callsBeforeSwitch);
 
-    // EN labels check
     const enHarness = createPanelHarness({
       account: { id: "u-tab-en", systemRole: "RESEARCHER_INTERNAL_USER", organizationScopes: [] },
       lang: "en",

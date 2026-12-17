@@ -54,7 +54,6 @@ export class MinioObjectStorageService implements ObjectStorage {
     await this.getClient().removeObject(this.getBucketName(), objectKey);
   }
 
-  /** Kiểm tra kết nối và bucket MinIO phục vụ endpoint `/api/v1/health/ready`. */
   async checkBucket() {
     const exists = await this.getClient().bucketExists(this.getBucketName());
     if (!exists) {

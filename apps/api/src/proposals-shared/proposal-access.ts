@@ -55,7 +55,6 @@ export function isResearcherInternalUser(user?: SafeUserContext) {
   return user?.systemRole === "RESEARCHER_INTERNAL_USER";
 }
 
-/** Ma trận §7: mọi vai trò trừ QT và NNB được làm chủ nhiệm (tạo, sửa, nộp đề xuất). */
 export function isInternalResearcherEligible(user?: SafeUserContext) {
   return Boolean(user) && !isSystemAdmin(user) && user?.systemRole !== "EXTERNAL_RESEARCHER_USER" && user?.systemRole !== "STUDENT_USER";
 }
@@ -107,13 +106,6 @@ export function intakeAppliesToUser(intake: IntakeLike, user: SafeUserContext) {
   return getOrganizationScopeIds(user).includes(intake.applicableOrganizationUnitId);
 }
 
-/**
- * `participation` is the caller's resolved record-scoped relationship to this proposal (ST-3.0) and
- * `reviewAccess` their resolved reviewer assignment on it (ST-3.2). Both only ever widen access to
- * the single record they were resolved from, never to the user's account-level authority
- * (AUTH-ST-3.0-02). Omitting either keeps the narrower behaviour, which is the fail-closed
- * direction: an unresolved context grants nothing.
- */
 export function canReadProposal(
   user: SafeUserContext | undefined,
   proposal: ProposalLike,
@@ -125,12 +117,10 @@ export function canReadProposal(
     return false;
   }
 
-  // An effective assignment grants review reads across units, never participant access.
   if (reviewAccess?.isAssignedReviewer && isWorkflowVisibleStatus(proposal.status) && !evaluateProposalConflict(participation).conflicted) {
     return true;
   }
 
-  // Đơn vị chủ trì hiện không giới hạn quyền đọc hồ sơ: quyền chỉ theo vai trò và quan hệ (chủ hồ sơ, thành viên, CV phụ trách, phản biện).
   if (participation?.isParticipant || proposal.ownerId === user.id) {
     return true;
   }
@@ -139,7 +129,6 @@ export function canReadProposal(
     return true;
   }
 
-  // Director and Science Deputy Director read only proposals already in the formal workflow (matrix 7.1, note 2).
   if ((isLeadership(user) || isScienceDeputyDirector(user)) && isWorkflowVisibleStatus(proposal.status)) {
     return true;
   }
@@ -165,7 +154,6 @@ export function assertCanReadProposal(
   return user as SafeUserContext;
 }
 
-/** PI luôn được sửa; thư ký hiệu lực chỉ được khi caller truyền `participation` (chỉ nhánh sửa nội dung nháp). */
 export function assertCanEditProposalDraft(user: SafeUserContext | undefined, proposal: ProposalLike, participation?: ProposalParticipation) {
   if (!user) {
     throw new ForbiddenException({ message: "Không có quyền sửa hồ sơ đề xuất này." });
@@ -179,10 +167,6 @@ export function assertCanEditProposalDraft(user: SafeUserContext | undefined, pr
   return actor;
 }
 
-/**
- * Chặn QT (`SYSTEM_ADMIN`) và SV (`STUDENT_USER`) truy cập dữ liệu nghiệp vụ, đồng thời thu hẹp
- * ứng viên truy vấn DB trước khi kiểm tra `canReadProposal` chi tiết trên từng hồ sơ.
- */
 export function readableProposalCandidatesWhere(user?: SafeUserContext) {
   if (!user || isSystemAdmin(user) || user.systemRole === "STUDENT_USER") {
     throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền truy cập dữ liệu nghiệp vụ." });

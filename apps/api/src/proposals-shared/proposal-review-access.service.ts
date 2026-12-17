@@ -5,23 +5,10 @@ import { findCurrentSubmissionEvidence, type EvaluationProposalRecord } from "..
 
 type AssignmentRow = ReviewAssignmentLike & { proposalId: string; reviewedSubmissionEventId?: string | null };
 
-/**
- * ST-3.2 — the single backend seam for "is this user an assigned reviewer on this proposal".
- *
- * It depends on Prisma alone so any module that has to answer that question (proposal reads, file
- * reads, the evaluation module itself) can provide it directly without importing another feature
- * module — the same shape `ProposalParticipationService` already uses.
- */
 @Injectable()
 export class ProposalReviewAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Conflict reads have a stronger contract than ordinary reviewer access reads. A revoked or
-   * expired assignment must stop granting access, but a persisted draft/submitted review remains
-   * evidence of prior review activity and therefore remains a conflict. Any read failure is also
-   * unresolved rather than silently becoming a no-conflict answer.
-   */
   async resolveConflictForProposal(userId: string | undefined, proposalId: string, asOf = new Date()) {
     if (!userId || !proposalId) {
       return { isAssignedReviewer: false, hasPersistedReview: false, unresolved: true };
@@ -49,7 +36,6 @@ export class ProposalReviewAccessService {
     }
   }
 
-  /** Resolves one user's reviewer access to one proposal. Fails closed on any read error. */
   async resolveForProposal(userId: string | undefined, proposalId: string, asOf = new Date()): Promise<ProposalReviewAccess> {
     if (!userId || !proposalId) {
       return { ...resolveProposalReviewAccess(null, asOf), conflictUnresolved: true };
@@ -67,7 +53,6 @@ export class ProposalReviewAccessService {
         })
       ]);
 
-      // Story 5.4: chỉ phân công của vòng hiện hành cấp quyền đọc; xung đột vẫn tính mọi vòng (bên dưới).
       const currentEventId = assignments.length ? await this.findCurrentSubmissionEventId(proposalId) : null;
       const currentRound = assignments.filter((assignment) => currentEventId !== null && assignment.reviewedSubmissionEventId === currentEventId);
 
@@ -77,7 +62,6 @@ export class ProposalReviewAccessService {
     }
   }
 
-  /** Lỗi hoặc không xác định được lần nộp hiện tại → null, tức không cấp quyền đọc (fail closed). */
   private async findCurrentSubmissionEventId(proposalId: string) {
     try {
       const proposal = await this.prisma.researchProposal.findUnique({ where: { id: proposalId } });
@@ -87,7 +71,6 @@ export class ProposalReviewAccessService {
     }
   }
 
-  /** Batch variant for list responses: one query for the whole page. */
   async resolveForProposals(userId: string | undefined, proposalIds: string[], asOf = new Date()): Promise<Map<string, ProposalReviewAccess>> {
     const resolved = new Map<string, ProposalReviewAccess>();
     if (!userId || proposalIds.length === 0) {
@@ -119,7 +102,6 @@ export class ProposalReviewAccessService {
       byProposal.set(assignment.proposalId, bucket);
     }
 
-    // Story 5.4: như `resolveForProposal`, chỉ phân công vòng hiện hành cấp quyền đọc; xung đột tính mọi vòng.
     const currentEventIds = new Map<string, string | null>();
     for (const proposalId of byProposal.keys()) currentEventIds.set(proposalId, await this.findCurrentSubmissionEventId(proposalId));
     const currentRound = (proposalId: string) => (byProposal.get(proposalId) ?? []).filter((assignment) => {

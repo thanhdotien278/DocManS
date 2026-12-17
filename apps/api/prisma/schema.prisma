@@ -895,12 +895,15 @@ model RelatedDocument {
 model ApprovedProject {
   id                         String   @id @default(uuid())
   code                       String?  @unique
-  proposalId                String   @unique @map("proposal_id")
-  proposal                 ResearchProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
-  sourceSubmissionEventId   String   @map("source_submission_event_id")
-  sourceSubmissionEvent     ProposalSubmissionEvent @relation("ProjectSourceSubmission", fields: [sourceSubmissionEventId], references: [id], onDelete: Restrict)
-  sourceDecisionId          String   @map("source_decision_id")
-  sourceDecision            ProposalDecision @relation("ProjectSourceDecision", fields: [sourceDecisionId], references: [id], onDelete: Restrict)
+  origin                     String   @default("proposal") @map("origin")
+  historicalYear             Int?     @map("historical_year")
+  importBatchId              String?  @map("import_batch_id")
+  proposalId                String?  @unique @map("proposal_id")
+  proposal                 ResearchProposal? @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  sourceSubmissionEventId   String?  @map("source_submission_event_id")
+  sourceSubmissionEvent     ProposalSubmissionEvent? @relation("ProjectSourceSubmission", fields: [sourceSubmissionEventId], references: [id], onDelete: Restrict)
+  sourceDecisionId          String?  @map("source_decision_id")
+  sourceDecision            ProposalDecision? @relation("ProjectSourceDecision", fields: [sourceDecisionId], references: [id], onDelete: Restrict)
   hostOrganizationUnitId    String   @map("host_organization_unit_id")
   hostOrganizationUnit      OrganizationUnit @relation(fields: [hostOrganizationUnitId], references: [id], onDelete: Restrict)
   title                     String
@@ -942,6 +945,8 @@ model ApprovedProject {
   @@index([hostOrganizationUnitId, status])
   @@index([status, endDate])
   @@index([startDate])
+  @@index([origin, historicalYear])
+  @@index([importBatchId])
   @@map("approved_projects")
 }
 

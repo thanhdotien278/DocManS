@@ -166,7 +166,7 @@ export type DrillDownProjectRow = {
   kind: "project";
   id: string;
   code: string | null;
-  proposalId: string;
+  proposalId: string | null;
   title: string;
   unitId: string;
   unitCode: string;
@@ -325,7 +325,6 @@ function readDownloadFilename(contentDisposition: string | null, fallback: strin
     try {
       return decodeURIComponent(utf8Match[1]);
     } catch {
-      // fall through
     }
   }
   const plainMatch = /filename="([^"]+)"/i.exec(contentDisposition);

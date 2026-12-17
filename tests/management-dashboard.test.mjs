@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Module web chỉ import kiểu nên Node nạp thẳng file .ts; Node cũ không bỏ được kiểu thì bỏ qua.
 const skip = !process.features.typescript && "Node này không nạp được TypeScript";
 const now = new Date("2026-11-15T06:00:00.000Z");
 
@@ -14,7 +13,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
       proposal("draft"),
       proposal("submitted", { managementOfficer: { resolved: true, current: { officerUserId: "cv-1", officerDisplayName: "CV Một" } } }),
       proposal("supplement_requested", { proposalNatureCode: "" }),
-      // 7 ghế nhưng 1 ghế không chấm: chưa nộp phải là 6 theo backend, không phải 7 - 0.
       proposal("under_review", { reviewWorkflow: { completenessChecked: true, submittedCount: 0, assignmentCount: 7, pendingCount: 6, overdueCount: 2, readyForSynthesis: false } }),
       proposal("approved", { managementOfficer: { resolved: true, current: { officerUserId: "cv-1", officerDisplayName: "CV Một" } }, intakePeriodId: "closed-1", intakePeriodTitle: "Đợt đóng", proposalNatureCode: "civil" })
     ],
@@ -65,12 +63,10 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   assert.deepEqual(summary.phases.map((phase) => phase.count), [2, 1, 0, 1, 0]);
   assert.deepEqual(summary.natures, [{ code: "military", count: 2 }, { code: "", count: 1 }, { code: "civil", count: 1 }]);
   assert.deepEqual(summary.byIntake.map((row) => [row.title, row.count]), [["Đợt không xác định", 3], ["Đợt đóng", 1]]);
-  // Đang xử lý = chưa có kết quả duyệt; hồ sơ chưa có CV gom vào nhóm riêng.
   assert.deepEqual(summary.officers.map((row) => [row.name, row.inProgress, row.total]), [["Chưa có CV phụ trách", 2, 2], ["CV Một", 1, 2]]);
   assert.equal(summary.unassigned, 2);
   assert.equal(summary.pendingReviews, 6);
   assert.equal(summary.overdueReviews, 2);
-  // Chỉ là việc của CV khi backend cho phép hành động.
   assert.deepEqual(summary.projectTasks.map((task) => [task.key, task.waiting, task.overdue, task.href, task.action]), [
     ["request-rq-1", "Xem xét đề nghị gia hạn", true, undefined, undefined],
     ["report-rp-1", "Xem xét báo cáo tiến độ", false, undefined, undefined],
@@ -84,7 +80,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   assert.ok(Math.abs(summary.intakes[0].elapsed - 0.7125) < 1e-9);
   assert.deepEqual([summary.projects.total, summary.projects.overdue], [4, 1]);
 
-  // Kiểm chứng helper approvalSubmissionHref & WorkspaceHome IRB items (Story 22.7 [P8], [P18])
   const { readFile } = await import("node:fs/promises");
   const ts = await import("typescript");
   const vm = await import("node:vm");
@@ -104,7 +99,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   assert.equal(apiExports.approvalSubmissionHref({ kind: "ACCEPTANCE_COUNCIL", subjectType: "project", subjectId: "p-1" }), "/projects/p-1/acceptance-council");
   assert.equal(apiExports.approvalSubmissionHref({ kind: "DECISION_PACKAGE", subjectType: "proposal", subjectId: "pr-9" }), "/proposals/pr-9");
 
-  // Kiểm chứng logic WorkspaceHome, ManagementDashboardPanel và ProjectDetail (Story 22.7 [P8], [P18], [R9], [R10], [R12])
   const react = await import("react");
   const jsxRuntime = await import("react/jsx-runtime");
   const { renderToStaticMarkup } = await import("react-dom/server");
@@ -246,7 +240,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   assert.equal(supItem?.overdue, false, "Hạn bổ sung đúng ngày UTC hôm nay chưa bị tính quá hạn sớm");
   assert.equal(supLateItem?.overdue, true, "Hạn bổ sung đã qua hết ngày UTC phải đánh dấu quá hạn");
 
-  // [R9] ManagementDashboardPanel lọc đúng canRespond=false & reviewsLocked=true, không tăng actionCount
   const mdRunner = createCursorHookRunner();
   const mdSource = await readFile(new URL("../apps/web/src/components/research-proposals/management-dashboard-panel.tsx", import.meta.url), "utf8");
   const mdTranspiled = ts.default.transpileModule(mdSource, {
@@ -305,7 +298,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   assert.doesNotMatch(mdHtml, /Nhận xét đã khóa MD/);
   assert.match(mdHtml, /<dt>Việc chờ bạn xử lý<\/dt><dd>1<\/dd>/);
 
-  // [R10] & [R12] SSR render ProjectDetail kiểm tra 3 trạng thái thẻ IRB
   const pdSource = await readFile(new URL("../apps/web/src/components/projects/project-detail.tsx", import.meta.url), "utf8");
   const pdTranspiled = ts.default.transpileModule(pdSource, {
     fileName: "project-detail.tsx",
@@ -383,7 +375,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
     history: [],
     viewerAuthorization: { viewerRelationships: [], allowedActions: ["project.read", "ethics-dossier.read", "irb-council.read"] }
   };
-  // 1) Vòng 1 chốt rejected + irbRejection vòng 1: không lặp dòng "Kết luận đã chốt:"
   const pdRejectedR1 = renderProjectDetailHtml({
     ...baseProjectRecord,
     irbSummary: { councilId: "c1", roundNumber: 1, status: "established", finalizedConclusion: { revision: 1, decision: "rejected", finalizedAt: "2026-11-12T00:00:00.000Z" }, certificate: null, pendingApproval: null },
@@ -391,7 +382,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   });
   assert.match(pdRejectedR1, /Kết luận IRB vòng 1: Không thông qua/);
   assert.doesNotMatch(pdRejectedR1, /Kết luận đã chốt:/);
-  // 2) Vòng 2 chốt approved + vẫn còn irbRejection vòng 1: hiển thị cả hai
   const pdApprovedR2 = renderProjectDetailHtml({
     ...baseProjectRecord,
     irbSummary: { councilId: "c2", roundNumber: 2, status: "established", finalizedConclusion: { revision: 1, decision: "approved", finalizedAt: "2026-11-20T00:00:00.000Z" }, certificate: null, pendingApproval: null },
@@ -400,7 +390,6 @@ test("dashboard CV tổng hợp đúng số backend trả, chỉ trong phạm vi
   assert.match(pdApprovedR2, /Kết luận đã chốt:/);
   assert.match(pdApprovedR2, /Đồng ý thông qua/);
   assert.match(pdApprovedR2, /Kết luận IRB vòng 1: Không thông qua/);
-  // 3) supplement_requested khi chưa có hội đồng IRB: hiển thị đúng câu yêu cầu bổ sung
   const pdSupplementPreCouncil = renderProjectDetailHtml({
     ...baseProjectRecord,
     ethicsDossier: { id: "ed-1", status: "supplement_requested", version: 1, submittedAt: "2026-11-01T00:00:00.000Z", supplementDeadline: "2026-12-20T00:00:00.000Z" },

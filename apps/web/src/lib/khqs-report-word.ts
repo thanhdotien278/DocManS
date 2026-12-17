@@ -11,11 +11,6 @@ import {
 } from "@/lib/khqs-report-api";
 import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, INSTITUTION_SHORT_NAME } from "@/lib/institution";
 
-/**
- * Văn bản Word của báo cáo công tác KHQS theo mẫu Phòng KHQS: văn bản báo cáo (khổ dọc) và các biểu phụ lục
- * KQ-1…KQ-6 (khổ ngang, mỗi biểu một trang). Mục chưa nhập để dòng chấm cho cán bộ điền trên Word.
- */
-
 const BLANK = "…………………………………………………………………………";
 const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
@@ -23,7 +18,6 @@ function esc(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-/** Mỗi dòng của ô nhập thành một đoạn thụt đầu dòng; ô trống thành dòng chấm. */
 function paragraphs(value: string | undefined) {
   const lines = (value ?? "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
   return (lines.length ? lines : [BLANK]).map((line) => `<p style="text-indent: 1cm; margin: 0 0 6pt 0;">${esc(line)}</p>`).join("");
@@ -111,8 +105,6 @@ export function buildKhqsReportHtml(report: KhqsReport, draft: KhqsReportDraft) 
       </tr>
     </table>`;
 }
-
-// ---- Biểu phụ lục --------------------------------------------------------------------------------------
 
 type Header = { label: string; group?: string; width?: number };
 

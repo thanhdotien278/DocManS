@@ -27,7 +27,6 @@ import {
 const STATUS_TONE: Record<CouncilStatus, string> = { NOT_APPLICABLE: "neutral", FORMING: "warning", READY_TO_SUBMIT: "info", IN_APPROVAL: "info", ESTABLISHED: "success" };
 const INVITATION_TONE = { invited: "warning", accepted: "success", declined: "danger" } as const;
 
-/** Dialog xác nhận có (hoặc không) ô lý do và số quyết định tùy chọn; dùng cho thu hồi, ký, trả lại và từ chối lời mời. */
 export function ReasonDialog({ title, description, reasonLabel, requireReason = true, decisionNumberLabel, confirmLabel, onConfirm, onClose }: { title: string; description?: string; reasonLabel?: string; requireReason?: boolean; decisionNumberLabel?: string; confirmLabel: string; onConfirm: (reason: string, decisionNumber?: string) => Promise<void>; onClose: () => void }) {
   const { t } = useI18n();
   const [reason, setReason] = useState("");
@@ -88,10 +87,6 @@ export type CouncilProposalInfo = {
   startDate?: string | null;
 };
 
-/**
- * Hội đồng thẩm định (spec hội đồng §10 S2/S4/S5). Mọi nút do `viewer.*` của backend quyết định; nút bị khóa vẫn hiện
- * kèm lý do. 401/403 thì panel ẩn (người xem không thuộc nhóm lập/rà soát/ký).
- */
 export function ProposalCouncilPanel({ proposalId, proposalInfo, onChanged }: { proposalId: string; proposalInfo?: CouncilProposalInfo; onChanged: () => void }) {
   const { t, tf } = useI18n();
   const [council, setCouncil] = useState<EvaluationCouncil | null>(null);
@@ -132,7 +127,6 @@ export function ProposalCouncilPanel({ proposalId, proposalInfo, onChanged }: { 
   const canInvite = Boolean(council?.viewer.canInvite) && council?.status !== "IN_APPROVAL";
   const activePosition = openSlots.some((slot) => slot.position === position) ? position : "";
 
-  // Tìm ứng viên theo vị trí, debounce 300 ms; bỏ kết quả của request cũ.
   useEffect(() => {
     if (!canInvite || !activePosition) { setCandidates([]); setCandidateState("idle"); return; }
     const seq = ++requestSeq.current;

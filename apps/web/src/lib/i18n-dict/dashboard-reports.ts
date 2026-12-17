@@ -1,4 +1,3 @@
-// Bản dịch EN cho nhóm này; khóa là câu tiếng Việt gốc.
 export const EN: Record<string, string> = {
   "tỷ": "bn",
   "tr": "m",

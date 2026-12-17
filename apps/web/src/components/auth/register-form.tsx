@@ -40,7 +40,6 @@ export function RegisterForm() {
   useEffect(() => { void getRegistrationStatus().then(setStatus); }, []);
 
   const kinds = KINDS.filter(({ value }) => (value === "STUDENT" ? status?.studentEnabled : status?.enabled));
-  // Chỉ một loại đang mở thì không cần hỏi.
   const kind: Kind | "" = kinds.length === 1 ? kinds[0].value : pickedKind;
   const accountType: RegisterType | "" = kind === "STUDENT" ? "STUDENT" : kind === "RESEARCHER" ? affiliation : "";
   const isStudent = kind === "STUDENT";

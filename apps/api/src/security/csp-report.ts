@@ -4,12 +4,6 @@ const expressModule = require("express") as {
   json(options: { type: string[]; limit: string }): (request: CspReportRequest, response: CspReportResponse, next: () => void) => void;
 };
 
-/**
- * Nhận báo cáo vi phạm chính sách bảo mật nội dung (CSP) do trình duyệt gửi (apps/web/src/lib/csp.ts, report-uri)
- * và ghi log cảnh báo `csp_violation` để rà soát trước khi bật chế độ chặn. Không cần đăng nhập; mỗi yêu cầu
- * tối đa 16 KB và 20 báo cáo; chỉ ghi các trường cần để tìm chỗ vi phạm, cắt ngắn mỗi trường.
- */
-
 export const CSP_REPORT_PATH = "/api/v1/security/csp-report";
 const CONTENT_TYPES = ["application/csp-report", "application/reports+json", "application/json"];
 const MAX_REPORTS = 20;
@@ -30,7 +24,6 @@ type CspReportResponse = { status(code: number): { end(): void } };
 const text = (value: unknown) => (typeof value === "string" && value ? value.slice(0, MAX_FIELD) : null);
 const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
-/** Chuẩn hoá cả định dạng cũ ({"csp-report": {...}}) lẫn Reporting API ([{type, body}]). */
 export function parseCspReports(payload: unknown): CspViolation[] {
   const items: Record<string, unknown>[] = [];
   if (Array.isArray(payload)) {

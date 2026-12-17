@@ -28,7 +28,6 @@ type DialogApi = {
 
 const DialogContext = createContext<DialogApi | null>(null);
 
-/** Hộp xác nhận, hộp thông báo và hộp nhập lý do dùng chung toàn ứng dụng. */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<Request | null>(null);
   const [text, setText] = useState("");

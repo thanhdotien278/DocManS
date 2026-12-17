@@ -224,7 +224,8 @@ export class RelatedDocumentsService {
     return participantPolicyFor(actor, await readParticipantPolicy(client)).manage;
   }
 
-  private async hasEvaluationConflict(client: PrismaService, userId: string, proposalId: string) {
+  private async hasEvaluationConflict(client: PrismaService, userId: string, proposalId: string | null | undefined) {
+    if (!proposalId) return false;
     const conflict = await new ProposalReviewAccessService(client).resolveConflictForProposal(userId, proposalId);
     return conflict.unresolved || conflict.isAssignedReviewer || conflict.hasPersistedReview;
   }
@@ -432,7 +433,6 @@ export class RelatedDocumentsService {
       select: { id: true }
     });
     if (!doc) {
-      // Thông điệp đồng nhất cho không tồn tại, đã xoá và INACTIVE (với người thường) để tránh lộ tồn tại văn bản.
       throw new BadRequestException({ message: "Văn bản trong kho không tồn tại hoặc không còn hiệu lực." });
     }
   }

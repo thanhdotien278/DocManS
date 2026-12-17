@@ -359,11 +359,9 @@ describe("admin foundation API behavior", () => {
       assert.equal(result.username, `new.user.${index}`);
       assert.equal(prisma.store.users[index].passwordHash, "hashed:ChangeMe1234");
       assert.equal(prisma.store.users[index].systemRole, systemRole);
-      // The administrator knows this password: the owner must replace it at first login.
       assert.equal(prisma.store.users[index].mustChangePassword, true);
     }
 
-    // Admin-created accounts follow the same password policy as every other password.
     await assert.rejects(
       () => service.createUser(adminUser, { username: "weak.user", displayName: "Weak", password: "1234", systemRole: "RESEARCHER_INTERNAL_USER", organizationUnitId: "org-root" }),
       { name: "BadRequestException" }
@@ -777,7 +775,6 @@ describe("admin foundation API behavior", () => {
     assert.equal(audit.beforeFacts.memberCount, 7);
     assert.equal(audit.afterFacts.memberCount, 9);
 
-    // route chung dùng cùng validator
     await assert.rejects(
       () => controller.updateSystemParameter({ currentUser: adminUser }, { key: "council_formation.IRB", value: '{"allowedRoles":[],"memberCount":5}', label: "x" }),
       (error) => error.getResponse().code === "COUNCIL_CONFIG_INVALID"
@@ -793,7 +790,6 @@ describe("admin foundation API behavior", () => {
     assert.equal(savedIrb.config.corrupt, false);
     assert.equal(savedIrb.config.memberCount, 7);
 
-    // I-01: bản ghi DB cũ có memberCount < 5 bị fail-closed ở runtime và gắn cờ corrupt ở view quản trị
     const irbParam = prisma.store.systemParameters.find((item) => item.key === "council_formation.IRB");
     irbParam.value = JSON.stringify({ allowedRoles: ["RESEARCH_MANAGEMENT_HEAD"], memberCount: 3 });
     await assert.rejects(
@@ -824,24 +820,24 @@ describe("admin foundation API behavior", () => {
       () => configController.updateSystemParameter({ currentUser: adminUser }, { key: "session_timeout_minutes", value: "0", label: "Thời gian phiên" }),
       { name: "BadRequestException" }
     );
-    // Dung lượng tải lên: QT đặt theo MB, không vượt trần triển khai (mặc định 10 MB).
     for (const value of ["0", "11", "2.5"]) {
       await assert.rejects(
         () => configController.updateSystemParameter({ currentUser: adminUser }, { key: "file_max_upload_mb", value, label: "Dung lượng tệp tải lên tối đa (MB)" }),
         { name: "BadRequestException" }
       );
     }
-    // Theme giao diện: chỉ QT đổi, chỉ nhận classic/workspace/guided/academy/clarity, thiếu hoặc sai thì về classic.
     const themeService = new AdminConfigService(prisma, auditLog);
     assert.equal(await themeService.getUiTheme(), "classic");
     await assert.rejects(
-      () => configController.updateSystemParameter({ currentUser: staffUser }, { key: "ui_theme", value: "workspace", label: "Giao diện hệ thống" }),
+      () => configController.updateSystemParameter({ currentUser: staffUser }, { key: "ui_theme", value: "classic", label: "Giao diện hệ thống" }),
       ForbiddenException
     );
-    await assert.rejects(
-      () => configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "neon", label: "Giao diện hệ thống" }),
-      { name: "BadRequestException" }
-    );
+    for (const unsupportedTheme of ["workspace", "guided", "academy", "clarity", "neon"]) {
+      await assert.rejects(
+        () => configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: unsupportedTheme, label: "Giao diện hệ thống" }),
+        { name: "BadRequestException" }
+      );
+    }
     assert.equal(await themeService.getUiTheme(), "classic");
     await assert.rejects(
       () => configController.updateSystemParameter({ currentUser: adminUser }, { key: "unknown_parameter", value: "1", label: "Không hỗ trợ" }),
@@ -851,16 +847,12 @@ describe("admin foundation API behavior", () => {
       prisma.store.systemParameters.map((record) => `${record.key}:${record.value}`),
       ["session_timeout_minutes:720"]
     );
-    await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "workspace", label: "Giao diện hệ thống" });
-    assert.equal(await themeService.getUiTheme(), "workspace");
-    await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "guided", label: "Giao diện hệ thống" });
-    assert.equal(await themeService.getUiTheme(), "guided");
-    await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "academy", label: "Giao diện hệ thống" });
-    assert.equal(await themeService.getUiTheme(), "academy");
-    await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "clarity", label: "Giao diện hệ thống" });
-    assert.equal(await themeService.getUiTheme(), "clarity");
-    prisma.store.systemParameters.find((record) => record.key === "ui_theme").value = "hỏng";
+    await configController.updateSystemParameter({ currentUser: adminUser }, { key: "ui_theme", value: "classic", label: "Giao diện hệ thống" });
     assert.equal(await themeService.getUiTheme(), "classic");
+    for (const legacyOrCorruptTheme of ["workspace", "guided", "academy", "clarity", "hỏng"]) {
+      prisma.store.systemParameters.find((record) => record.key === "ui_theme").value = legacyOrCorruptTheme;
+      assert.equal(await themeService.getUiTheme(), "classic");
+    }
 
     await configController.updateNotificationTemplate(
       { currentUser: adminUser },
@@ -908,7 +900,7 @@ describe("admin foundation API behavior", () => {
 
     assert.deepEqual(
       auditLog.records.map((record) => record.action),
-      ["update-system-parameter", "update-system-parameter", "update-system-parameter", "update-system-parameter", "update-system-parameter", "update-notification-template", "update-notification-template"]
+      ["update-system-parameter", "update-system-parameter", "update-notification-template", "update-notification-template"]
     );
     assert.deepEqual(
       prisma.store.notificationTemplates.map((record) => `${record.key}:${record.subject}`),
@@ -938,7 +930,6 @@ describe("admin foundation API behavior", () => {
       "EXTERNAL_RESEARCHER_USER",
       "STUDENT_USER"
     ]);
-    // Tài khoản Sinh viên chỉ sinh ra từ tự đăng ký.
     await assert.rejects(() => service.createUser(adminUser, { username: "sv.tay", displayName: "SV", password: "ValidPassword1", systemRole: "STUDENT_USER", organizationUnitId: unit.id }), { name: "BadRequestException" });
     assert.equal(updatedUnit.status, "inactive");
     assert.deepEqual(

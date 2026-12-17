@@ -45,10 +45,6 @@ const DECISION_LABELS: Record<string, string> = {
   rejected: "Không phê duyệt"
 };
 
-/**
- * Story 5.8 — the only projection of a decision shown to PI, team members and other readers of the
- * proposal: no internal note, decider, scores, reviewers or synthesis.
- */
 function readPublished(publicSummary: unknown) {
   const published = publicSummary as { text?: unknown; requiredFollowUp?: unknown } | null;
   return {
@@ -57,7 +53,6 @@ function readPublished(publicSummary: unknown) {
   };
 }
 
-/** Same bound as the publicSummary/requiredFollowUp textareas and the request pipe. */
 const PUBLISHED_TEXT_MAX = 5000;
 
 export function toPublishedReviewSummaryV1(decision: Pick<ProposalDecisionRecord, "decision" | "decidedAt" | "publicSummary">) {
@@ -70,14 +65,6 @@ export function toPublishedReviewSummaryV1(decision: Pick<ProposalDecisionRecord
   };
 }
 
-/**
- * ST-3.5 — the leadership approval decision.
- *
- * Authority, workflow state and conflict are all checked in the same service path, so no caller can
- * satisfy two of the three and skip the last (AC-ST-3.5-02, AC-ST-3.5-03, AC-ST-3.5-04). The
- * conflict check reuses the ST-3.0 primitive and additionally blocks an authority who reviewed the
- * proposal, which is a conflict the participation primitive alone cannot see.
- */
 @Injectable()
 export class ProposalDecisionsService {
   constructor(
@@ -106,19 +93,15 @@ export class ProposalDecisionsService {
     });
   }
 
-  /** AC-ST-3.5-01 — everything the authority needs in one authority-scoped read model. */
   async getDecisionPackage(actor: SafeUserContext, proposalId: string) {
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
     assertApprovalAuthority(actor);
-    // Same workflow gate as `canReadProposal`: a draft belongs to its owner, so the decision package
-    // must not become a side channel that reports an unsubmitted proposal's existence.
     await assertCanReadEvaluation(this.prisma, actor, proposal);
     const conflict = await this.resolveDecisionConflict(actor, proposal);
     if (conflict.conflicted || ![PROPOSAL_STATUS.readyForApproval, PROPOSAL_STATUS.approved, PROPOSAL_STATUS.rejected].includes(proposal.status as never)) {
       throw new ForbiddenException({ message: "Chỉ được xem gói đánh giá đã trình lãnh đạo khi không có xung đột lợi ích." });
     }
 
-    // Tờ trình phải qua TB và TP rồi mới tới GĐ (5.7): hồ sơ đang chờ phê duyệt mà tờ trình chưa ở LEADERSHIP thì chưa mở gói.
     const approval = (await this.prisma.approvalSubmission.findFirst({ where: { kind: "DECISION_PACKAGE", subjectType: "proposal", subjectId: proposalId, subjectRef: "" }, orderBy: { createdAt: "desc" } })) as ApprovalSubmissionRow | null;
     if (proposal.status === PROPOSAL_STATUS.readyForApproval && !(approval?.status === "PENDING" && approval.stage === "LEADERSHIP")) {
       throw new ForbiddenException({ code: "APPROVAL_NOT_READY", message: "Tờ trình chưa tới Ban giám đốc nên chưa mở gói đánh giá." });
@@ -150,16 +133,12 @@ export class ProposalDecisionsService {
       approval: approval ? { id: approval.id, stage: approval.stage, stageLabel: APPROVAL_STAGE_LABELS[approval.stage], status: approval.status, statusLabel: APPROVAL_STATUS_LABELS[approval.status], lastNote: approval.lastNote ?? "" } : null,
       conflict,
       progress: publicProgress,
-      // Leadership receives the routed aggregate and decision history, but reviewer identity,
-      // raw scores and confidential comments remain hidden unless a future policy explicitly grants
-      // that disclosure.
       reviews: [],
       evaluationSummary: this.summaries.toSummaryResponse(summary),
       packageRevision: summary?.revision ?? 0,
       disclosure: { protectedReviewData: "REDACTED" },
       decisions: decisions.map((decision) => this.toDecisionResponse(decision)),
       attachmentCount: attachments.length,
-      // Metadata only; content is downloaded through api/v1/files/:id/download with its own read check.
       attachments: attachments.map((file) => ({
         id: file.id,
         fileName: file.originalFileName,
@@ -180,7 +159,6 @@ export class ProposalDecisionsService {
           actor?: { displayName: string } | null;
         }>
       ).map((event) => ({
-        // Do not expose reviewer identity through the leadership history projection.
         id: event.id,
         fromStatus: event.fromStatus,
         toStatus: event.toStatus,
@@ -191,14 +169,12 @@ export class ProposalDecisionsService {
     };
   }
 
-  /** AC-ST-3.5-02. Status, decision record, history and audit are written in one transaction. */
   async decide(actor: SafeUserContext, proposalId: string, decision: ProposalDecisionCode, input: Record<string, unknown> = {}): Promise<any> {
     if (!this.transactional) return this.mutate(actor, proposalId, input.contextVersion, (service, currentActor) => service.decide(currentActor, proposalId, decision, input));
     const proposal = await findEvaluationProposal(this.prisma, proposalId);
     assertApprovalAuthority(actor);
     await assertCanReadEvaluation(this.prisma, actor, proposal);
     assertProposalStatus(proposal, DECIDABLE_STATUSES, "Chỉ hồ sơ ở trạng thái chờ phê duyệt mới được quyết định.");
-    // Không có tờ trình ở LEADERSHIP thì không còn đường ký tắt (D-037, 5.10).
     await assertReadyForLeadership(this.prisma as never, actor, decisionKey(proposalId));
 
     const conflict = await this.resolveDecisionConflict(actor, proposal);
@@ -251,16 +227,13 @@ export class ProposalDecisionsService {
         throw new BadRequestException({ code: "PACKAGE_CONTEXT_MISMATCH", message: "Gói đánh giá đã thay đổi. Vui lòng tải lại trước khi quyết định." });
       }
 
-      // Conditional on the status and package revision we validated, so two authorities deciding at once cannot both win.
       await updateProposalStatusGuarded(tx, proposalId, proposal.status, toStatus);
-      // Story 6.13: GĐ có thể chốt lại kinh phí khi phê duyệt; ghi vào metadata của đề xuất, có audit before/after.
       if (decision === PROPOSAL_DECISIONS.approved && typeof input.approvedAmount === "number") {
         const before = (proposal as { budgetMetadata?: unknown }).budgetMetadata ?? {};
         const after = { ...(before as Record<string, unknown>), approvedAmount: input.approvedAmount };
         await tx.researchProposal.update({ where: { id: proposalId }, data: { budgetMetadata: after as never } });
         await tx.auditLog.create({ data: { action: "approve-proposal-funding", result: "success", actorId: actor.id, targetEntity: "research-proposal", targetEntityId: proposalId, username: actor.username, beforeFacts: before as never, afterFacts: after as never } });
       }
-      // Đóng tờ trình trong cùng transaction: quyết định và tờ trình cùng commit hoặc cùng rollback.
       await closeApprovalSubmission(tx as never, actor, decisionKey(proposalId), decision === PROPOSAL_DECISIONS.approved ? "APPROVED" : "REJECTED", note);
       const decisionNumber = decision === PROPOSAL_DECISIONS.approved
         ? await resolveDecisionNumber(tx as never, { requested: input.decisionNumber, year: vietnamYear(decidedAt) })
@@ -283,8 +256,6 @@ export class ProposalDecisionsService {
             packageSnapshot: currentSummary.evidenceSnapshot,
             publicSummary: publicSummaryText || requiredFollowUp ? { text: publicSummaryText, requiredFollowUp } : null
           } as never,
-          // Included so the response names the deciding authority, matching what `findDecisions`
-          // returns on a later read of the same record.
           include: { decidedBy: { select: { displayName: true } } }
         })) as ProposalDecisionRecord;
       } catch (error) {
@@ -294,7 +265,6 @@ export class ProposalDecisionsService {
         throw error;
       }
 
-      // Story 11.1/5.8: PI và thành viên/thư ký đang hiệu lực chỉ nhận trạng thái chung, không ghi chú/tóm tắt công bố (AD-11).
       const members = await tx.proposalMember.findMany({ where: { proposalId, userId: { not: null } }, select: { userId: true, status: true, effectiveFrom: true, effectiveUntil: true } });
       const memberUserIds = members.filter((member) => isRelationshipActiveAt(member, decidedAt)).map((member) => member.userId!);
       await notifyUsers(tx as never, { userIds: [proposal.ownerId, ...memberUserIds], exclude: [actor.id], type: "proposal.decided", title: "Hồ sơ đã có quyết định", body: `${proposal.title} — ${PROPOSAL_STATUS_LABELS[toStatus] ?? toStatus}`, link: `/proposals/${proposalId}`, sourceType: "proposal", sourceId: proposalId, idempotencyKey: `decision:${record.id}` });
@@ -349,11 +319,6 @@ export class ProposalDecisionsService {
     })) as ProposalDecisionRecord[];
   }
 
-  /**
-   * AC-ST-3.5-04. Participation conflicts come from the ST-3.0 primitive; a review assignment on the
-   * same proposal is the additional conflict, since an authority who scored the proposal would
-   * otherwise be judging their own review. Shared with ST-3.4 consolidation.
-   */
   private resolveDecisionConflict(actor: SafeUserContext, proposal: EvaluationProposalRecord) {
     return resolveActorConflict({ participation: this.participation, reviewAccess: this.reviewAccess }, actor?.id, proposal.id);
   }

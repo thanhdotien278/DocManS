@@ -53,7 +53,6 @@ const piUser = {
   organizationScopes: [{ id: "org-khti", code: "KHTI", name: "Khoa Toán - Tin học" }]
 };
 
-/** Linked as a proposal member. Account role grants no proposal access on its own. */
 const memberUser = {
   ...piUser,
   id: "user-member",
@@ -65,7 +64,6 @@ const memberUser = {
   roles: ["reviewer"]
 };
 
-/** Linked as the scientific secretary of the same proposal. */
 const secretaryUser = {
   ...piUser,
   id: "user-secretary",
@@ -77,7 +75,6 @@ const secretaryUser = {
   roles: ["council-member"]
 };
 
-/** Holds no relationship to the proposal at all. */
 const outsiderUser = {
   ...piUser,
   id: "user-outsider",
@@ -89,7 +86,6 @@ const outsiderUser = {
   roles: ["reviewer"]
 };
 
-/** Carries the legacy PI label but owns and participates in no proposal. */
 const legacyPiUser = {
   ...piUser,
   id: "user-legacy-pi",
@@ -213,8 +209,6 @@ function createPrisma() {
       async findMany() {
         return [...store.proposals];
       },
-      // Used by the EP-03 guarded status transitions, which update conditionally on the status
-      // they validated so a concurrent writer loses instead of both winning.
       async updateMany({ where, data }) {
         let count = 0;
         store.proposals = store.proposals.map((item) => {
@@ -266,7 +260,6 @@ function createPrisma() {
       }
     },
     researcherProfile: {
-      // Evaluates the where clause literally so a widened filter (e.g. matching contact email) shows up in tests.
       async findMany({ where, take }) {
         const matches = (record, clause) =>
           Object.entries(clause).every(([field, condition]) => {
@@ -350,7 +343,6 @@ function createPrisma() {
         return record;
       }
     },
-    // EP-03 tables: the proposal and file read paths resolve reviewer assignments (ST-3.2).
     ...createEvaluationTables(store, ACCOUNTS),
     async $queryRaw() {
       return [{ asOf: new Date() }];
@@ -447,16 +439,13 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
 
     const byName = new Map(proposal.members.map((member) => [member.name, member]));
 
-    // AC-ST-3.0-01: the participation record stores a resolved reference to the account.
     assert.equal(byName.get("ThS. Nguyễn Thị Lan").userId, memberUser.id);
     assert.equal(byName.get("ThS. Nguyễn Thị Lan").isAccountLinked, true);
     assert.equal(byName.get("ThS. Trần Thanh Minh").userId, secretaryUser.id);
 
-    // The descriptive fields survive so the entry still reads as a person, not just an id.
     assert.equal(byName.get("ThS. Trần Thanh Minh").organization, "Phòng KHQS");
     assert.equal(byName.get("ThS. Trần Thanh Minh").role, "TOPIC_SECRETARY");
 
-    // AC-ST-3.0-01: participants without a system account remain valid descriptive entries.
     assert.equal(byName.get("GS. Đối tác ngoài viện").userId, "");
     assert.equal(byName.get("GS. Đối tác ngoài viện").isAccountLinked, false);
     assert.equal(byName.get("GS. Đối tác ngoài viện").participationRole, "TOPIC_MEMBER");
@@ -470,10 +459,8 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const { store } = services.prisma;
     const created = await createProposalWithParticipants(services, LINKED_TEAM);
     store.proposals[0].status = "under_review";
-    // Story 5.4: phân công chỉ cấp quyền đọc khi thuộc vòng nộp hiện hành.
     store.proposals[0].submittedAt = new Date(0);
     store.submissionEvents.push({ id: "event-round", proposalId: created.id, toStatus: "submitted", submittedAt: new Date(0), snapshot: { members: [], attachments: [], requiredPackage: [] } });
-    // outsiderUser là thư ký hội đồng: đã nhận lời, hội đồng đã thành lập, không tham gia hồ sơ.
     store.reviewAssignments.push({ id: "assignment-sec", proposalId: created.id, reviewerUserId: outsiderUser.id, assignmentRole: "council_secretary", status: "assigned", invitationStatus: "accepted", councilEstablishedAt: new Date(), reviewedSubmissionEventId: "event-round", assignedAt: new Date(), effectiveFrom: null, effectiveUntil: null, createdAt: new Date() });
     const token = async (user) => (await services.proposalService.getProposal(user, created.id)).viewerAuthorization.contextVersion;
     const upload = async (user, filePurpose) => services.filesService.uploadFile(user, {
@@ -491,11 +478,9 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const minutes = await upload(outsiderUser, "COUNCIL_MINUTES");
     assert.match(services.auditLog.records.at(-1).reason, /relationship=COUNCIL_SECRETARY/);
     await assert.rejects(() => upload(outsiderUser, "MEETING_MATERIAL"), ForbiddenException);
-    // Thư ký hội đồng là người tham gia hồ sơ bị cổng xung đột chặn.
     store.reviewAssignments.push({ ...store.reviewAssignments[0], id: "assignment-member-sec", reviewerUserId: memberUser.id });
     await assert.rejects(() => upload(memberUser, "COUNCIL_MINUTES"), (error) => error instanceof ForbiddenException && error.getResponse().code === "CONFLICT_DENIED");
 
-    // Người tham gia không thấy và không tải được biên bản; người quản lý ngoài hồ sơ thấy cả hai.
     for (const participant of [piUser, memberUser, secretaryUser]) {
       const ids = (await services.filesService.listFiles(participant, { relatedEntityType: "research_proposal", relatedEntityId: created.id })).map((file) => file.id);
       assert.deepEqual(ids, [material.id]);
@@ -505,7 +490,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     assert.equal((await services.filesService.downloadFile(headPiUser, minutes.id)).fileName, "tep.pdf");
     const director = { ...staffUser, id: "user-director", username: "giamdoc", systemRole: "LEADERSHIP_APPROVAL_AUTHORITY" };
     assert.equal((await services.filesService.downloadFile(director, minutes.id)).fileName, "tep.pdf");
-    // Reviewer thường và PGĐ-KH đọc được hồ sơ nhưng không thấy, không tải được biên bản.
     const plainReviewer = { ...outsiderUser, id: "user-plain-reviewer", username: "reviewer2" };
     store.reviewAssignments.push({ ...store.reviewAssignments[0], id: "assignment-plain", reviewerUserId: plainReviewer.id, assignmentRole: "reviewer" });
     const deputy = { ...staffUser, id: "user-deputy", username: "pgdkh", systemRole: "SCIENCE_DEPUTY_DIRECTOR" };
@@ -514,7 +498,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
       await assert.rejects(() => services.filesService.downloadFile(viewer, minutes.id), NotFoundException);
     }
 
-    // Thư ký đề tài mang vai trò quản lý vẫn bị cổng xung đột chặn mọi hành động chuyên môn/quyết định.
     const managerSecretary = { ...secretaryUser, systemRole: "RESEARCH_MANAGEMENT_HEAD" };
     const { allowedActions, blockedActions } = (await services.proposalService.getProposal(managerSecretary, created.id)).viewerAuthorization;
     for (const action of ["proposal.review.assign", "proposal.review.consolidate", "proposal.review.finalize", "proposal.review.submit-package"]) {
@@ -522,17 +505,14 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     }
     for (const action of ["proposal.review.submit", "proposal.decision.approve", "proposal.decision.reject"]) assert.equal(allowedActions.includes(action), false, action);
 
-    // Hết hiệu lực thì không tải được nữa, tệp đã tải vẫn giữ.
     const secretaryRow = store.members.find((member) => member.userId === secretaryUser.id);
     secretaryRow.effectiveUntil = new Date(Date.now() - 1000);
     await assert.rejects(() => upload(secretaryUser, "MEETING_MATERIAL"), ForbiddenException);
     assert.equal(store.fileRecords.find((file) => file.id === material.id).status, "active");
 
-    // Kể cả khi hồ sơ quay lại trạng thái cho sửa, PI không sửa/xóa được tệp hành chính.
     store.proposals[0].status = "supplement_requested";
     const deleteToken = await token(piUser);
     await assert.rejects(() => services.filesService.deleteFile(piUser, material.id, deleteToken), BadRequestException);
-    // Ngoài `under_review` không nộp được tệp hành chính; ảnh chụp nộp lại không chứa tệp hành chính.
     secretaryRow.effectiveUntil = null;
     for (const status of ["supplement_requested", "ready_for_approval"]) {
       store.proposals[0].status = status;
@@ -553,7 +533,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     assert.deepEqual([manual.name, manual.organization, manual.userId, manual.researcherProfileId], ["Người ngoài", "Bệnh viện X", null, null]);
     assert.deepEqual([lan.name, lan.organization, lan.userId, lan.researcherProfileId], ["Nguyễn Thị Lan", "Khoa Toán - Tin học", memberUser.id, "profile-lan"]);
     assert.deepEqual([ext.organization, ext.userId], ["Đại học Y Hà Nội", null]);
-    // A legacy row (account linked, no profile) keeps its userId.
     assert.deepEqual([legacy.userId, legacy.researcherProfileId], [secretaryUser.id, null]);
 
     for (const members of [
@@ -601,12 +580,10 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
       BadRequestException
     );
 
-    // The rejection must happen before any write, or an unauditable orphan draft is left behind.
     assert.equal(services.prisma.store.members.length, 0);
     assert.equal(services.prisma.store.proposals.length, 0);
     assert.equal(services.auditLog.find("create-proposal-draft").length, 0);
 
-    // An update naming an unknown account leaves the existing participation untouched.
     const created = await createProposalWithParticipants(services, LINKED_TEAM);
     await assert.rejects(
       () =>
@@ -636,11 +613,9 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
       content: fileBytes(2048)
     });
 
-    // The proposal detail already lists this attachment for the participant...
     const memberView = await services.proposalService.getProposal(memberUser, created.id);
     assert.equal(memberView.attachments.length, 1);
 
-    // ...so the file endpoints must agree, otherwise the download link is permanently dead.
     const listed = await services.filesService.listFiles(memberUser, {
       relatedEntityType: "research_proposal",
       relatedEntityId: created.id
@@ -650,7 +625,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const download = await services.filesService.downloadFile(memberUser, uploaded.id);
     assert.equal(download.fileName, "thuyet-minh.pdf");
 
-    // A user with no relationship to the proposal is still refused.
     await assert.rejects(() => services.filesService.downloadFile(outsiderUser, uploaded.id), NotFoundException);
     await assert.rejects(
       () => services.filesService.listFiles(outsiderUser, { relatedEntityType: "research_proposal", relatedEntityId: created.id }),
@@ -658,7 +632,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     );
     await assert.rejects(() => services.filesService.downloadFile(adminUser, uploaded.id), NotFoundException);
 
-    // Participation grants read only: the participant cannot upload to someone else's draft.
     await assert.rejects(
       () =>
         services.filesService.uploadFile(memberUser, {
@@ -680,22 +653,18 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const services = createServices();
     const created = await createProposalWithParticipants(services, LINKED_TEAM);
 
-    // AC-ST-3.0-02: owner sees the record role, derived from the relationship not the account role.
     const ownerView = await services.proposalService.getProposal(piUser, created.id);
     assert.equal(ownerView.viewerParticipation.role, "PROPOSAL_PI");
     assert.equal(ownerView.viewerParticipation.label, "Chủ nhiệm");
     assert.equal(ownerView.viewerParticipation.isOwner, true);
 
-    // A linked member reads the record it participates in and is labelled as a member...
     const memberView = await services.proposalService.getProposal(memberUser, created.id);
     assert.equal(memberView.viewerParticipation.role, "TOPIC_MEMBER");
     assert.equal(memberView.viewerParticipation.label, "Thành viên");
 
-    // ...even though the same account-level role grants nothing on an unrelated proposal.
     const secretaryView = await services.proposalService.getProposal(secretaryUser, created.id);
     assert.equal(secretaryView.viewerParticipation.role, "TOPIC_SECRETARY");
 
-    // AC-ST-3.0-03: an unrelated user gets no participation role and no participation-derived read.
     await assert.rejects(() => services.proposalService.getProposal(outsiderUser, created.id), ForbiddenException);
 
     await assert.rejects(() => services.proposalService.getProposal(staffUser, created.id), ForbiddenException);
@@ -715,14 +684,12 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     assert.equal(memberView.canEdit, false);
     assert.equal(memberView.canSubmit, false);
 
-    // A participant cannot edit or submit the proposal they merely take part in.
     await assert.rejects(
       () => services.proposalService.updateDraft(memberUser, created.id, { title: "Đổi tên trái phép", contextVersion: memberView.viewerAuthorization.contextVersion }),
       ForbiddenException
     );
     await assert.rejects(() => services.proposalService.submitProposal(memberUser, created.id, { contextVersion: memberView.viewerAuthorization.contextVersion }), ForbiddenException);
 
-    // Participation on one proposal grants nothing on another proposal.
     const other = await services.proposalService.createDraft(piUser, {
       intakePeriodId: services.prisma.store.intakePeriods[0].id,
       title: "Hồ sơ thứ hai không có sự tham gia",
@@ -744,7 +711,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const updated = await proposalService.updateDraft(secretaryUser, created.id, { summary: "Tóm tắt do thư ký", contextVersion: await token(secretaryUser) });
     assert.equal(updated.summary, "Tóm tắt do thư ký");
 
-    // Field khác kèm theo: từ chối toàn bộ, tóm tắt không đổi.
     const editToken = await token(secretaryUser);
     await assert.rejects(() => proposalService.updateDraft(secretaryUser, created.id, { summary: "Lén sửa", objectives: "Đổi mục tiêu", contextVersion: editToken }), ForbiddenException);
     assert.equal((await proposalService.getProposal(piUser, created.id)).summary, "Tóm tắt do thư ký");
@@ -756,7 +722,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const submitToken = await token(secretaryUser);
     await assert.rejects(() => proposalService.submitProposal(secretaryUser, created.id, { contextVersion: submitToken }), ForbiddenException);
 
-    // Hồ sơ đã nộp: thư ký không còn quyền sửa.
     await services.prisma.researchProposal.update({ where: { id: created.id }, data: { status: "submitted" } });
     const locked = await proposalService.getProposal(secretaryUser, created.id);
     assert.equal(locked.viewerAuthorization.allowedActions.includes("proposal.draft.update"), false);
@@ -786,18 +751,15 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     const services = createServices();
     const created = await createProposalWithParticipants(services, LINKED_TEAM);
 
-    // Ownership and ProposalMember remain the only PI/member paths to this record.
     assert.equal((await services.proposalService.getProposal(piUser, created.id)).canEdit, true);
     assert.equal((await services.proposalService.getProposal(memberUser, created.id)).viewerParticipation.isParticipant, true);
 
-    // These fields emulate legacy account data. They must not become proposal permissions.
     for (const actor of [legacyPiUser, outsiderUser]) {
       await assert.rejects(() => services.proposalService.getProposal(actor, created.id), ForbiddenException);
       await assert.rejects(() => services.proposalService.updateDraft(actor, created.id, { title: "Chiếm quyền", contextVersion: created.viewerAuthorization.contextVersion }), ForbiddenException);
       await assert.rejects(() => services.proposalService.submitProposal(actor, created.id, { contextVersion: created.viewerAuthorization.contextVersion }), ForbiddenException);
     }
 
-    // A council-member label is equally inert unless it is represented by a proposal relationship.
     const unlinkedCouncilMember = { ...secretaryUser, id: "user-council-unlinked", username: "hoi-dong-khong-quan-he" };
     await assert.rejects(() => services.proposalService.getProposal(unlinkedCouncilMember, created.id), ForbiddenException);
   });
@@ -867,7 +829,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
       assert.ok(decision.viewerMessage.length > 0);
     }
 
-    // The external participant has no account, so nothing links back to a candidate.
     const clean = await services.participationService.evaluateConflict(outsiderUser.id, created.id);
     assert.equal(clean.conflicted, false);
     assert.equal(clean.role, "none");
@@ -897,7 +858,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     assert.equal(brokenDecision.conflicted, true);
     assert.equal(brokenDecision.reasonCode, "unresolved");
 
-    // The pure primitive is fail-closed on its own, independent of any caller.
     assert.equal(evaluateProposalConflict(null).conflicted, true);
     assert.equal(evaluateProposalConflict(undefined).reasonCode, "unresolved");
     assert.equal(resolveProposalParticipation({ userId: "", proposal: null, members: null }).role, "unknown");
@@ -936,7 +896,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
       BadRequestException
     );
 
-    // Removing a participant is captured as an unlink, not silently dropped.
     const current = await services.proposalService.getProposal(piUser, created.id);
     await services.proposalService.updateDraft(piUser, created.id, {
       members: [{ name: "GS. Đối tác ngoài viện", role: "TOPIC_MEMBER", organization: "Đại học Y Hà Nội" }],
@@ -948,7 +907,6 @@ describe("ST-3.0 proposal participation model and conflict primitives", () => {
     assert.equal(latestChange.nextCount, 1);
     assert.deepEqual(latestChange.unlinkedUserIds.sort(), [memberUser.id, secretaryUser.id].sort());
 
-    // The unlinked member loses the record-scoped read that participation had granted.
     await assert.rejects(() => services.proposalService.getProposal(memberUser, created.id), ForbiddenException);
   });
 

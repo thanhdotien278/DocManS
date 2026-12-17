@@ -12,7 +12,6 @@ import { RegistrationService } from "../dist/apps/api/registration/registration.
 
 const codeMatches = (unit, code) => !code || (code.startsWith ? unit.code.startsWith(code.startsWith) : unit.code !== code.not);
 
-// Story 13.11: fake Prisma trong bộ nhớ, chỉ đủ cho các truy vấn của luồng tự đăng ký.
 function createDb({ enabled = true, studentEnabled = false } = {}) {
   const now = () => new Date();
   const db = {
@@ -133,7 +132,6 @@ describe("Story 13.11 self registration", () => {
     assert.deepEqual(input(), { email: "new.user@example.com", username: "new.user", fullName: "Nguyễn Văn A", accountType: "INTERNAL", organizationUnitId: "unit-1" });
     assert.throws(() => input({ organizationUnitId: "" }), { name: "BadRequestException" });
     assert.equal(input({ accountType: "EXTERNAL", organizationUnitId: "unit-1" }).organizationUnitId, undefined);
-    // The name is echoed into mail and the profile: one line of letters, spaces and . ' - only.
     for (const fullName of ["A\nBcc: x@evil.test", "<b>A</b>", "A https://evil.test"]) assert.throws(() => input({ fullName }), { name: "BadRequestException" });
     assert.equal(input({ fullName: "Trần Thị Mai-Anh Jr." }).fullName, "Trần Thị Mai-Anh Jr.");
     assert.throws(() => input({ username: "a@b.vn" }), { name: "BadRequestException" });
@@ -145,7 +143,6 @@ describe("Story 13.11 self registration", () => {
   it("rejects an inactive or unknown management unit and lists active units publicly", async () => {
     const { service } = createRegistration();
     await assert.rejects(() => service.register(input({ organizationUnitId: "unit-x" }), {}), { name: "BadRequestException" });
-    // Nhà khoa học trong học viện không thấy "Đơn vị ngoài".
     assert.deepEqual((await service.listUnits()).organizationUnits.map((unit) => unit.id), ["unit-1", "he-1"]);
     await assert.rejects(() => service.register(input({ organizationUnitId: "ext" }), {}), { name: "BadRequestException" });
     await assert.rejects(() => createRegistration({ enabled: false }).service.listUnits(), { name: "NotFoundException" });
@@ -266,7 +263,6 @@ describe("Story 13.11 self registration", () => {
   const student = (overrides = {}) => input({ accountType: "STUDENT", organizationUnitId: "he-1", ...overrides });
 
   it("student pipe only needs name, email, username and Hệ", () => {
-    // Mã SV, lớp, SĐT, điểm do sinh viên bổ sung ở hồ sơ sau khi đăng nhập: không đi qua đăng ký.
     assert.deepEqual(student({ studentCode: "sv001", phone: "0912345678" }), { email: "new.user@example.com", username: "new.user", fullName: "Nguyễn Văn A", accountType: "STUDENT", organizationUnitId: "he-1" });
     assert.throws(() => student({ organizationUnitId: "" }), { name: "BadRequestException" });
   });
@@ -278,7 +274,6 @@ describe("Story 13.11 self registration", () => {
     await assert.rejects(() => service.register(input({ username: "other", email: "other@example.com" }), {}), { name: "NotFoundException" });
     await assert.rejects(() => service.listUnits("INTERNAL"), { name: "NotFoundException" });
     assert.deepEqual((await service.listUnits("STUDENT")).organizationUnits.map((unit) => unit.id), ["he-1"]);
-    // Endpoint công khai: chọn đơn vị không phải Hệ bị từ chối ở API, không chỉ ở form.
     await assert.rejects(() => service.register(student({ organizationUnitId: "unit-1", username: "other", email: "other@example.com" }), {}), { name: "BadRequestException" });
   });
 
@@ -293,7 +288,6 @@ describe("Story 13.11 self registration", () => {
     assert.deepEqual(registration.prisma.db.scopes, [{ userId: user.id, organizationUnitId: "he-1", isPrimary: true }]);
     assert.equal(registration.prisma.db.profiles.length, 0);
     assert.equal(registration.prisma.db.notifications.length, 0);
-    // Lời mời vào nhóm gửi tới đúng email này được nối với tài khoản mới.
     assert.deepEqual(registration.prisma.db.invitations, [{ invitedEmail: null, userId: user.id }, { invitedEmail: "someone@else.vn", userId: null }]);
   });
 });

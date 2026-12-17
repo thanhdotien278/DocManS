@@ -13,7 +13,6 @@ export interface OfficialCouncilDecisionModalProps {
   proposal: CouncilDecisionInput;
 }
 
-/** Xem trước, in/PDF và xuất Word Quyết định thành lập Hội đồng xét duyệt thuyết minh. */
 export function OfficialCouncilDecisionModal({ isOpen, onClose, proposal }: OfficialCouncilDecisionModalProps) {
   const { tf } = useI18n();
   if (!isOpen) return null;

@@ -1,4 +1,3 @@
-/* Giao diện báo cáo KHQS, tab báo cáo và xem/in văn bản hành chính */
 
 .tabs-nav {
   display: flex;
@@ -35,7 +34,6 @@
   color: #ffffff;
 }
 
-/* Báo cáo công tác KHQS: ô nhập gọn trong các biểu */
 .khqs-grid td {
   vertical-align: top;
 }
@@ -69,7 +67,6 @@
   margin-bottom: 16px;
 }
 
-/* Hộp thoại xem / in văn bản hành chính trên nền native <dialog> */
 .decision-dialog[open] {
   width: min(920px, 96vw);
   max-width: 920px;
@@ -121,7 +118,6 @@
   line-height: 1.45;
 }
 
-/* Quyết định xem / in trên trình duyệt (dùng chung HTML với bản Word) */
 .decision-document table {
   width: 100%;
   border-collapse: collapse;
@@ -161,7 +157,6 @@
 }
 
 @media print {
-  .sidebar,
   .topbar,
   .mobile-menu,
   .user-menu,

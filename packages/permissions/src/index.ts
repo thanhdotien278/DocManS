@@ -73,6 +73,8 @@ export const PERMISSION_ACTION_IDS_V1 = [
   "project.extension.reject",
   "project.extension.withdraw",
   "project.history.read",
+  "project.historical.import",
+  "project.historical-archive.manage",
   "ethics-dossier.read",
   "ethics-dossier.create",
   "ethics-dossier.edit",
@@ -150,7 +152,6 @@ export type ViewerRelationshipTypeV1 = (typeof VIEWER_RELATIONSHIP_TYPES_V1)[num
 export const RELATIONSHIP_MULTIPLICITY_V1: Record<ViewerRelationshipTypeV1, "one"> = Object.fromEntries(
   VIEWER_RELATIONSHIP_TYPES_V1.map((type) => [type, "one" as const])
 ) as Record<ViewerRelationshipTypeV1, "one">;
-/** Runtime contract for relationship facts emitted by a source domain, never a shared authority store. */
 export const RELATIONSHIP_FACT_STATUSES_V1 = ["ACTIVE", "SUSPENDED", "ENDED", "REVOKED"] as const;
 export type RelationshipFactStatusV1 = (typeof RELATIONSHIP_FACT_STATUSES_V1)[number];
 export type SourceRelationshipFactV1 = {
@@ -279,7 +280,6 @@ function isSortedUnique(values: string[]) {
   return values.every((value, index) => index === 0 || values[index - 1]! < value);
 }
 
-// Legacy foundation adapter: retained until protected domains migrate to V1.
 export type PermissionAction = "read" | "create" | "update" | "delete" | "submit" | "approve" | "reject" | "assign" | "export";
 export type PermissionResource = "workspace" | "user" | "role" | "organization" | "catalog" | "research-proposal" | "approved-project" | "task" | "file" | "dashboard" | "report";
 export type PermissionContext = { userId?: string; systemRole?: import("./system-roles.js").SystemRole; organizationUnitIds?: string[] };

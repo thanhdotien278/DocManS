@@ -101,3 +101,38 @@ test("6.2: only the assigned CV maintains ordinary milestones, and only while ex
   assert(!has(projectViewerAuthorizationV1({ actor: actor("head", "RESEARCH_MANAGEMENT_HEAD"), project }), "project.plan.maintain"));
   assert(!has(projectViewerAuthorizationV1({ actor: staff, project }), "project.plan.maintain"), "unassigned CV");
 });
+
+test("project.historical-archive.manage is granted only to assigned CV on historical_import projects", () => {
+  const staff = actor("staff", "RESEARCH_MANAGEMENT_STAFF");
+  for (const status of ["closed", "accepted", "failed", "executing", "paused"]) {
+    const view = projectViewerAuthorizationV1({
+      actor: staff,
+      project: { ...project, origin: "historical_import", status },
+      projectOfficer: officer
+    });
+    assert(has(view, "project.historical-archive.manage"), status);
+  }
+  const onProposal = projectViewerAuthorizationV1({
+    actor: staff,
+    project: { ...project, origin: "proposal", status: "closed" },
+    projectOfficer: officer
+  });
+  assert(!has(onProposal, "project.historical-archive.manage"));
+  assert.equal(
+    onProposal.blockedActions.find((item) => item.action === "project.historical-archive.manage")?.code,
+    "WORKFLOW_STATE_DENIED"
+  );
+  for (const view of [
+    projectViewerAuthorizationV1({ actor: actor("pi", "RESEARCHER_INTERNAL_USER"), project: { ...project, origin: "historical_import", status: "closed" } }),
+    projectViewerAuthorizationV1({ actor: actor("head", "RESEARCH_MANAGEMENT_HEAD"), project: { ...project, origin: "historical_import", status: "closed" } }),
+    projectViewerAuthorizationV1({ actor: staff, project: { ...project, origin: "historical_import", status: "closed" } }),
+    projectViewerAuthorizationV1({
+      actor: staff,
+      project: { ...project, origin: "historical_import", status: "closed" },
+      projectOfficer: officer,
+      participant: { isParticipant: true, role: "TOPIC_MEMBER" }
+    })
+  ]) {
+    assert(!has(view, "project.historical-archive.manage"));
+  }
+});

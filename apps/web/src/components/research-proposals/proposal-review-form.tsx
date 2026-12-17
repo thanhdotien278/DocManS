@@ -19,16 +19,8 @@ function formatDate(value: string) {
   return value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "";
 }
 
-/**
- * ST-3.3 — the assigned reviewer's own scoring form.
- *
- * The rubric, its maxima and the recommendation options all come from the backend, so the form can
- * never present a criterion the server would reject. A submitted review renders read-only rather
- * than disappearing, so the reviewer can still see what they sent.
- */
 export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitReview, blockedReason, contextVersion: loadedContextVersion }: { proposalId: string; onReviewSubmitted: () => void; canSubmitReview: boolean; blockedReason: string; contextVersion?: ViewerAuthorizationV1["contextVersion"] }) {
   const { t, tf } = useI18n();
-  // Token trả về sau lần lưu gần nhất; bỏ khi trang chi tiết nạp lại token mới.
   const [savedContextVersion, setSavedContextVersion] = useState<ViewerAuthorizationV1["contextVersion"]>();
   useEffect(() => setSavedContextVersion(undefined), [loadedContextVersion]);
   const contextVersion = savedContextVersion ?? loadedContextVersion;
@@ -68,8 +60,6 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
         if (cancelled) {
           return;
         }
-        // Not the assigned reviewer — this panel simply does not apply to them. Any other failure
-        // is surfaced rather than hidden behind an empty space.
         if (isNotEntitled(error)) {
           setState("forbidden");
           return;

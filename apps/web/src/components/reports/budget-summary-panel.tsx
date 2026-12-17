@@ -15,10 +15,6 @@ import { getProposalLevelLabel } from "@/lib/proposal-classification";
 import { downloadXlsxReport } from "@/lib/xlsx-export";
 import { INSTITUTION_NAME_UPPER, RESEARCH_OFFICE_NAME_UPPER } from "@/lib/institution";
 
-/**
- * Báo cáo kinh phí tổng hợp (cho PGĐ theo dõi và Phó phòng không phụ trách từng hồ sơ):
- * chỉ hiển thị tổng hợp theo đơn vị và cấp đề tài, không lộ kinh phí từng hồ sơ/đề tài.
- */
 export function BudgetSummaryPanel() {
   const { t, tf } = useI18n();
   const [proposals, setProposals] = useState<DashboardDistributionResponse | null>(null);

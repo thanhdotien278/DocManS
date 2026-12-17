@@ -15,10 +15,6 @@ export type WorkflowStatus =
   | "overdue"
   | "completed";
 
-/**
- * The persisted `ResearchProposal.status` values (EP-02, EP-03). Distinct from `WorkflowStatus`,
- * which is the broader presentation vocabulary the demo surfaces also use.
- */
 export type ProposalWorkflowStatus =
   | "draft"
   | "submitted"

@@ -19,7 +19,6 @@ import {
 
 const DOCUMENT_ACCEPT = ".doc,.docx,.pdf";
 const EVIDENCE_ACCEPT = ".jpg,.jpeg,.png,.pdf";
-// Nhãn trạng thái dùng lại bảng statusMeta chung.
 const STATUS_KEY: Record<StudentResearchTopic["status"], string> = { pending_approval: "pending-approval", approved: "approved", rejected: "rejected", closed: "completed" };
 const awardLabel = (award: string | null) => AWARDS.find(([code]) => code === award)?.[1] ?? "Không có giải";
 
@@ -59,7 +58,6 @@ export function StudentResearchPanel() {
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { if (data?.canChooseOfficer) void loadStudentResearchOfficers().then(setOfficers, () => setOfficers([])); }, [data?.canChooseOfficer]);
 
-  /** Chạy một thao tác, báo kết quả và tải lại dữ liệu; trả về true khi thành công. */
   async function act(work: () => Promise<unknown>, success: string) {
     setBusy(true); setError(""); setMessage("");
     try { await work(); setMessage(success); setDialog(null); return true; }
@@ -81,12 +79,10 @@ export function StudentResearchPanel() {
     const deadline = text(form, "submissionDeadline");
     if (!deadline) return setError(t("Chọn hạn cuối của đợt."));
     const submissionDeadline = intakeDateToIso(deadline, true);
-    // TP/TB chỉ đổi hạn (và TP đổi CV phụ trách); CV phụ trách sửa toàn bộ.
     const details = !period || period.canEdit ? { title: text(form, "title"), maxMembers: Number(text(form, "maxMembers")) } : {};
     const officer = text(form, "responsibleOfficerUserId");
     void act(async () => {
       const id = period?.id ?? (await createStudentResearchPeriod({ year: Number(text(form, "year")), title: text(form, "title"), maxMembers: Number(text(form, "maxMembers")), submissionDeadline })).id;
-      // Đợt đã lập xong: đóng hộp thoại để lỗi tải mẫu (nếu có) không khiến người dùng bấm lập lại lần nữa.
       if (!period) setDialog(null);
       if (period) await updateStudentResearchPeriod(id, { ...details, submissionDeadline, ...(officer && officer !== period.responsibleOfficer.id ? { responsibleOfficerUserId: officer } : {}) });
       for (const [purpose] of DOCUMENT_PURPOSES) {

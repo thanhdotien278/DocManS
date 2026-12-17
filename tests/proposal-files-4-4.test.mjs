@@ -3,7 +3,6 @@ import test from "node:test";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { FilesService } from "../dist/apps/api/modules/files/files.service.js";
 
-// Story 4.4: version theo loại tài liệu và fail-closed cho tệp đề xuất. Quyền upload/đọc đã có test riêng nên được stub.
 function createService() {
   const rows = [];
   const fileRecord = {

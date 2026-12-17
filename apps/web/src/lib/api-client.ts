@@ -1,15 +1,8 @@
 import { apiFetch } from "@/lib/csrf";
 import { getApiBaseUrl } from "@/lib/session";
 
-/**
- * Lỗi từ API: `message` là thông báo cho người dùng, `status` là mã HTTP (0 = không kết nối được).
- */
 export type ApiError = Error & { status: number } & Record<string, unknown>;
 
-/**
- * Gọi API kèm cookie phiên và mã CSRF (qua `apiFetch`), đọc JSON.
- * Thân FormData không gắn Content-Type để trình duyệt tự đặt boundary.
- */
 export async function apiRequest<T>(path: string, init: RequestInit | undefined, fallbackMessage: string): Promise<T> {
   let response: Response;
   try {

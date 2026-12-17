@@ -10,7 +10,6 @@ import { ProposalReviewAccessService } from "../dist/apps/api/proposals-shared/p
 import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-shared/proposal-management-officer.service.js";
 import { proposalContextVersion } from "../dist/apps/api/proposals-shared/proposal-mutation.js";
 
-// Story 4.6 trên PostgreSQL thật: chỉ PI nộp, nộp đồng thời chỉ một thắng, context cũ bị từ chối, event ghi context và version.
 let database;
 let db;
 let service;
@@ -87,10 +86,8 @@ test("Story 4.7: nộp vào đợt có CV tạo đúng một officer ACTIVE, tă
   assert.equal((await db.researchProposal.findUnique({ where: { id: proposal.id } })).authorizationRelationshipVersion, before.authorizationRelationshipVersion + 1);
   const audit = await db.auditLog.findFirst({ where: { action: "assign-proposal-management-officer", targetEntityId: rows[0].id } });
   assert.equal(audit.actorId, null);
-  // Story 11.1: CV vừa nhận hồ sơ có đúng một thông báo nộp, không có thông báo giao CV riêng.
   assert.deepEqual((await db.userNotification.findMany({ where: { userId: staff.id } })).map((row) => [row.type, row.sourceId]), [["proposal.submitted", proposal.id]]);
 
-  // Yêu cầu bổ sung → PI (không chép lý do); nộp lại → CV hiện hành, khóa khác lần nộp đầu.
   const officer = { id: staff.id, username: staff.username, displayName: staff.displayName, systemRole: staff.systemRole, unit: staff.unit, organizationScopes: [] };
   await service.requestSupplement(officer, proposal.id, { reason: "Thiếu xác nhận đơn vị bí mật", dueDate: "2027-06-01", contextVersion: await ctx() });
   const piRows = await db.userNotification.findMany({ where: { userId: people.pi.id } });

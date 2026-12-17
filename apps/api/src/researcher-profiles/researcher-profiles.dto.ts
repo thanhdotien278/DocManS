@@ -1,5 +1,4 @@
 import { BadRequestException, type PipeTransform } from "@nestjs/common";
-// @ts-ignore: runtime package is JavaScript; repository consumers use its TypeScript source contract.
 import { isContextVersionTokenV1, type ContextVersionTokenV1 } from "@rtms/permissions";
 
 export type CreateResearcherProfileDto = {
@@ -164,7 +163,6 @@ function keywords(input: Record<string, unknown>) {
   const value = input.expertiseKeywords;
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 64 || value.some((item) => typeof item !== "string" || item.length > 160)) invalid(["expertiseKeywords"]);
-  // Dedupe by the stored keywordKey (unique per profile), keeping the first spelling.
   const byKey = new Map<string, string>();
   for (const item of (value as string[]).map((keyword) => keyword.normalize("NFC").trim()).filter(Boolean)) if (!byKey.has(normalizeResearcherKey(item))) byKey.set(normalizeResearcherKey(item), item);
   return [...byKey.values()];
@@ -197,8 +195,6 @@ function safeUrl(value: string | null | undefined, path: string) {
   return value;
 }
 
-// Portrait: only an inline 3x4 JPEG/PNG/WebP data URL produced by the client cropper. A stored URL or path
-// would make every viewer's browser fetch an address chosen by the profile owner.
 export const AVATAR_DATA_URL = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 function avatarUrl(value: string | null | undefined, path: string) {
   if (value != null && !AVATAR_DATA_URL.test(value)) invalid([path]);
@@ -365,7 +361,6 @@ function cvPersonalInfo(input: Record<string, unknown>) {
   const path = "curriculumVitae.personalInfo";
   const value = input.personalInfo;
   const personal = cvRecord(value, path, ["avatarUrl", "scientistType", "gender", "birthDate", "birthPlace", "nationality", "idNumber", "idIssueDate", "idIssuePlace", "englishAcademicTitle", "contactAddress", "organization", "bankAccount", "bankName", "bankBranch", "smartCaSerial", "shareDataAgreement", "languages", "otherResearchFields"]);
-  // scientistType is derived from profileType now; still accepted from old payloads but never stored.
   const result: Record<string, unknown> = {
     gender: cvEnum(personal.gender, `${path}.gender`, ["Nam", "Nữ", "Khác"]),
     idNumber: cvRequiredText(personal, "idNumber", path),
@@ -399,7 +394,6 @@ function cvEducation(value: unknown, path: string): ScientificCurriculumVitaeEdu
   if (startYear !== undefined) result.startYear = startYear;
   const graduationYear = cvYear(input, "graduationYear", path, 1950);
   if (graduationYear !== undefined) result.graduationYear = graduationYear;
-  // shortcut: the contract names degreeLevel/trainingMode as enums without listing members; enforce their bounded string shape until it does.
   const trainingMode = cvOptionalText(input, "trainingMode", path);
   if (trainingMode !== undefined) result.trainingMode = trainingMode;
   const thesisTitle = cvOptionalText(input, "thesisTitle", path);
@@ -502,7 +496,6 @@ function optionalCurriculumVitae(input: Record<string, unknown>) {
     const rows = cvRows(cv, "educationHistory", `${path}.educationHistory`, cvEducation);
     result.educationHistory = rows;
   }
-  // The portrait has its own 400 000-char cap, so it does not count against the 256 KB document budget.
   const sized = result.personalInfo ? { ...result, personalInfo: { ...(result.personalInfo as Record<string, unknown>), avatarUrl: undefined } } : result;
   if (Buffer.byteLength(JSON.stringify(sized), "utf8") > 256 * 1024) invalid([path]);
   return result as ScientificCurriculumVitae;

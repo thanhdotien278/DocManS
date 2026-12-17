@@ -34,7 +34,6 @@ function cleanXmlChars(raw: string): string {
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g, "");
 }
 
-/** Chống formula injection khi mở bằng Excel / LibreOffice Calc. */
 export function sanitizeSpreadsheetText(raw: string): string {
   const cleaned = cleanXmlChars(raw);
   const trimmedStart = cleaned.replace(/^[\s]+/, "");
