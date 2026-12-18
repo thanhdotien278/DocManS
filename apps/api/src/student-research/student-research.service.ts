@@ -93,7 +93,7 @@ export class StudentResearchService {
       orderBy: { createdAt: "asc" }
     })) as FileRow[];
     const filesOf = (id: string) => files.filter((file) => file.relatedEntityId === id).map((file) => ({ id: file.id, purpose: file.filePurpose, fileName: file.originalFileName, version: file.version, sizeBytes: file.sizeBytes, uploadedAt: file.createdAt.toISOString() }));
-    const now = new Date();
+    const now = await readTransactionClockV1(this.prisma);
     return {
       profileComplete: student ? Boolean(await this.prisma.studentProfile.findUnique({ where: { userId: actor.id }, select: { id: true } })) : true,
       canCreatePeriod: isResearchManagementStaff(actor),
