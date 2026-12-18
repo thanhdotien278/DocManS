@@ -14,7 +14,12 @@ if (!databaseUrl) {
 
 const databaseSchema = new URL(databaseUrl).searchParams.get("schema") ?? "public";
 if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(databaseSchema)) throw new Error("Invalid DATABASE_URL schema");
-if (await applySnapshotIfAvailable({ databaseUrl, databaseSchema })) {
+// Production không bao giờ nạp demo snapshot hoặc TRUNCATE dữ liệu; chỉ chạy upsert an toàn bên dưới.
+if (String(process.env.NODE_ENV ?? "").trim().toLowerCase() === "production") {
+  if (process.env.SEED_RESET === "true") {
+    throw new Error("Refusing to run SEED_RESET=true when NODE_ENV=production.");
+  }
+} else if (await applySnapshotIfAvailable({ databaseUrl, databaseSchema })) {
   process.exit(0);
 }
 const prisma = new PrismaClient({
