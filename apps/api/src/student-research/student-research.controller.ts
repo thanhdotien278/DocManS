@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import { sendObjectContent, type ObjectContentResponse } from "../modules/files/send-object-content.js";
@@ -39,6 +40,7 @@ export class StudentResearchController {
   updatePeriod(@Req() request: RequestWithCurrentUser, @Param("id") id: string, @Body(updatePeriodPipe) body: UpdatePeriodDto) { return this.service.updatePeriod(request.currentUser!, id, body); }
 
   @Post("periods/:id/templates")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(SINGLE_FILE())
   uploadTemplate(@Req() request: RequestWithCurrentUser, @Param("id") id: string, @Body(documentPurposePipe) purpose: DocumentPurpose, @UploadedFile() file?: StudentResearchUpload) {
     return this.service.uploadTemplate(request.currentUser!, id, purpose, file);

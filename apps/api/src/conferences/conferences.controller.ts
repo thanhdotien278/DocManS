@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import { sendObjectContent } from "../modules/files/send-object-content.js";
@@ -135,6 +136,7 @@ export class ConferencesController {
   async addInvitations(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(createInvitationsPipe) body: InvitationInputDto[]) { return this.invitations.addInvitations(req.currentUser!, id, body); }
 
   @Post(":id/invitations/import")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async importInvitations(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @UploadedFile() file?: UploadedSheet) { return this.invitations.importInvitations(req.currentUser!, id, file); }
 
@@ -182,6 +184,7 @@ export class ConferenceProgramController {
   async published(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return this.program.publishedForViewer(req.currentUser!, id); }
 
   @Post("proceedings")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async uploadProceedings(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body() body: Record<string, unknown>, @UploadedFile() file?: UploadedProceedingsFile) {
     return this.program.uploadProceedings(req.currentUser!, id, readProceedingsInput(body), file);
