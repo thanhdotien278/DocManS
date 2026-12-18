@@ -4483,12 +4483,91 @@ button.hbar-row:focus-visible {
   padding: 14px 18px;
 }
 
+:root[data-theme="institutional"] .inst-detail-page-header {
+  display: none;
+}
+
+:root[data-theme="institutional"] .inst-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+:root[data-theme="institutional"] .inst-page-head-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+:root[data-theme="institutional"] .inst-page-head-title {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+:root[data-theme="institutional"] .inst-page-head-meta {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+:root[data-theme="institutional"] .inst-page-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+:root[data-theme="institutional"] .inst-page-head-actions p,
+:root[data-theme="institutional"] .inst-next-action-bar p {
+  margin: 0;
+}
+
+:root[data-theme="institutional"] .inst-next-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+}
+
+:root[data-theme="institutional"] .inst-next-action-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  color: var(--text-primary);
+  flex: 1;
+  min-width: 240px;
+  margin: 0;
+}
+
+:root[data-theme="institutional"] .inst-next-action-text strong {
+  color: var(--primary);
+}
+
+:root[data-theme="institutional"] .inst-next-action-text svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
 :root[data-theme="institutional"] .inst-underline-tabs {
   display: flex;
   align-items: center;
   gap: 4px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 :root[data-theme="institutional"] .inst-u-tab {
@@ -4518,7 +4597,7 @@ button.hbar-row:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2.5px;
   background: var(--primary);
 }
@@ -4552,20 +4631,193 @@ button.hbar-row:focus-visible {
 :root[data-theme="institutional"] .inst-facts-list .record-fact {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
   font-size: 14px;
 }
 
 :root[data-theme="institutional"] .inst-facts-list .record-fact dt {
   color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 400;
   white-space: nowrap;
 }
 
 :root[data-theme="institutional"] .inst-facts-list .record-fact dd {
   margin: 0;
+  font-size: 14px;
   font-weight: 600;
   text-align: right;
   color: var(--text-primary);
+}
+
+:root[data-theme="institutional"] .inst-rail-count {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:root[data-theme="institutional"] .inst-v-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  position: relative;
+  padding-left: 20px;
+  margin: 0;
+  list-style: none;
+}
+
+:root[data-theme="institutional"] .inst-v-timeline::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  background: var(--border);
+}
+
+:root[data-theme="institutional"] .inst-vt-item {
+  position: relative;
+}
+
+:root[data-theme="institutional"] .inst-vt-dot {
+  position: absolute;
+  left: -20px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+  background: #ffffff;
+  border: 2.5px solid var(--primary);
+}
+
+:root[data-theme="institutional"] .inst-vt-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+:root[data-theme="institutional"] .inst-vt-meta {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+:root[data-theme="institutional"] .inst-decision-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+:root[data-theme="institutional"] .inst-decision-label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+:root[data-theme="institutional"] .inst-decision-value {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+:root[data-theme="institutional"] .inst-decision-body {
+  display: grid;
+  gap: 12px;
+}
+
+:root[data-theme="institutional"] .inst-decision-body p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  white-space: pre-wrap;
+}
+
+:root[data-theme="institutional"] .inst-completed-group {
+  display: grid;
+  gap: 10px;
+}
+
+:root[data-theme="institutional"] .inst-completed-record {
+  border-radius: 9px;
+  background: #f8faf9;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+:root[data-theme="institutional"] .inst-completed-record > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+:root[data-theme="institutional"] .inst-completed-record > summary::-webkit-details-marker {
+  display: none;
+}
+
+:root[data-theme="institutional"] .inst-completed-record > summary strong {
+  color: var(--text-primary);
+}
+
+:root[data-theme="institutional"] .inst-completed-body {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+}
+
+:root[data-theme="institutional"] .meta-item {
+  background: var(--bg-canvas);
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+
+:root[data-theme="institutional"] .meta-label {
+  text-transform: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+:root[data-theme="institutional"] .meta-value {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+:root[data-theme="institutional"] .section-mini-heading {
+  text-transform: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+
+:root[data-theme="institutional"] .record-title {
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  :root[data-theme="institutional"] .inst-decision-strip {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 1280px) {

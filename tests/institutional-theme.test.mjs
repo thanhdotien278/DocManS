@@ -89,7 +89,15 @@ describe("institutional theme (Option A) integration", () => {
     assert.match(detail, /inst-stepper/);
     assert.match(detail, /inst-underline-tabs/);
     assert.match(detail, /detail-rail/);
+    assert.match(detail, /inst-page-head/);
+    assert.match(detail, /inst-next-action-bar/);
+    assert.match(detail, /inst-decision-strip/);
+    assert.match(detail, /inst-completed-record/);
+    assert.match(detail, /inst-v-timeline/);
     assert.doesNotMatch(detail, /account\?\.systemRole/);
+
+    const detailPage = await read("apps/web/src/app/proposals/[id]/page.tsx");
+    assert.match(detailPage, /inst-detail-page-header/);
   });
 
   it("defines Option A tokens, 15.5px typography, and >=12px fonts in globals.css", async () => {
@@ -101,6 +109,8 @@ describe("institutional theme (Option A) integration", () => {
     assert.match(themeCss, /font-size:\s*15\.5px/);
     assert.match(themeCss, /--header-top:\s*#0e442a/i);
     assert.match(themeCss, /--sidebar-bg:\s*#0b3822/i);
+    assert.match(themeCss, /\.inst-facts-list \.record-fact[\s\S]*?background:\s*transparent/);
+    assert.match(themeCss, /\.inst-underline-tabs[\s\S]*?overflow-y:\s*hidden/);
     assert.doesNotMatch(themeCss, /font-size:\s*(?:[0-9]|1[01])(?:\.[0-9]+)?px/);
     assert.doesNotMatch(themeCss, /\b(demo|mock|mô phỏng|giả lập|test data)\b/i);
   });
