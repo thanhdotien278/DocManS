@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import ExcelJS from "exceljs";
 import { randomUUID } from "node:crypto";
 import { AuditLogService } from "../auth/audit-log.service.js";
@@ -96,6 +97,23 @@ const STATUS_LABELS: Record<HistoricalProjectStatus, string> = {
   paused: "Tạm dừng"
 };
 
+type PrismaDbClient = PrismaService | Prisma.TransactionClient;
+
+function readErrorProperty(error: unknown, key: "code" | "message"): string | undefined {
+  if (typeof error !== "object" || error === null || !(key in error)) return undefined;
+  const value = (error as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function readErrorReason(error: unknown): string {
+  if (typeof error === "object" && error !== null && "response" in error) {
+    const response = (error as Record<string, unknown>).response;
+    const responseCode = readErrorProperty(response, "code");
+    if (responseCode) return responseCode;
+  }
+  return readErrorProperty(error, "code") ?? readErrorProperty(error, "message") ?? "FAILED";
+}
+
 const EXCEL_COLUMNS = [
   { header: "Mã đề tài (*)", width: 20 },
   { header: "Tên đề tài (*)", width: 42 },
@@ -121,7 +139,7 @@ const EXCEL_COLUMNS = [
 export class HistoricalProjectsService {
   constructor(private readonly prisma: PrismaService, private readonly auditLog: AuditLogService) {}
 
-  private async loadStaffActor(tx: any, actorId: string): Promise<SafeUserContext> {
+  private async loadStaffActor(tx: PrismaDbClient, actorId: string): Promise<SafeUserContext> {
     const user = await tx.user.findUnique({
       where: { id: actorId },
       include: { organizationScopes: { include: { organizationUnit: true } } }
@@ -136,8 +154,8 @@ export class HistoricalProjectsService {
       systemRole: user.systemRole as SafeUserContext["systemRole"],
       unit: user.unit,
       organizationScopes: (user.organizationScopes ?? [])
-        .filter((scope: any) => scope.organizationUnit?.status === "active")
-        .map((scope: any) => ({
+        .filter((scope) => scope.organizationUnit?.status === "active")
+        .map((scope) => ({
           id: scope.organizationUnit.id,
           code: scope.organizationUnit.code,
           name: scope.organizationUnit.name
@@ -165,7 +183,7 @@ export class HistoricalProjectsService {
     );
   }
 
-  private async loadCatalogs(tx: any) {
+  private async loadCatalogs(tx: PrismaDbClient) {
     const items = await tx.catalogItem.findMany({
       where: {
         status: "active",
@@ -176,9 +194,9 @@ export class HistoricalProjectsService {
       orderBy: [{ type: "asc" }, { name: "asc" }]
     });
     return {
-      proposalTypes: items.filter((item: any) => item.type === "proposal-type"),
-      researchFields: items.filter((item: any) => item.type === "research-field"),
-      proposalNatures: items.filter((item: any) => item.type === "proposal-nature")
+      proposalTypes: items.filter((item) => item.type === "proposal-type"),
+      researchFields: items.filter((item) => item.type === "research-field"),
+      proposalNatures: items.filter((item) => item.type === "proposal-nature")
     };
   }
 
@@ -216,7 +234,7 @@ export class HistoricalProjectsService {
       allowedStatuses: HISTORICAL_PROJECT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
       organizationUnits: currentActor.organizationScopes,
       catalogs,
-      recentProjects: recentProjects.map((item: any) => ({
+      recentProjects: recentProjects.map((item) => ({
         ...item,
         createdAt: item.createdAt?.toISOString?.() ?? null
       }))
@@ -235,7 +253,7 @@ export class HistoricalProjectsService {
               OR: [
                 { displayName: { contains: term, mode: "insensitive" } },
                 { username: { contains: term, mode: "insensitive" } },
-                { email: { contains: term, mode: "insensitive" } },
+                { credentialEmail: { contains: term, mode: "insensitive" } },
                 { researcherProfile: { fullName: { contains: term, mode: "insensitive" } } }
               ]
             }
@@ -252,7 +270,7 @@ export class HistoricalProjectsService {
       orderBy: { displayName: "asc" },
       take: 25
     });
-    return users.map((user: any) => ({
+    return users.map((user) => ({
       id: user.id,
       username: user.username ?? "",
       displayName: user.researcherProfile?.fullName ?? user.displayName,
@@ -261,7 +279,7 @@ export class HistoricalProjectsService {
   }
 
   private async persistHistoricalProject(
-    tx: any,
+    tx: Prisma.TransactionClient,
     currentActor: SafeUserContext,
     dto: CreateHistoricalProjectDto,
     options: {
@@ -378,7 +396,7 @@ export class HistoricalProjectsService {
       }
     }
 
-    const fundingRows: Array<Record<string, unknown>> = [];
+    const fundingRows: Prisma.ProjectFundingRecordCreateManyInput[] = [];
     if (approvedBudget > 0) {
       fundingRows.push({
         projectId: project.id,
@@ -430,7 +448,6 @@ export class HistoricalProjectsService {
         fromStatus: null,
         toStatus: dto.status,
         reason: `Nhập đề tài các năm trước (năm ${dto.historicalYear})`,
-        beforeFacts: null,
         afterFacts: {
           origin: HISTORICAL_PROJECT_ORIGIN,
           historicalYear: dto.historicalYear,
@@ -442,7 +459,7 @@ export class HistoricalProjectsService {
       }
     });
 
-    await new AuditLogService(tx).record({
+    await this.auditLog.record({
       action: "import-historical-project",
       result: "success",
       actorId: currentActor.id,
@@ -454,7 +471,7 @@ export class HistoricalProjectsService {
         historicalYear: dto.historicalYear,
         importBatchId: options.importBatchId
       })
-    });
+    }, tx);
 
     return {
       id: project.id,
@@ -468,7 +485,7 @@ export class HistoricalProjectsService {
   }
 
   async createSingle(actor: SafeUserContext, dto: CreateHistoricalProjectDto) {
-    return this.prisma.$transaction(async (tx: any) => {
+    return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
       const currentActor = await this.loadStaffActor(tx, actor.id);
       const scopeIds = getOrganizationScopeIds(currentActor);
@@ -552,9 +569,9 @@ export class HistoricalProjectsService {
         importBatchId: null,
         now
       });
-    }, { isolationLevel: "Serializable", timeout: 15000 }).catch(async (error: any) => {
+    }, { isolationLevel: "Serializable", timeout: 15000 }).catch(async (error: unknown) => {
       const mappedError =
-        error?.code === "P2002"
+        readErrorProperty(error, "code") === "P2002"
           ? new ConflictException({
               code: "DUPLICATE_PROJECT_CODE",
               message: `Mã đề tài "${dto.code}" đã tồn tại trong hệ thống.`
@@ -572,7 +589,7 @@ export class HistoricalProjectsService {
         targetEntity: "approved-project",
         targetEntityId: dto.code,
         username: actor.username,
-        reason: mappedError?.response?.code ?? mappedError?.code ?? mappedError?.message ?? "FAILED"
+        reason: readErrorReason(mappedError)
       }).catch(() => undefined);
       throw mappedError;
     });
@@ -610,9 +627,9 @@ export class HistoricalProjectsService {
       ["Ví dụ mẫu", "DT-2023-001", "Nghiên cứu ứng dụng AI chẩn đoán hình ảnh | Năm: 2023 | Trạng thái: closed"],
       ...HISTORICAL_PROJECT_STATUSES.map((code): [string, string, string] => ["Trạng thái hợp lệ", code, STATUS_LABELS[code]]),
       ...currentActor.organizationScopes.map((unit): [string, string, string] => ["Đơn vị trong phạm vi", unit.code, unit.name]),
-      ...catalogs.proposalTypes.map((item: any): [string, string, string] => ["Cấp/loại đề tài", item.code, item.name]),
-      ...catalogs.researchFields.map((item: any): [string, string, string] => ["Lĩnh vực", item.code, item.name]),
-      ...catalogs.proposalNatures.map((item: any): [string, string, string] => ["Tính chất", item.code, item.name])
+      ...catalogs.proposalTypes.map((item): [string, string, string] => ["Cấp/loại đề tài", item.code, item.name]),
+      ...catalogs.researchFields.map((item): [string, string, string] => ["Lĩnh vực", item.code, item.name]),
+      ...catalogs.proposalNatures.map((item): [string, string, string] => ["Tính chất", item.code, item.name])
     ];
     for (const [group, code, name] of refRows) {
       refSheet.addRow([sanitizeSpreadsheetText(group), sanitizeSpreadsheetText(code), sanitizeSpreadsheetText(name)]);
@@ -668,7 +685,9 @@ export class HistoricalProjectsService {
     );
     const workbook = new ExcelJS.Workbook();
     try {
-      await workbook.xlsx.load(file.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+      const excelBytes = new Uint8Array(file.buffer.byteLength);
+      excelBytes.set(file.buffer);
+      await workbook.xlsx.load(excelBytes.buffer);
     } catch {
       throw new BadRequestException({ message: "Không thể đọc tệp Excel (.xlsx). Vui lòng kiểm tra lại định dạng tệp." });
     }
@@ -749,14 +768,14 @@ export class HistoricalProjectsService {
     return undefined;
   }
 
-  private async validateExcelCandidates(tx: any, currentActor: SafeUserContext, candidates: ParsedExcelCandidate[]) {
+  private async validateExcelCandidates(tx: PrismaDbClient, currentActor: SafeUserContext, candidates: ParsedExcelCandidate[]) {
     const catalogs = await this.loadCatalogs(tx);
     const maxYear = new Date().getUTCFullYear();
     const codes = [...new Set(candidates.map((item) => item.rawCode).filter(Boolean))];
     const existingProjects = codes.length
       ? await tx.approvedProject.findMany({ where: { code: { in: codes, mode: "insensitive" } }, select: { code: true } })
       : [];
-    const existingCodeSet = new Set(existingProjects.map((item: any) => String(item.code).toLowerCase()));
+    const existingCodeSet = new Set(existingProjects.map((item) => String(item.code).toLowerCase()));
 
     const usernames = new Set<string>();
     for (const item of candidates) {
@@ -779,7 +798,9 @@ export class HistoricalProjectsService {
         })
       : [];
     const userByUsername = new Map<string, { id: string; username: string; displayName: string }>(
-      matchedUsers.map((user: any) => [String(user.username).toLowerCase(), user])
+      matchedUsers
+        .filter((user): user is typeof user & { username: string } => Boolean(user.username))
+        .map((user) => [user.username.toLowerCase(), user])
     );
 
     const seenCodes = new Set<string>();
@@ -879,13 +900,13 @@ export class HistoricalProjectsService {
       }
       if (secretaryCount > 1) errors.push("Mỗi đề tài chỉ có tối đa 1 Thư ký.");
 
-      if (row.rawTypeCode && !catalogs.proposalTypes.some((c: any) => c.code === row.rawTypeCode)) {
+      if (row.rawTypeCode && !catalogs.proposalTypes.some((c) => c.code === row.rawTypeCode)) {
         errors.push(`Mã cấp/loại "${row.rawTypeCode}" không hợp lệ.`);
       }
-      if (row.rawFieldCode && !catalogs.researchFields.some((c: any) => c.code === row.rawFieldCode)) {
+      if (row.rawFieldCode && !catalogs.researchFields.some((c) => c.code === row.rawFieldCode)) {
         errors.push(`Mã lĩnh vực "${row.rawFieldCode}" không hợp lệ.`);
       }
-      if (row.rawNatureCode && !catalogs.proposalNatures.some((c: any) => c.code === row.rawNatureCode)) {
+      if (row.rawNatureCode && !catalogs.proposalNatures.some((c) => c.code === row.rawNatureCode)) {
         errors.push(`Mã tính chất "${row.rawNatureCode}" không hợp lệ.`);
       }
 
@@ -984,7 +1005,7 @@ export class HistoricalProjectsService {
       throw new BadRequestException({ message: "Tệp Excel không có dòng dữ liệu nào để nhập." });
     }
 
-    return this.prisma.$transaction(async (tx: any) => {
+    return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
       const currentActor = await this.loadStaffActor(tx, actor.id);
       const evaluated = await this.validateExcelCandidates(tx, currentActor, candidates);
@@ -1006,11 +1027,11 @@ export class HistoricalProjectsService {
       const importBatchId = randomUUID();
       const officerMayParticipate = participantPolicyFor(currentActor, await readParticipantPolicy(tx)).manage;
       const now = await readTransactionClockV1(tx);
-      const projectRows: Array<Record<string, unknown>> = [];
-      const memberRows: Array<Record<string, unknown>> = [];
-      const officerRows: Array<Record<string, unknown>> = [];
-      const fundingRows: Array<Record<string, unknown>> = [];
-      const historyRows: Array<Record<string, unknown>> = [];
+      const projectRows: Prisma.ApprovedProjectCreateManyInput[] = [];
+      const memberRows: Prisma.ApprovedProjectMemberCreateManyInput[] = [];
+      const officerRows: Prisma.ProjectManagementOfficerCreateManyInput[] = [];
+      const fundingRows: Prisma.ProjectFundingRecordCreateManyInput[] = [];
+      const historyRows: Prisma.ProjectHistoryCreateManyInput[] = [];
       const waiverProjectIds: string[] = [];
       const projects = [];
 
@@ -1158,7 +1179,6 @@ export class HistoricalProjectsService {
           fromStatus: null,
           toStatus: dto.status,
           reason: `Nhập đề tài các năm trước (năm ${dto.historicalYear})`,
-          beforeFacts: null,
           afterFacts: {
             origin: HISTORICAL_PROJECT_ORIGIN,
             historicalYear: dto.historicalYear,
@@ -1189,7 +1209,7 @@ export class HistoricalProjectsService {
         await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: waiverProjectId }, "historical-project.auto-assign-officer");
       }
 
-      await new AuditLogService(tx).record({
+      await this.auditLog.record({
         action: "import-historical-projects-batch",
         result: "success",
         actorId: currentActor.id,
@@ -1203,7 +1223,7 @@ export class HistoricalProjectsService {
           importedCount: projects.length,
           skippedCount: errorRows.length
         })
-      });
+      }, tx);
 
       return {
         importBatchId,
@@ -1214,9 +1234,9 @@ export class HistoricalProjectsService {
         projects,
         errors: errorRows
       };
-    }, { isolationLevel: "Serializable", timeout: 60000 }).catch(async (error: any) => {
+    }, { isolationLevel: "Serializable", timeout: 60000 }).catch(async (error: unknown) => {
       const mappedError =
-        error?.code === "P2002" || isSerializationFailure(error)
+        readErrorProperty(error, "code") === "P2002" || isSerializationFailure(error)
           ? new ConflictException({
               code: "CONTEXT_VERSION_MISMATCH",
               message: "Có mã đề tài bị trùng hoặc dữ liệu vừa thay đổi. Vui lòng kiểm tra lại tệp Excel."
@@ -1229,7 +1249,7 @@ export class HistoricalProjectsService {
         targetEntity: "approved-project-batch",
         targetEntityId: file.originalname,
         username: actor.username,
-        reason: mappedError?.response?.code ?? mappedError?.code ?? mappedError?.message ?? "FAILED"
+        reason: readErrorReason(mappedError)
       }).catch(() => undefined);
       throw mappedError;
     });

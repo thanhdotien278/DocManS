@@ -18,11 +18,13 @@ export default async function ProposalDetailPage({
           { label: "Chi tiết hồ sơ" }
         ]}
       />
-      <PageHeader
-        eyebrow="Chi tiết hồ sơ"
-        title="Hồ sơ đề xuất"
-        description="Thông tin, tài liệu, tiến trình xử lý và lịch sử của hồ sơ đề xuất đề tài."
-      />
+      <div className="inst-detail-page-header">
+        <PageHeader
+          eyebrow="Chi tiết hồ sơ"
+          title="Hồ sơ đề xuất"
+          description="Thông tin, tài liệu, tiến trình xử lý và lịch sử của hồ sơ đề xuất đề tài."
+        />
+      </div>
       <ProposalDetailWorkspace proposalId={id} />
     </>
   );
