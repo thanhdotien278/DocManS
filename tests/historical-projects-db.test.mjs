@@ -251,21 +251,31 @@ test("Epic 23: single historical import, permissions, validation and null propos
   const relatedDocs = new RelatedDocumentsService(db, audit, memoryStorage(), projects);
   const readCheck = await relatedDocs.canReadEntity(f.director, "approved_project", created.id);
   assert.equal(readCheck, true);
-  const docFromCv = await relatedDocs.createDocument(f.cv1, {
-    relatedEntityType: "approved_project",
-    relatedEntityId: retiredPiProject.id,
-    documentType: "QD_GIAO",
-    title: "Quyết định giao đề tài 2018",
-    documentNumber: "18/QD"
-  });
+  const pdfUpload = (name) => {
+    const buffer = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+    return { originalname: name, mimetype: "application/pdf", size: buffer.length, buffer };
+  };
+  const docFromCv = await relatedDocs.createRelatedDocument(
+    f.cv1,
+    {
+      entityType: "approved_project",
+      entityId: retiredPiProject.id,
+      documentKind: "DECISION",
+      title: "Quyết định giao đề tài 2018"
+    },
+    pdfUpload("qd-2018.pdf")
+  );
   assert.equal(docFromCv.canEdit, true);
-  const docFromHead = await relatedDocs.createDocument(f.head, {
-    relatedEntityType: "approved_project",
-    relatedEntityId: retiredPiProject.id,
-    documentType: "BB_NGHIEM_THU",
-    title: "Biên bản nghiệm thu 2018",
-    documentNumber: "19/BB"
-  });
+  const docFromHead = await relatedDocs.createRelatedDocument(
+    f.head,
+    {
+      entityType: "approved_project",
+      entityId: retiredPiProject.id,
+      documentKind: "MINUTES",
+      title: "Biên bản nghiệm thu 2018"
+    },
+    pdfUpload("bb-2018.pdf")
+  );
   assert.equal(docFromHead.canDelete, true);
 
   const crossYear = await historical.createSingle(
