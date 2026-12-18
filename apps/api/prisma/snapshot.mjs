@@ -315,11 +315,28 @@ async function syncMinioSnapshot(resetAll) {
   console.log(`Snapshot MinIO sync: ${uploaded} uploaded (${items.length} total in pack).`);
 }
 
+export function assertSnapshotRestoreAllowed({
+  nodeEnv = process.env.NODE_ENV,
+  hasUsers = false,
+  alreadySeeded = false,
+  resetAll = false
+} = {}) {
+  if (String(nodeEnv ?? "").trim().toLowerCase() === "production") {
+    throw new Error("Refusing to truncate or load demo snapshot when NODE_ENV=production.");
+  }
+  if (!alreadySeeded && hasUsers && !resetAll) {
+    throw new Error("Refusing to truncate non-empty database without explicit SEED_RESET=true.");
+  }
+}
+
 export async function applySnapshotIfAvailable({ databaseUrl, databaseSchema = "public" }) {
+  const resetAll = process.env.SEED_RESET === "true";
+  const isProduction = String(process.env.NODE_ENV ?? "").trim().toLowerCase() === "production";
+  if (isProduction) {
+    assertSnapshotRestoreAllowed({ nodeEnv: process.env.NODE_ENV, resetAll });
+  }
   if (!existsSync(DATA_SNAPSHOT_PATH)) return false;
 
-  const resetAll = process.env.SEED_RESET === "true";
-  const isProduction = process.env.NODE_ENV === "production" && process.env.SEED_DEMO_ACCOUNTS !== "true";
   const client = new pg.Client({
     connectionString: databaseUrl,
     options: `-c search_path=${databaseSchema}`
@@ -332,6 +349,11 @@ export async function applySnapshotIfAvailable({ databaseUrl, databaseSchema = "
       [SNAPSHOT_MARKER_PROPOSAL_ID]
     );
     const alreadySeeded = markerRes.rowCount > 0;
+    const usersRes = await client.query(
+      `SELECT 1 FROM ${qualifiedTable(databaseSchema, "users")} LIMIT 1`
+    );
+    const hasUsers = usersRes.rowCount > 0;
+    assertSnapshotRestoreAllowed({ nodeEnv: process.env.NODE_ENV, hasUsers, alreadySeeded, resetAll });
 
     if (!alreadySeeded || resetAll) {
       let adminPasswordHash = null;
