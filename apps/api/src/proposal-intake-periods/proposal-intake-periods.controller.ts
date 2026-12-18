@@ -1,10 +1,11 @@
 import { FilesInterceptor } from "@nestjs/platform-express";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import { sendObjectContent, type ObjectContentResponse } from "../modules/files/send-object-content.js";
-import { uploadInterceptorOptions } from "../modules/files/upload-limits.js";
+import { maxContentLengthGuard, uploadInterceptorOptions } from "../modules/files/upload-limits.js";
 import type { IntakeTemplateUpload } from "./proposal-intake-periods.service.js";
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UploadedFiles, UseInterceptors, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
 import {
@@ -38,12 +39,14 @@ export class ProposalIntakePeriodsController {
   }
 
   @Post()
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF", "RESEARCH_MANAGEMENT_HEAD"), maxContentLengthGuard())
   @UseInterceptors(FilesInterceptor("files", MAX_TEMPLATE_FILES, TEMPLATE_UPLOAD_OPTIONS))
   async createPeriod(@Req() request: RequestWithCurrentUser, @Body(createProposalIntakePeriodPipe) body: CreateProposalIntakePeriodDto, @UploadedFiles() files: IntakeTemplateUpload[] = []) {
     return { intakePeriod: await this.intakePeriodsService.createPeriod(request.currentUser!, body, files) };
   }
 
   @Patch(":id")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF", "RESEARCH_MANAGEMENT_HEAD"), maxContentLengthGuard())
   @UseInterceptors(FilesInterceptor("files", MAX_TEMPLATE_FILES, TEMPLATE_UPLOAD_OPTIONS))
   async updatePeriod(
     @Req() request: RequestWithCurrentUser,

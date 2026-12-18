@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ApiTags } from "@nestjs/swagger";
+import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { uploadInterceptorOptions } from "../modules/files/upload-limits.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
@@ -71,6 +72,7 @@ export class ApprovedProjectsController {
   }
 
   @Post("historical/excel/preview")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async previewHistoricalExcel(@Req() req: RequestWithCurrentUser, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
     if (!file) throw new BadRequestException({ message: "Chưa chọn tệp Excel tải lên." });
@@ -78,6 +80,7 @@ export class ApprovedProjectsController {
   }
 
   @Post("historical/excel/commit")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async commitHistoricalExcel(@Req() req: RequestWithCurrentUser, @Body("mode") mode?: string, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
     if (!file) throw new BadRequestException({ message: "Chưa chọn tệp Excel tải lên." });
