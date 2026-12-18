@@ -1,5 +1,5 @@
-import { Injectable, Optional, type MessageEvent, type OnModuleDestroy } from "@nestjs/common";
-import { EMPTY, Observable, Subject, catchError, concatMap, defer, filter, interval, map, merge, of, takeUntil } from "rxjs";
+import { HttpException, HttpStatus, Injectable, Optional, type MessageEvent, type OnModuleDestroy } from "@nestjs/common";
+import { EMPTY, Observable, Subject, catchError, concatMap, defer, filter, finalize, interval, map, merge, of, takeUntil } from "rxjs";
 import { ApprovedProjectsService } from "../approved-projects/approved-projects.service.js";
 import { AuditLogService } from "../auth/audit-log.service.js";
 import { AuthService } from "../auth/auth.service.js";
@@ -36,11 +36,20 @@ const MANAGER_ROLES: readonly string[] = [
 ];
 
 const DEFAULT_HEARTBEAT_MS = 25_000;
+const DEFAULT_MAX_STREAMS_PER_USER = 5;
+const DEFAULT_MAX_TOTAL_STREAMS = 500;
+
+function readPositiveLimit(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 @Injectable()
 export class DocumentRealtimeService implements OnModuleDestroy {
   private readonly events$ = new Subject<DocumentRealtimeEnvelope>();
   private readonly destroy$ = new Subject<void>();
+  private readonly activeStreamsByUser = new Map<string, number>();
+  private activeStreams = 0;
   private destroyed = false;
 
   constructor(
@@ -74,6 +83,18 @@ export class DocumentRealtimeService implements OnModuleDestroy {
     }
   }
 
+  private assertStreamCapacity(userId: string) {
+    const maxPerUser = readPositiveLimit(process.env.SSE_MAX_STREAMS_PER_USER, DEFAULT_MAX_STREAMS_PER_USER);
+    const maxTotal = readPositiveLimit(process.env.SSE_MAX_TOTAL_STREAMS, DEFAULT_MAX_TOTAL_STREAMS);
+    const userCount = this.activeStreamsByUser.get(userId) ?? 0;
+    if (userCount >= maxPerUser || this.activeStreams >= maxTotal) {
+      throw new HttpException(
+        { message: "Quá nhiều kết nối thông báo thời gian thực. Vui lòng đóng bớt tab và thử lại." },
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+  }
+
   streamForUser(
     actor: SafeUserContext,
     heartbeatMs = DEFAULT_HEARTBEAT_MS,
@@ -83,64 +104,85 @@ export class DocumentRealtimeService implements OnModuleDestroy {
       return EMPTY;
     }
 
-    const streamClose$ = new Subject<void>();
-    const closeStream = () => {
-      streamClose$.next();
-      streamClose$.complete();
-    };
+    // Kiểm tra trước khi trả Observable để NestJS @Sse trả HTTP 429 thay vì mở header event-stream rồi ngắt.
+    this.assertStreamCapacity(actor.id);
 
-    const connected$ = defer(() =>
-      of<MessageEvent>({
-        type: "connected",
-        data: { connectedAt: new Date().toISOString() }
-      })
-    );
+    return defer(() => {
+      this.assertStreamCapacity(actor.id);
+      this.activeStreams += 1;
+      this.activeStreamsByUser.set(actor.id, (this.activeStreamsByUser.get(actor.id) ?? 0) + 1);
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        this.activeStreams = Math.max(0, this.activeStreams - 1);
+        const remaining = (this.activeStreamsByUser.get(actor.id) ?? 1) - 1;
+        if (remaining > 0) this.activeStreamsByUser.set(actor.id, remaining);
+        else this.activeStreamsByUser.delete(actor.id);
+      };
 
-    const heartbeat$ =
-      heartbeatMs > 0
-        ? interval(heartbeatMs).pipe(
-            concatMap(async (): Promise<MessageEvent | null> => {
-              if (sessionToken) {
-                const live = await this.resolveCurrentActor(actor, sessionToken).catch(() => null);
-                if (!live) {
-                  closeStream();
-                  return null;
+      const streamClose$ = new Subject<void>();
+      const closeStream = () => {
+        streamClose$.next();
+        streamClose$.complete();
+      };
+
+      const connected$ = defer(() =>
+        of<MessageEvent>({
+          type: "connected",
+          data: { connectedAt: new Date().toISOString() }
+        })
+      );
+
+      const heartbeat$ =
+        heartbeatMs > 0
+          ? interval(heartbeatMs).pipe(
+              concatMap(async (): Promise<MessageEvent | null> => {
+                if (sessionToken) {
+                  const live = await this.resolveCurrentActor(actor, sessionToken).catch(() => null);
+                  if (!live) {
+                    closeStream();
+                    return null;
+                  }
                 }
-              }
-              return {
-                type: "heartbeat",
-                data: { ts: new Date().toISOString() }
-              };
-            }),
-            filter((msg): msg is MessageEvent => msg !== null)
-          )
-        : EMPTY;
+                return {
+                  type: "heartbeat",
+                  data: { ts: new Date().toISOString() }
+                };
+              }),
+              filter((msg): msg is MessageEvent => msg !== null)
+            )
+          : EMPTY;
 
-    const events$ = this.events$.pipe(
-      concatMap(async (envelope) => {
-        try {
-          const result = await this.evaluateDelivery(actor, envelope, sessionToken);
-          if (result.sessionInvalid) {
-            closeStream();
+      const events$ = this.events$.pipe(
+        concatMap(async (envelope) => {
+          try {
+            const result = await this.evaluateDelivery(actor, envelope, sessionToken);
+            if (result.sessionInvalid) {
+              closeStream();
+              return null;
+            }
+            return result.allowed ? result.event : null;
+          } catch {
             return null;
           }
-          return result.allowed ? result.event : null;
-        } catch {
-          return null;
-        }
-      }),
-      filter((event): event is DocumentRealtimeEvent => event !== null),
-      map(
-        (event): MessageEvent => ({
-          type: event.type,
-          id: event.eventId,
-          data: event
-        })
-      ),
-      catchError(() => EMPTY)
-    );
+        }),
+        filter((event): event is DocumentRealtimeEvent => event !== null),
+        map(
+          (event): MessageEvent => ({
+            type: event.type,
+            id: event.eventId,
+            data: event
+          })
+        ),
+        catchError(() => EMPTY)
+      );
 
-    return merge(connected$, heartbeat$, events$).pipe(takeUntil(merge(this.destroy$, streamClose$)));
+      return merge(connected$, heartbeat$, events$).pipe(
+        takeUntil(merge(this.destroy$, streamClose$)),
+        finalize(release)
+      );
+    });
   }
 
   async canDeliverTo(actor: SafeUserContext, envelope: DocumentRealtimeEnvelope): Promise<boolean> {
