@@ -175,7 +175,7 @@ export class ProposalDecisionsService {
     assertApprovalAuthority(actor);
     await assertCanReadEvaluation(this.prisma, actor, proposal);
     assertProposalStatus(proposal, DECIDABLE_STATUSES, "Chỉ hồ sơ ở trạng thái chờ phê duyệt mới được quyết định.");
-    await assertReadyForLeadership(this.prisma as never, actor, decisionKey(proposalId));
+    await assertReadyForLeadership(this.prisma, actor, decisionKey(proposalId));
 
     const conflict = await this.resolveDecisionConflict(actor, proposal);
     if (conflict.conflicted) {
