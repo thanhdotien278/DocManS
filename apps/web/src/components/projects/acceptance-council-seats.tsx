@@ -6,7 +6,6 @@ import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
 import { INVITATION_STATUS_LABELS, listMyAcceptanceSeats, projectStatusLabel, type AcceptanceCouncilSeat } from "@/lib/projects-api";
 
-/** Ghế hội đồng nghiệm thu (đang mời/đã nhận lời) của người xem; rỗng thì ẩn, lỗi thì báo một dòng. */
 export function AcceptanceCouncilSeats() {
   const { t, tf } = useI18n();
   const [seats, setSeats] = useState<AcceptanceCouncilSeat[]>([]);

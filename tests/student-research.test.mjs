@@ -10,13 +10,11 @@ import { fileBytes } from "./helpers/file-bytes.mjs";
 const DAY = 24 * 60 * 60 * 1000;
 const user = (id, systemRole, extra = {}) => ({ id, username: id, usernameKey: id, displayName: id, status: "active", systemRole, unit: "", credentialEmail: `${id}@docmans.test`, organizationScopes: [], ...extra });
 
-// Fake Prisma trong bộ nhớ, chỉ đủ cho các truy vấn của StudentResearchService.
 function createWorld() {
   const db = {
     clock: new Date("2026-11-17T03:00:00Z"),
     users: [user("tp", "RESEARCH_MANAGEMENT_HEAD"), user("tb", "RESEARCH_BOARD_HEAD"), user("cv1", "RESEARCH_MANAGEMENT_STAFF"), user("cv2", "RESEARCH_MANAGEMENT_STAFF"), user("ncv", "RESEARCHER_INTERNAL_USER"),
       ...["sv1", "sv2", "sv3", "sv4", "sv5"].map((id) => user(id, "STUDENT_USER"))],
-    // sv1–sv4 đã đủ hồ sơ; sv5 vừa đăng ký nên chưa có hồ sơ. Mọi sinh viên đều có Hệ chính.
     studentProfiles: ["sv1", "sv2", "sv3", "sv4"].map((userId) => ({ id: `profile-${userId}`, userId, studentCode: userId.toUpperCase(), className: "DH55A", phone: "0912345678", previousSemesterScore: 8 })),
     scopes: ["sv1", "sv2", "sv3", "sv4", "sv5"].map((userId) => ({ userId, organizationUnitId: "he-1", isPrimary: true })),
     periods: [], topics: [], members: [], files: [], audits: [], sent: []
@@ -33,7 +31,6 @@ function createWorld() {
   };
   const fileMatches = (file, where) => Object.entries(where).every(([key, value]) => key === "OR" ? value.some((clause) => fileMatches(file, clause)) : value && typeof value === "object" && "in" in value ? value.in.includes(file[key]) : file[key] === value);
   const prisma = {
-    // Rollback như giao dịch thật để bước lỗi giữa chừng không để lại dữ liệu.
     async $transaction(work) {
       const snapshot = structuredClone({ periods: db.periods, topics: db.topics, members: db.members, files: db.files });
       try { return await work(prisma); } catch (error) { Object.assign(db, snapshot); throw error; }
@@ -172,7 +169,6 @@ describe("Sinh viên NCKH", () => {
     assert.equal(studentProfilePipe.transform(valid).studentCode, "SV001");
     for (const bad of [{ studentCode: "" }, { studentCode: "SV 1" }, { className: "" }, { phone: "abc" }, { previousSemesterScore: 10.5 }, { previousSemesterScore: 8.255 }, { previousSemesterScore: "8" }]) assert.throws(() => studentProfilePipe.transform({ ...valid, ...bad }), { name: "BadRequestException" });
     await assert.rejects(() => service.saveProfile(as("sv5"), studentProfilePipe.transform({ ...valid, studentCode: "sv2" })), { status: 409 });
-    // Sinh viên sửa lại chính hồ sơ của mình với cùng mã SV thì không bị coi là trùng.
     await service.saveProfile(as("sv2"), studentProfilePipe.transform({ ...valid, studentCode: "sv2" }));
   });
 
@@ -190,7 +186,6 @@ describe("Sinh viên NCKH", () => {
     const invitation = db.members.find((member) => member.invitedEmail);
     await assert.rejects(() => service.removeMember(as("sv1"), topicId, db.members[0].id), { status: 400 });
     await service.removeMember(as("sv1"), topicId, invitation.id);
-    // Thành viên tự rời nhóm được; người ngoài nhóm thì không.
     const joined = db.members.find((member) => member.userId === "sv2");
     await assert.rejects(() => service.removeMember(as("sv4"), topicId, joined.id), { status: 403 });
     await service.removeMember(as("sv2"), topicId, joined.id);
@@ -243,7 +238,6 @@ describe("Sinh viên NCKH", () => {
     await assert.rejects(() => service.updatePeriod(as("tp"), periodId, { maxMembers: 2 }), { status: 403 });
     await service.updatePeriod(as("tp"), periodId, { submissionDeadline: later });
     await service.uploadTopicFile(as("sv1"), topicId, "SUMMARY_REPORT", upload());
-    // overview đọc giờ hệ thống thật: đưa hạn về quá khứ để xem trạng thái khoá.
     db.periods[0].submissionDeadline = new Date(0);
     const view = (await service.overview(as("sv1"))).topics[0];
     assert.deepEqual([view.locked, view.capabilities.canUploadReports, view.capabilities.canEdit], [true, false, false]);

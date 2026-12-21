@@ -50,7 +50,6 @@ function MemberSearch({ index, onSelect, onManual }: { index: number; onSelect: 
       setOpen(true);
       setActive((current) => (current <= 0 ? items.length - 1 : current - 1));
     } else if (event.key === "Enter") {
-      // Never let Enter in the search box submit the enclosing proposal form.
       event.preventDefault();
       if (expanded && active >= 0) choose(items[active]!);
     } else if (event.key === "Escape") {
@@ -104,7 +103,6 @@ export function ProposalMembersEditor({ members, disabled = false, onChange }: {
 
   return <fieldset disabled={disabled} style={{ border: 0, padding: 0, minWidth: 0, gridColumn: "1 / -1" }}><legend>{t("Thư ký và thành viên team")}</legend>
     {members.map((member, index) => {
-      // Catalog rows and legacy rows with a linked account keep their identity; only "Đổi người" clears it.
       const linked = Boolean(member.researcherProfileId || member.userId);
       const manual = !linked && Boolean(member.manual || member.name || member.organization);
       return <div className="form-grid two" key={member.id ?? index}>

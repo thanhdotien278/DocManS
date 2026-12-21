@@ -21,10 +21,6 @@ export function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
-/**
- * Liên kết tuyệt đối cho email. Gốc lấy từ APP_BASE_URL, nếu không có thì từ ACCOUNT_LOGIN_URL.
- * Chỉ nhận đường dẫn nội bộ bắt đầu bằng "/"; thiếu cấu hình thì trả chuỗi rỗng.
- */
 export function absoluteLink(link: string | undefined, env: Record<string, string | undefined> = process.env) {
   if (!link || !link.startsWith("/") || link.startsWith("//")) return "";
   const bases: string[] = [];
@@ -44,7 +40,6 @@ export function absoluteLink(link: string | undefined, env: Record<string, strin
 
 export type NotificationEvent = {
   userIds: Array<string | null | undefined>;
-  /** Người thực hiện và người không được nhận (tác giả, người xung đột...). */
   exclude?: Array<string | null | undefined>;
   type: string;
   title: string;
@@ -55,10 +50,6 @@ export type NotificationEvent = {
   idempotencyKey: string;
 };
 
-/**
- * Ghi thông báo trong transaction nghiệp vụ của caller (Story 11.1): lỗi ở đây rollback cả thao tác.
- * Chỉ tài khoản đang hoạt động; trùng `(userId, idempotencyKey)` bị bỏ qua.
- */
 export async function notifyUsers(tx: Prisma.TransactionClient, event: NotificationEvent) {
   const excluded = new Set(event.exclude?.filter(Boolean));
   const ids = [...new Set(event.userIds.filter((id): id is string => Boolean(id) && !excluded.has(id!)))];

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import { sendObjectContent } from "../modules/files/send-object-content.js";
@@ -87,7 +88,6 @@ export class ConferencesController {
   @Get("officer-candidates")
   async officerCandidates(@Req() req: RequestWithCurrentUser) { return { users: await this.conferences.officerCandidates(req.currentUser!) }; }
 
-  /** Thống kê hội nghị trong phạm vi người xem: ?year=&hostUnitId=&level= (unitId cũng nhận, theo dashboard). */
   @Get("stats")
   async stats(@Req() req: RequestWithCurrentUser, @Query() query: Record<string, unknown>) { return this.conferences.stats(req.currentUser!, readStatsFilters(query)); }
 
@@ -136,6 +136,7 @@ export class ConferencesController {
   async addInvitations(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(createInvitationsPipe) body: InvitationInputDto[]) { return this.invitations.addInvitations(req.currentUser!, id, body); }
 
   @Post(":id/invitations/import")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async importInvitations(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @UploadedFile() file?: UploadedSheet) { return this.invitations.importInvitations(req.currentUser!, id, file); }
 
@@ -149,7 +150,6 @@ export class ConferencesController {
   async sendMailing(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(sendMailingPipe) body: SendMailingDto) { return this.invitations.sendMailing(req.currentUser!, id, body); }
 }
 
-/** Chương trình chi tiết và kỷ yếu (Đợt 2). */
 @Controller("api/v1/conferences/:id")
 @UseGuards(SessionAuthGuard)
 @ApiTags("Conference Program")
@@ -180,11 +180,11 @@ export class ConferenceProgramController {
   @Post("program/publish")
   async publish(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body(publishProgramPipe) body: PublishProgramDto) { return this.program.publish(req.currentUser!, id, body); }
 
-  /** Chương trình đã chốt và kỷ yếu mới nhất (khách mời đã nhận lời, người quản lý). */
   @Get("published")
   async published(@Req() req: RequestWithCurrentUser, @Param("id") id: string) { return this.program.publishedForViewer(req.currentUser!, id); }
 
   @Post("proceedings")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF"))
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async uploadProceedings(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body() body: Record<string, unknown>, @UploadedFile() file?: UploadedProceedingsFile) {
     return this.program.uploadProceedings(req.currentUser!, id, readProceedingsInput(body), file);
@@ -222,7 +222,6 @@ export class MyConferencesController {
 export class ConferencePapersController {
   constructor(private readonly papers: ConferencePapersService) {}
 
-  /** Nộp tóm tắt hoặc toàn văn (multipart: kind, version, title, abstractText, authors, file). */
   @Post(":id/submissions")
   @UseInterceptors(FileInterceptor("file", uploadInterceptorOptions()))
   async submit(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Body() body: Record<string, unknown>, @UploadedFile() file?: UploadedPaperFile) {
@@ -245,10 +244,6 @@ export class ConferencePapersController {
   }
 }
 
-/**
- * Đường link trong thư mời: không cần đăng nhập. Mã nằm sau dấu # của trang (trình duyệt không gửi lên máy chủ) và đi
- * trong thân yêu cầu API, nên không nằm trong nhật ký truy cập.
- */
 @Controller("api/v1/public/conference-invitations")
 @ApiTags("Conference Invitations (Public)")
 export class PublicConferenceInvitationsController {

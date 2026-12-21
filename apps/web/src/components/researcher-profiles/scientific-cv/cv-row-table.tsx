@@ -5,20 +5,16 @@ import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
 
-// The API only accepts http(s) or site-relative links; a bare host like "tinhte.vn" gets https:// instead of failing the whole save.
 export const withScheme = (value: string) => { const v = value.trim(); return v && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(v) ? `https://${v}` : v; };
 export const SAFE_LINK = /^(https?:\/\/|\/(?!\/))/i;
 
 export type CvRowColumn<Row extends object> = {
   key: keyof Row & string;
   label: string;
-  /** Table header when it differs from the Drawer label (defaults to the label without " *"). */
   header?: string;
   type?: "text" | "number" | "date" | "textarea" | "url";
   required?: boolean;
-  /** false: the field is edited in the Drawer only. */
   table?: false;
-  /** Custom table cell, e.g. a merged year range. */
   cell?: (row: Row) => ReactNode;
   placeholder?: string;
   options?: Array<{ value: string; label: string }>;
@@ -36,7 +32,6 @@ export function CvDrawer({ label, dirty, onSave, onClose, commitLabel = "LÆ°u lÃ
   const [discarding, setDiscarding] = useState(false);
   const requestClose = () => { if (dirty) setDiscarding(true); else onClose(); };
   return <Dialog className="form-dialog cv-drawer-dialog" label={t(label)} onClose={requestClose} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } }}>
-    {/* No form element: the Drawer sits inside the CV/profile form, so Enter must never reach it. Inputs that handle Enter themselves call preventDefault first. */}
     <div className="section-card" role="group" aria-label={t(label)} onKeyDown={(event) => {
       if (event.isDefaultPrevented() || event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
       event.preventDefault();
@@ -80,7 +75,6 @@ export function CvDeleteDialog({ label, text, onCancel, onConfirm }: { label: st
 type CvRowTableProps<Row extends object> = {
   name: string;
   title: string;
-  /** h4 when the table sits under another heading inside the same section. */
   heading?: "h3" | "h4";
   hint?: string;
   rows: Row[];
@@ -90,7 +84,6 @@ type CvRowTableProps<Row extends object> = {
   editable: boolean;
   error?: string;
   canDelete?: (row: Row) => boolean;
-  /** Cross-field rules; returns messages keyed by field. */
   validate?: (row: Row) => Partial<Record<keyof Row & string, string>>;
   addLabel?: string;
   emptyMessage?: string;
@@ -117,7 +110,6 @@ export function CvRowTable<Row extends object>({ name, title, heading: Heading =
 
   function save() {
     if (!drawer) return;
-    // Only fields the user changed are written, so an unchanged save leaves the row (and hidden fields) identical.
     const changed: Record<string, string | number | null> = {};
     for (const column of columns) {
       if (form[column.key] === drawer.initial[column.key]) continue;
@@ -149,7 +141,6 @@ export function CvRowTable<Row extends object>({ name, title, heading: Heading =
     const fieldId = id(column.key);
     const props = { id: fieldId, value: form[column.key] ?? "", "aria-required": column.required || undefined, "aria-invalid": !!errors[column.key], "aria-describedby": errors[column.key] ? `${fieldId}-error` : undefined };
     const initial = drawer?.initial[column.key] ?? "";
-    // A saved value outside the option list (legacy data) stays selectable.
     const options = column.options && initial && !column.options.some((option) => option.value === initial) ? [...column.options, { value: initial, label: initial }] : column.options;
     return <div className="field" key={column.key}>
       <label htmlFor={fieldId}>{t(column.label)}</label>

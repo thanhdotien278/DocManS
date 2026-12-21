@@ -34,10 +34,6 @@ type MinutesFile = { id: string; fileName: string; createdAt: string; canDelete:
 
 function date(value?: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value)) : "—"; }
 
-/**
- * Hội đồng nghiệm thu (Story 6.9 phần 2). Chỉ gọi `GET :id/acceptance-council` nên người chỉ có ghế (đơn vị khác) vẫn mở được.
- * Mọi nút theo `allowedActions`/`blockedActions` của view; nút bị khóa hiện lý do của backend.
- */
 export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
   const { account } = useSession();
   const { t, tf } = useI18n();
@@ -66,7 +62,6 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
   const statusRef = useRef<HTMLParagraphElement>(null);
 
   const can = (action: string) => !!view?.allowedActions.includes(`acceptance-council.${action}`);
-  // Nút bị khóa chỉ hiện khi người xem có quyền nhưng sai trạng thái; ACTION_NOT_GRANTED thì ẩn hẳn.
   const lockedReason = (action: string) => view?.blockedActions.find((item) => item.action === `acceptance-council.${action}` && item.code !== "ACTION_NOT_GRANTED")?.reason ?? "";
 
   async function refresh() {
@@ -75,9 +70,7 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
       setView(next);
       setStale(false);
       setState("ready");
-      // Biên bản chỉ cần cho chủ tịch; danh sách tệp lấy từ hồ sơ nghiệm thu (chủ tịch đọc được sau khi thành lập).
       if (next.establishedAt && !next.result && next.allowedActions.includes("acceptance-council.record-result")) {
-        // Lỗi tải hồ sơ: giữ danh sách cũ và báo ngay tại khu biên bản.
         try {
           const dossier = await getAcceptanceDossier(projectId);
           setMinutes(dossier.dossier?.files.filter((file) => file.filePurpose === ACCEPTANCE_MINUTES) ?? []);
@@ -97,14 +90,12 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
   useEffect(() => { void refresh(); }, [projectId]);
 
   const live = view?.members.filter((row) => row.invitationStatus !== "revoked") ?? [];
-  // Đếm cả hàng đã từ chối (chưa thu hồi) như backend, nếu không lời mời sẽ bị COUNCIL_POSITION_FULL.
   const openRoles = view ? ACCEPTANCE_COUNCIL_ROLES.filter((item) => live.filter((row) => row.councilRole === item).length < view.config.structure[item]) : [];
   const forming = !!view && view.projectStatus === "pending_acceptance" && !view.establishedAt && view.approval?.status !== "PENDING";
   const canInvite = forming && can("invite");
   const activeRole = openRoles.includes(role as AcceptanceCouncilRole) ? role : "";
   const inviteBlocked = !activeRole ? t("Chọn vị trí còn trống để mời.") : !userId ? t("Chọn người được mời.") : "";
 
-  // Tìm ứng viên, debounce 300 ms; bỏ kết quả của request cũ.
   useEffect(() => {
     if (!canInvite || !activeRole) { setCandidates([]); setCandidateState("idle"); return; }
     const seq = ++requestSeq.current;
@@ -117,7 +108,6 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
     return () => window.clearTimeout(timer);
   }, [projectId, canInvite, activeRole, query, live.length]);
 
-  // Nút vừa bấm thường biến mất sau khi tải lại view; đưa focus về thông báo để người dùng bàn phím không bị đẩy về đầu trang.
   useEffect(() => {
     if ((message || state === "declined") && document.activeElement === document.body) statusRef.current?.focus();
   }, [message, state, view]);
@@ -174,13 +164,11 @@ export function AcceptanceCouncilPanel({ projectId }: { projectId: string }) {
       else if (dialog.type === "sign" || dialog.type === "reject") await decideAcceptanceCouncil(projectId, dialog.type === "sign" ? "approve" : "reject", reason, version, dialog.type === "sign" ? decisionNumber : undefined);
       else await recordAcceptanceResult(projectId, outcome as "accepted" | "failed", comment.trim(), version);
     } catch (thrown) {
-      // Lỗi cần hiện ngoài dialog (tải lại, danh sách thiếu) thì đóng dialog; lỗi khác hiện trong dialog.
       const code = (thrown as ApiError)?.code;
       if (code === "CONTEXT_VERSION_MISMATCH" || code === "COUNCIL_NOT_READY" || code === "READINESS_INCOMPLETE") { setDialog(null); fail(thrown); return; }
       throw thrown;
     }
     setDialog(null);
-    // Từ chối xong người xem mất ghế: không tải lại view (sẽ 403).
     if (dialog.type === "decline") { setState("declined"); return; }
     setError(""); setDetails([]); setStale(false);
     setMessage(done);

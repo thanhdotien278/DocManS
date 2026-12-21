@@ -1,7 +1,6 @@
 import { apiFetch } from "@/lib/csrf";
 import { getApiBaseUrl } from "@/lib/session";
 
-/** Thông báo trong ứng dụng (Story 11.1). Backend đã lọc theo quyền hiện hành; link chỉ để điều hướng. */
 export type UserNotification = {
   id: string;
   type: string;
@@ -14,7 +13,6 @@ export type UserNotification = {
 
 export type NotificationList = { notifications: UserNotification[]; unreadCount: number };
 
-/** Phát sau khi đánh dấu đã đọc để chuông và trang thông báo cùng tải lại. */
 export const NOTIFICATIONS_CHANGED_EVENT = "notifications-changed";
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {

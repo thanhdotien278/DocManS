@@ -59,7 +59,6 @@ export class AuditLogService {
     };
   }
 
-  /** Trang 100 dòng mới nhất; `offset` để xem các dòng cũ hơn. */
   async list(offset = 0): Promise<AuditLogRecord[]> {
     const records = await this.prisma.auditLog.findMany({
       orderBy: { timestamp: "desc" },

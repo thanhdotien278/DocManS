@@ -84,7 +84,7 @@ export function ProgressReportPanel() {
     try {
       const [data, projects] = await Promise.all([loadResearchProposals(), listProjects().catch(() => [] as ProjectRecord[])]);
       setProposals(data);
-      setProjectsByProposal(new Map(projects.map((project) => [project.proposalId, project])));
+      setProjectsByProposal(new Map(projects.flatMap((project) => project.proposalId ? [[project.proposalId, project] as const] : [])));
       setState("ready");
     } catch {
       setState("error");

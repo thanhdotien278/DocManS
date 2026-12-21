@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LogoutButton } from "@/components/auth/logout-button";
@@ -12,17 +12,33 @@ import { LanguageSwitch, useI18n } from "@/lib/i18n";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { NavLink } from "@/components/layout/nav-link";
 import { NotificationBell } from "@/components/layout/notification-bell";
-import { SectionNav } from "@/components/layout/section-nav";
-import { getNavigationGroups, getNavigationItems } from "@/lib/navigation";
+import { getInstitutionalNavigation, getNavigationItems } from "@/lib/navigation";
 import { getApiBaseUrl, PUBLIC_ROUTES } from "@/lib/session";
 import { useUiTheme } from "@/lib/ui-theme";
+
+const SIDEBAR_STORAGE_KEY = "docmans.sidebar.collapsed";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { account, isLoading } = useSession();
-  const theme = useUiTheme();
   const { t } = useI18n();
+  const uiTheme = useUiTheme();
+  const isInstitutional = uiTheme === "institutional";
   const userMenuRef = useRef<HTMLDetailsElement>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    setMobileSidebarOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const closeOutside = (event: MouseEvent) => {
@@ -31,8 +47,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && userMenuRef.current?.open) {
-        userMenuRef.current.open = false;
+      if (event.key === "Escape") {
+        if (userMenuRef.current?.open) userMenuRef.current.open = false;
+        setMobileSidebarOpen(false);
       }
     };
     document.addEventListener("mousedown", closeOutside);
@@ -42,6 +59,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, []);
+
+  function handleToggleSidebar() {
+    if (typeof window !== "undefined" && window.innerWidth <= 980) {
+      setMobileSidebarOpen((open) => !open);
+      return;
+    }
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   if (PUBLIC_ROUTES.includes(pathname)) {
     return <>{children}</>;
@@ -58,20 +91,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (account.mustChangePassword) return <main className="content" id="main-content" tabIndex={-1}><p role="status">{t("Bạn phải đổi mật khẩu tạm thời trước khi tiếp tục.")}</p>{pathname === "/change-password" ? children : <a href="/change-password">{t("Đổi mật khẩu")}</a>}<LogoutButton /></main>;
 
   const navigationItems = getNavigationItems(account.systemRole);
-  const navigationGroups = getNavigationGroups(theme, account.systemRole);
+  const institutionalGroups = isInstitutional ? getInstitutionalNavigation(account.systemRole) : [];
+  const hasMyProfile = navigationItems.some((item) => item.href === "/my-profile");
 
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">{t("Đến nội dung chính")}</a>
       <header className="topbar">
         <div className="topbar-row topbar-row-main">
-          <Link className="topbar-brand" href={account.systemRole === "STUDENT_USER" ? "/student-research" : "/dashboard"} aria-label={t("Hệ thống quản lý nghiên cứu khoa học")}>
-            <BrandMark />
-            <div>
-              <strong>{t("HỆ THỐNG QUẢN LÝ NGHIÊN CỨU KHOA HỌC, CÔNG NGHỆ VÀ ĐỔI MỚI SÁNG TẠO")}</strong>
-              <span>{INSTITUTION_NAME}</span>
-            </div>
-          </Link>
+          <div className="topbar-brand-group">
+            {isInstitutional ? (
+              <button
+                className="sidebar-toggle"
+                type="button"
+                aria-label={t("Thu gọn hoặc mở rộng menu trái")}
+                aria-expanded={!sidebarCollapsed}
+                onClick={handleToggleSidebar}
+              >
+                <Menu size={20} aria-hidden="true" />
+              </button>
+            ) : null}
+            <Link className="topbar-brand" href={account.systemRole === "STUDENT_USER" ? "/student-research" : "/dashboard"} aria-label={t("Hệ thống quản lý nghiên cứu khoa học")}>
+              <BrandMark />
+              <div>
+                <strong>{t("HỆ THỐNG QUẢN LÝ NGHIÊN CỨU KHOA HỌC, CÔNG NGHỆ VÀ ĐỔI MỚI SÁNG TẠO")}</strong>
+                <span>{INSTITUTION_NAME}</span>
+              </div>
+            </Link>
+          </div>
           <div className="topbar-actions">
             <LanguageSwitch />
             <NotificationBell />
@@ -80,7 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {account.researcherProfileId ? <HeaderAvatar initials={account.initials} /> : <span className="avatar">{account.initials}</span>}
                 <div>
                   <span className="user-name">{account.name}</span>
-                  <span className="user-role">{navigationGroups ? `${account.systemRoleLabel} · ${account.unit}` : account.unit}</span>
+                  <span className="user-role">{account.unit}</span>
                 </div>
                 <ChevronDown className="user-caret" size={16} aria-hidden="true" />
               </summary>
@@ -92,6 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {position}
                   </p>
                 ))}
+                {hasMyProfile ? <Link className="button" href="/my-profile">{t("Lý lịch khoa học")}</Link> : null}
                 <a className="button" href="/change-password">{t("Đổi mật khẩu")}</a>
                 <LogoutButton />
               </div>
@@ -99,21 +147,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <MobileNav />
           </div>
         </div>
-        <nav className="topbar-row topbar-nav" aria-label={t("Điều hướng chính")}>
-          {navigationGroups
-            ? navigationGroups.map((group) => (
-              <div className="nav-group" key={group.title}>
-                <p className="nav-group-title">{t(group.title)}</p>
-                {group.items.map((item) => <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} />)}
-              </div>
-            ))
-            : navigationItems.map((item) => <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} />)}
-        </nav>
+        {!isInstitutional ? (
+          <nav className="topbar-row topbar-nav" aria-label={t("Điều hướng chính")}>
+            {navigationItems.map((item) => <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} />)}
+          </nav>
+        ) : null}
       </header>
-      <main className="content" id="main-content" tabIndex={-1}>
-        {theme === "workspace" || theme === "clarity" ? <SectionNav /> : null}
-        {children}
-      </main>
+      <div
+        className={
+          isInstitutional
+            ? `inst-app-body${sidebarCollapsed ? " is-collapsed" : ""}${mobileSidebarOpen ? " is-mobile-open" : ""}`
+            : "classic-app-body"
+        }
+      >
+        {isInstitutional && mobileSidebarOpen ? (
+          <div className="inst-sidebar-backdrop" aria-hidden="true" onClick={() => setMobileSidebarOpen(false)} />
+        ) : null}
+        {isInstitutional ? (
+          <aside className="inst-sidebar" aria-label={t("Điều hướng chính")}>
+            {institutionalGroups.map((group) => (
+              <div className="inst-nav-group" key={group.id}>
+                <p className="inst-nav-group-label">{t(group.label)}</p>
+                <div className="inst-nav-list">
+                  {group.items.map((item) => (
+                    <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </aside>
+        ) : null}
+        <main className="content" id="main-content" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
@@ -133,7 +200,7 @@ function HeaderAvatar({ initials }: { initials: string }) {
   return <span className="avatar"><img src={`${getApiBaseUrl()}/researcher-profiles/my-profile/avatar?v=${version}`} alt="" onError={() => setFailed(true)} /></span>;
 }
 
-export function BrandMark() {
+function BrandMark() {
   return (
     <div className="brand-mark">
       <Image src="/logo.png" alt={INSTITUTION_NAME} width={42} height={43} priority />

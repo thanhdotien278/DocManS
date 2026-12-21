@@ -51,7 +51,6 @@ type IntakePeriodRecord = {
 type OfficerNameRow = { id: string; displayName: string; researcherProfile?: { fullName: string } | null };
 const OFFICER_NAME_SELECT = { id: true, displayName: true, researcherProfile: { select: { fullName: true } } };
 const PERIOD_INCLUDE = { responsibleOfficer: { select: OFFICER_NAME_SELECT } };
-// Tên hiển thị lấy từ hồ sơ khoa học như các màn hồ sơ đề xuất.
 const officerName = (user: OfficerNameRow | null | undefined) => user?.researcherProfile?.fullName || user?.displayName || "";
 
 @Injectable()
@@ -69,7 +68,6 @@ export class ProposalIntakePeriodsService {
     const uploadedKeys: string[] = [];
     try {
       return await runProposalMutation(this.prisma, actor, null, undefined, async (tx, currentActor) => {
-        // Kiểm tra quyền trước khi khóa/đọc đợt để actor không có quyền không nhận 404/409 làm lộ đợt.
         assertCanManageIntakePeriods(currentActor);
         if (periodId) {
           await tx.$queryRaw`SELECT id FROM proposal_intake_periods WHERE id = ${periodId} FOR UPDATE`;
@@ -84,7 +82,6 @@ export class ProposalIntakePeriodsService {
       });
     } catch (error) {
       await Promise.allSettled(uploadedKeys.map((key) => this.storage.deleteObject(key)));
-      // Giao dịch đã rollback nên audit từ chối phải ghi ngoài giao dịch.
       if (error instanceof ForbiddenException) {
         await this.auditLog.record({ action, result: "failure", actorId: actor.id, targetEntity: "proposal-intake-period", targetEntityId: periodId ?? undefined, username: actor.username, reason: String((error.getResponse() as { code?: unknown })?.code ?? "ACTION_NOT_GRANTED") }).catch(() => undefined);
       }
@@ -161,7 +158,6 @@ export class ProposalIntakePeriodsService {
     return users.map((user) => ({ id: user.id, displayName: officerName(user) })).sort((a, b) => a.displayName.localeCompare(b.displayName, "vi") || a.id.localeCompare(b.id));
   }
 
-  /** undefined = không đổi. Chỉ TP được đổi; CV gửi giá trị khác hiện tại bị 403. */
   private async readResponsibleOfficer(actor: SafeUserContext, value: unknown, current: string | null, status: string) {
     if (value === undefined) return undefined;
     const next = readOptionalText(value, "responsibleOfficerUserId", 120) ?? null;
@@ -176,12 +172,10 @@ export class ProposalIntakePeriodsService {
     return next;
   }
 
-  /** Quyết định 2026-11-01: chuyển hồ sơ đã nộp đang do CV cũ của đợt phụ trách hoặc chưa có CV; hồ sơ giao riêng giữ nguyên. */
   private async transferProposalOfficers(actor: SafeUserContext, periodId: string, oldOfficerUserId: string | null, newOfficerUserId: string) {
     await this.prisma.$queryRaw`SELECT id FROM research_proposals WHERE intake_period_id = ${periodId} FOR UPDATE`;
     const now = await readTransactionClockV1(this.prisma);
     const officers = new ProposalManagementOfficerService(this.prisma);
-    // Hồ sơ nháp không có CV (Story 4.2); hồ sơ đã kết thúc giữ CV cũ (người dùng chốt 2026-11-02).
     const proposals = await this.prisma.researchProposal.findMany({ where: { intakePeriodId: periodId, status: { notIn: [PROPOSAL_STATUS.draft, PROPOSAL_STATUS.approved, PROPOSAL_STATUS.rejected] } }, select: { id: true } });
     const moved: string[] = [];
     for (const { id } of proposals) {
@@ -362,7 +356,6 @@ export class ProposalIntakePeriodsService {
       throw new BadRequestException({ message: "Cần cấu hình danh sách tệp bắt buộc trước khi mở đợt tiếp nhận." });
     }
 
-    // D-038: đợt mở luôn có CV. TP phải chọn trước; CV mở đợt chưa có CV thì thành CV của đợt.
     const selfAssign = !existing.responsibleOfficerUserId;
     if (selfAssign && isResearchManagementHead(actor)) throw new BadRequestException({ message: "Cần chọn chuyên viên phụ trách trước khi mở đợt." });
     if (!selfAssign && !(await this.prisma.user.findFirst({ where: { id: existing.responsibleOfficerUserId!, status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF" }, select: { id: true } }))) {
@@ -482,7 +475,6 @@ export class ProposalIntakePeriodsService {
       status: this.effectiveStatus(period),
       applicableOrganizationUnitId: period.applicableOrganizationUnitId ?? "",
       requiredPackage: normalizeRequiredPackage(period.requiredPackage),
-      // Chỉ phòng QLKH thấy CV của đợt; hiển thị cho PI thuộc phần việc khác.
       responsibleOfficer: isResearchManagement(actor) && period.responsibleOfficerUserId ? { userId: period.responsibleOfficerUserId, displayName: officerName(period.responsibleOfficer) } : null,
       createdAt: period.createdAt.toISOString(),
       updatedAt: period.updatedAt.toISOString()

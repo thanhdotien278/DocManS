@@ -22,7 +22,6 @@ const count = (value: number) => value.toLocaleString("vi-VN");
 type VisibleStats = Extract<ConferenceStats, { visible: true }>;
 type Bucket = VisibleStats["byStatus"][number];
 
-/** Số liệu thống kê hội nghị theo bộ lọc; null khi đang tải lần đầu, { visible: false } khi người xem không có hội nghị nào. */
 export function useConferenceStats(filters: ConferenceStatsFilters) {
   const [stats, setStats] = useState<ConferenceStats | null>(null);
   const [error, setError] = useState("");
@@ -54,7 +53,6 @@ function BucketChart({ title, subtitle, rows, label }: { title: string; subtitle
   </ChartCard>;
 }
 
-/** Các ô số chính: số hội nghị, tỉ lệ nhận lời, tỉ lệ nộp toàn văn, đã xếp lịch. */
 export function ConferenceStatTiles({ stats }: { stats: VisibleStats }) {
   const { t, tf } = useI18n();
   const totals = stats.totals;
@@ -70,11 +68,9 @@ function relabel(rows: Bucket[], label: (key: string) => string) {
   return rows.map((row) => ({ ...row, label: label(row.key) }));
 }
 
-/** Mục "Hội nghị khoa học" trên dashboard: theo bộ lọc Năm và Đơn vị của dashboard (đơn vị = đơn vị chủ trì). */
 export function DashboardConferenceSection({ year, unitId }: { year?: string; unitId?: string }) {
   const { t } = useI18n();
   const { stats } = useConferenceStats({ year, hostUnitId: unitId });
-  // Người không có hội nghị nào trong phạm vi (nhà nghiên cứu…): không hiện mục.
   if (!stats || !stats.visible || !stats.options.years.length) return null;
   return <>
     <h2 className="dash-section-title">{t("Hội nghị khoa học")}</h2>
@@ -87,7 +83,6 @@ export function DashboardConferenceSection({ year, unitId }: { year?: string; un
   </>;
 }
 
-/** Tab "Hội nghị khoa học" trên trang Báo cáo: bộ lọc riêng, biểu đồ, bảng theo hội nghị và theo phiên, xuất Excel. */
 export function ConferenceReportPanel() {
   const { t } = useI18n();
   const [filters, setFilters] = useState<ConferenceStatsFilters>({});

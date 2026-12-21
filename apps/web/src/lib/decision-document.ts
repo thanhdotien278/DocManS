@@ -1,9 +1,3 @@
-/**
- * Quyết định của Giám đốc Học viện theo mẫu Phòng KHQS:
- * quốc hiệu, số "…/QĐ-<SHORT_NAME>", trích yếu nêu tên và mã số đề tài, các căn cứ, điều khoản, nơi nhận,
- * người ký (chức danh, cấp bậc họ tên) và các phụ lục trang riêng. Một HTML dùng cho cả xem / in trên
- * trình duyệt lẫn Word. Chưa có số, ngày, người ký thì để trống cho văn thư, người ký điền.
- */
 
 import { INSTITUTION_NAME, INSTITUTION_NAME_UPPER, INSTITUTION_SHORT_NAME, mentionsInstitution, RESEARCH_OFFICE_NAME } from "@/lib/institution";
 
@@ -13,34 +7,28 @@ export function esc(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-/** Căn cứ dùng chung của các quyết định KH&CN. */
 export const DECISION_BASES = {
   law: "Căn cứ Luật Khoa học, công nghệ và Đổi mới sáng tạo số 93/2025/QH15 ngày 27/6/2025;",
   charter: "Căn cứ Thông tư 14/2022/TT-BQP ngày 01/02/2022 của Bộ Quốc phòng ban hành Điều lệ công tác khoa học và công nghệ Quân đội nhân dân Việt Nam;",
   selection: "Căn cứ Thông tư 05/2024/TT-BQP Quy định tuyển chọn, giao trực tiếp đơn vị, cá nhân thực hiện nhiệm vụ khoa học và công nghệ cấp Bộ Quốc phòng;",
-  // The regulation number and date are left blank on purpose: no institution issues the same regulation, so the issuing office fills them in when drafting.
   regulation: `Căn cứ Quy chế Quản lý hoạt động khoa học và công nghệ số ${BLANK} ngày ${BLANK} của ${INSTITUTION_NAME};`,
   proposal: (title: string) => `Căn cứ Thuyết minh đề tài: “${title}”;`,
   contract: `Căn cứ Hợp đồng số ${BLANK} ngày ${BLANK} giữa ${INSTITUTION_NAME} với nhóm nghiên cứu;`,
   request: `Theo đề nghị của Thủ trưởng ${RESEARCH_OFFICE_NAME}.`
 };
 
-/** Thủ trưởng Học viện nhận quyết định (Nơi nhận "TT Tiến, TT Thuận, TT Định"); đổi Thủ trưởng thì sửa dòng này. */
 export const LEADERSHIP_RECIPIENTS = "TT Tiến, TT Thuận, TT Định";
 
-/** Nơi nhận theo mẫu: Như Điều 1; Thủ trưởng; Chủ nhiệm đề tài; (thêm); Lưu. */
 export function decisionRecipients(extra: string[] = []) {
   return ["Như Điều 1;", `${LEADERSHIP_RECIPIENTS};`, "Chủ nhiệm đề tài;", ...extra, "Lưu: VT, QLKHQS/J6."];
 }
 
 const TITLE_TOKEN = /^(?:GS|PGS|TS|TSKH|ThS|BS|BSCKI{1,2}|CN|KS|DS)\.?,?$/i;
 
-/** Học hàm, học vị viết như văn bản Học viện: "PGS. TS." → "PGS, TS". */
 export function officialTitles(titles?: string | null) {
   return (titles ?? "").split(/[\s,]+/).map((token) => token.replace(/\.+$/, "")).filter(Boolean).join(", ");
 }
 
-/** "Thiếu tướng, PGS, TS Lê Quang Khải"; thiếu cấp bậc: "PGS, TS Lê Văn Phúc"; thiếu học vị: "Trung tướng Nguyễn Văn Bảo". */
 export function officialName(input: { militaryRank?: string | null; titles?: string | null; name: string }) {
   const rank = input.militaryRank?.trim();
   const titles = officialTitles(input.titles);
@@ -51,12 +39,10 @@ export function officialName(input: { militaryRank?: string | null; titles?: str
   return titles ? `${capitalized}, ${withTitles}` : `${capitalized} ${withTitles}`;
 }
 
-/** Tách tên hiển thị của tài khoản ("Thượng tá, PGS. TS. Hoàng Minh Đức", đồng bộ theo lý lịch) thành cấp bậc, học vị, họ tên. */
 export function splitDisplayName(displayName?: string | null) {
   const value = displayName?.trim() ?? "";
   const comma = value.indexOf(",");
   const head = comma > 0 ? value.slice(0, comma).trim() : "";
-  // Phần trước dấu phẩy là cấp bậc nếu không phải học hàm, học vị ("PGS, TS Lê B" không có cấp bậc).
   const hasRank = !!head && !TITLE_TOKEN.test(head);
   const rest = hasRank ? value.slice(comma + 1).trim() : value;
   const tokens = rest.split(/\s+/).filter(Boolean);
@@ -65,33 +51,28 @@ export function splitDisplayName(displayName?: string | null) {
   return { militaryRank: hasRank ? head : "", titles: titleTokens.join(" "), name: tokens.join(" ") };
 }
 
-/** Tên chủ nhiệm, thành viên trong thân quyết định: "Thượng tá, TS Phạm Văn Dũng". */
 export function officialNameFromDisplay(displayName?: string | null) {
   const parts = splitDisplayName(displayName);
   return parts.name ? officialName(parts) : "";
 }
 
-/** Dòng người ký: cấp bậc và họ tên, bỏ học hàm, học vị ("Trung tướng, GS. TS. Nguyễn Văn Bảo" → "Trung tướng Nguyễn Văn Bảo"). */
 export function signerLine(displayName?: string | null) {
   const parts = splitDisplayName(displayName);
   return parts.name ? officialName({ militaryRank: parts.militaryRank, name: parts.name }) : "";
 }
 
-/** Đơn vị trong Học viện ghi kèm tên đơn vị triển khai: "Khoa Toán – Tin học, <INSTITUTION_NAME>". */
 export function academyUnit(unit?: string | null) {
   const value = unit?.trim();
   if (!value) return BLANK;
   return mentionsInstitution(value) ? value : `${value}, ${INSTITUTION_NAME}`;
 }
 
-/** "Số: 4626 /QĐ-<SHORT_NAME>": số văn thư cấp đã có ký hiệu thì giữ nguyên, chỉ có số thì thêm ký hiệu, chưa có thì để trống. */
 export function decisionNumberLine(number?: string | null) {
   const value = number?.trim();
   if (!value) return `Số:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/QĐ-${esc(INSTITUTION_SHORT_NAME)}`;
   return `Số: ${esc(/\//.test(value) ? value : `${value} /QĐ-${INSTITUTION_SHORT_NAME}`)}`;
 }
 
-/** "Hà Nội, ngày 09 tháng 9 năm 2026"; chưa ký thì để trống ngày, tháng. */
 export function decisionDateLine(date?: Date | string | null, place = "Hà Nội") {
   const value = date ? new Date(date) : null;
   if (!value || Number.isNaN(value.valueOf())) {
@@ -102,14 +83,12 @@ export function decisionDateLine(date?: Date | string | null, place = "Hà Nội
   return `${esc(place)}, ngày ${parts.day} tháng ${parts.month} năm ${parts.year}`;
 }
 
-/** Ngày dạng 01/7/2026 trong thân văn bản. */
 export function shortDate(value?: string | null) {
   if (!value) return BLANK;
   const date = new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value);
   return Number.isNaN(date.valueOf()) ? BLANK : new Intl.DateTimeFormat("vi-VN", { timeZone: value.length === 10 ? "UTC" : "Asia/Ho_Chi_Minh", day: "2-digit", month: "numeric", year: "numeric" }).format(date);
 }
 
-/** "“…”; Mã số: …; Chủ nhiệm đề tài: …; Đơn vị: …, <INSTITUTION_NAME>" — đã escape. */
 export function topicClause(input: { title: string; code?: string | null; piName?: string | null; unitName?: string | null }) {
   return `“${esc(input.title)}”; Mã số: ${esc(input.code || BLANK)}; Chủ nhiệm đề tài: ${esc(officialNameFromDisplay(input.piName) || BLANK)}; Đơn vị: ${esc(academyUnit(input.unitName))}`;
 }
@@ -119,11 +98,8 @@ export type DecisionAppendix = { label: string; title: string; headers: Array<{ 
 export type DecisionDocument = {
   number?: string | null;
   date?: Date | string | null;
-  /** Trích yếu, chữ thường (đã escape bên trong): "Về việc thành lập Tổ thẩm định … của đề tài: “…”; Mã số: …". */
   subjectHtml: string;
-  /** Các căn cứ, chữ thường. */
   bases: string[];
-  /** Nội dung từng điều (HTML đã escape), không gồm "Điều n."; mỗi phần tử là một đoạn hoặc nhiều đoạn nối bằng `\n\n`. */
   articles: string[];
   recipients: string[];
   signer: { titleLines: string[]; displayName?: string | null };
@@ -195,7 +171,6 @@ export function buildDecisionHtml(doc: DecisionDocument) {
     ${(doc.appendices ?? []).map((appendix) => appendixHtml(appendix, doc)).join("")}`;
 }
 
-/** Bảng thành viên dùng cho Phụ lục I. */
 export function memberAppendix(label: string, title: string, members: Array<{ name: string; academicTitle?: string | null; unit?: string | null; role: string }>, roleHeader: string): DecisionAppendix {
   return {
     label,

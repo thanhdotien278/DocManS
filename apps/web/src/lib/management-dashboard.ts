@@ -2,12 +2,8 @@ import type { ProjectRecord } from "@/lib/projects-api";
 import type { ProposalIntakePeriod } from "@/lib/proposal-intake-periods-api";
 import type { ResearchProposal } from "@/lib/research-proposals-api";
 
-// Tổng hợp dashboard CV từ dữ liệu backend đã lọc theo phạm vi: mọi con số là "trong phạm vi bạn phụ trách",
-// không phải tổng của Học viện. Chỉ import kiểu để test Node nạp trực tiếp được.
-
 const DAY_MS = 86_400_000;
 
-/** Giai đoạn của hồ sơ trên thanh tiến trình; hồ sơ nháp chưa tới tay CV nên không tính. */
 export const PROPOSAL_PHASES = [
   { key: "intake", label: "Tiếp nhận, kiểm tra", statuses: ["submitted", "resubmitted", "supplement_requested"] },
   { key: "review", label: "Đang đánh giá", statuses: ["under_review"] },
@@ -35,7 +31,6 @@ export function summarizeManagement(input: {
     count: active.filter((proposal) => (phase.statuses as readonly string[]).includes(proposal.status)).length
   }));
 
-  // FR45a: phân bổ theo CV phụ trách hiện tại, có nhóm "chưa có CV"; "đang xử lý" là hồ sơ chưa có kết quả duyệt.
   const officers = new Map<string, { key: string; name: string; inProgress: number; total: number }>();
   for (const proposal of active) {
     const current = proposal.managementOfficer?.current;
@@ -49,7 +44,6 @@ export function summarizeManagement(input: {
   const natureCounts = new Map<string, number>();
   for (const proposal of active) natureCounts.set(proposal.proposalNatureCode || "", (natureCounts.get(proposal.proposalNatureCode || "") ?? 0) + 1);
 
-  // Dùng nguyên số backend trả: tổng ghế có thể gồm ghế không chấm điểm nên không suy "chưa nộp" từ phép trừ.
   const reviewProgress: ReviewProgressRow[] = proposals
     .filter((proposal) => proposal.status === "under_review" && proposal.reviewWorkflow)
     .map((proposal) => ({

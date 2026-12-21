@@ -1,10 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
 
-/** Story 6.13: quy tắc số liệu kinh phí dùng chung cho ghi sổ, tạo đề tài và thanh lý. Không truy cập DB. */
 export const FUNDING_KINDS = ["GRANT", "DISBURSEMENT", "SETTLEMENT"] as const;
 export type FundingKind = (typeof FUNDING_KINDS)[number];
 export type FundingTotals = Record<FundingKind, number>;
-// 10^13 đồng: đủ cho mọi đề tài, chặn giá trị vô lý hoặc tràn số.
 export const MAX_FUNDING_AMOUNT = 10_000_000_000_000;
 
 function invalid(message: string): never {
@@ -17,7 +15,6 @@ export function readFundingAmount(value: unknown, field = "Số tiền"): number
   return Math.round(amount);
 }
 
-/** Kinh phí được duyệt: số lãnh đạo sửa khi phê duyệt (`approvedAmount`) ưu tiên hơn số đề xuất (`amount`). */
 export function readApprovedBudget(budgetMetadata: unknown): number {
   if (!budgetMetadata || typeof budgetMetadata !== "object") return 0;
   const record = budgetMetadata as Record<string, unknown>;

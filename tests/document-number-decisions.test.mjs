@@ -68,19 +68,15 @@ describe("Automatic document numbering", () => {
         }
       };
 
-      // Skips existing 2026-KHTH-001 and returns 002
       assert.equal(await allocateProposalCode(tx, "KHTH", new Date("2026-05-01T00:00:00Z")), "2026-KHTH-002");
 
-      // Skips taken 001/QĐ-DOCMANS/2026 and returns 002/QĐ-DOCMANS/2026
       assert.equal(await resolveDecisionNumber(tx, { year: 2026 }), "002/QĐ-DOCMANS/2026");
 
-      // Duplicate manual decision number rejects with 409 DECISION_NUMBER_TAKEN
       await assert.rejects(
         () => resolveDecisionNumber(tx, { requested: "105/QĐ-DOCMANS", year: 2026 }),
         (err) => err instanceof ConflictException && err.getResponse().code === "DECISION_NUMBER_TAKEN"
       );
 
-      // Explicit unused number is preserved without advancing counter
       assert.equal(await resolveDecisionNumber(tx, { requested: " 208/QĐ-DOCMANS ", year: 2026 }), "208/QĐ-DOCMANS");
 
       assert.equal(await allocateLiquidationNumber(tx, 2026), "1/BBTL-DOCMANS/2026");
@@ -398,7 +394,6 @@ describe("Official decision document templates (QĐ 1273, QĐ 4626, TT 14/2022/T
       assert.doesNotMatch(html, /HVQY/);
       assert.doesNotMatch(html, /ngày 23\/12\/2023/);
     }
-    // The requesting office and the closing articles name the configured office, not a legacy one.
     assert.match(documents.join("\n"), new RegExp(instMod.RESEARCH_OFFICE_NAME));
   });
 });

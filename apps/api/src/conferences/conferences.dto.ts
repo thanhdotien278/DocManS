@@ -57,7 +57,6 @@ function readOptional(value: unknown, field: string, max: number) {
   return readRequired(value, field, max);
 }
 
-/** Thời điểm ISO (giao diện gửi sẵn đầu/cuối ngày theo giờ Việt Nam, như đợt tiếp nhận). */
 function readInstant(value: unknown, field: string) {
   if (typeof value !== "string" || Number.isNaN(Date.parse(value))) throw new BadRequestException({ message: `${field} không hợp lệ.` });
   return new Date(value);
@@ -68,7 +67,6 @@ function readOptionalInstant(value: unknown, field: string) {
   return readInstant(value, field);
 }
 
-/** Phiên bản hội nghị/báo cáo người dùng đang xem (updatedAt, ISO): chặn ghi đè thay đổi của người khác. */
 export function readVersion(value: unknown) {
   if (typeof value !== "string" || Number.isNaN(Date.parse(value))) throw new BadRequestException({ code: "CONTEXT_VERSION_REQUIRED", message: "Thiếu phiên bản dữ liệu. Vui lòng tải lại trang." });
   return new Date(value).toISOString();
@@ -97,7 +95,6 @@ export function readEmail(value: unknown) {
   return value.trim().toLowerCase();
 }
 
-/** Thứ tự các mốc: hạn tóm tắt ≤ hạn toàn văn ≤ ngày kết thúc; bắt đầu ≤ kết thúc. */
 export function assertConferenceDates(input: Pick<ConferenceInfoDto, "startsAt" | "endsAt" | "abstractDeadline" | "fullPaperDeadline"> & { responseDeadline?: Date | null }) {
   if (input.endsAt < input.startsAt) throw new BadRequestException({ message: "Ngày kết thúc phải sau ngày bắt đầu." });
   if (input.fullPaperDeadline < input.abstractDeadline) throw new BadRequestException({ message: "Hạn nộp toàn văn phải sau hạn nộp tóm tắt." });
@@ -168,7 +165,6 @@ export function readInvitationInput(value: unknown): InvitationInputDto {
     organizationUnitId: isInternal ? readRequired(input.organizationUnitId, "Đơn vị trong Học viện", 80) : null,
     externalOrganization: isInternal ? null : readOptional(input.externalOrganization, "Đơn vị công tác", 300) ?? null
   };
-  // Người chưa có tài khoản chỉ nhận được thư qua email.
   if (!result.email) throw new BadRequestException({ message: `Cần email của ${result.fullName} để gửi thư mời.` });
   return result;
 }
@@ -237,7 +233,6 @@ export const publicInvitationResponsePipe: PipeTransform<unknown, PublicInvitati
 function readAuthors(value: unknown): PaperAuthor[] | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   let parsed = value;
-  // Biểu mẫu tải tệp (multipart) gửi danh sách tác giả dạng chuỗi JSON.
   if (typeof value === "string") {
     try { parsed = JSON.parse(value); } catch { throw new BadRequestException({ message: "Danh sách tác giả không hợp lệ." }); }
   }
@@ -248,7 +243,6 @@ function readAuthors(value: unknown): PaperAuthor[] | undefined {
   });
 }
 
-/** Thân biểu mẫu nộp bài (multipart): tệp đi riêng, các trường là chuỗi. */
 export function readSubmitPaper(value: unknown): SubmitPaperDto {
   const input = record(value ?? {});
   const kind = readPaperKind(input.kind);
@@ -264,8 +258,6 @@ export const revisionRequestPipe: PipeTransform<unknown, RevisionRequestDto> = {
   const input = record(value);
   return { version: readVersion(input.version), kind: readPaperKind(input.kind), reason: readRequired(input.reason, "Nội dung cần sửa", 2000), dueAt: readInstant(input.dueAt, "Hạn nộp lại") };
 } };
-
-// ---- Chương trình chi tiết (Đợt 2) ----
 
 export type SessionBreakDto = { label: string; startsAt: Date; endsAt: Date };
 export type SessionInputDto = {
@@ -359,9 +351,6 @@ export function readProceedingsInput(value: unknown): ProceedingsInputDto {
   return { isbn: readOptional(input.isbn, "ISBN", 40), note: readOptional(input.note, "Ghi chú", 1000) };
 }
 
-// ---- Thống kê ----
-
-/** Bộ lọc thống kê từ query string: ?year=&hostUnitId=&level=. Giá trị lạ bị từ chối thay vì bỏ qua lặng lẽ. */
 export function readStatsFilters(query: Record<string, unknown>) {
   const filters: { year?: number; hostUnitId?: string; level?: string } = {};
   if (query.year !== undefined && query.year !== "") {
@@ -369,7 +358,6 @@ export function readStatsFilters(query: Record<string, unknown>) {
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BadRequestException({ message: "Năm không hợp lệ." });
     filters.year = year;
   }
-  // Dashboard dùng khoá unitId cho đơn vị; ở hội nghị đó là đơn vị chủ trì.
   const unit = query.hostUnitId ?? query.unitId;
   if (unit !== undefined && unit !== "") filters.hostUnitId = readRequired(unit, "Đơn vị", 80);
   if (query.level !== undefined && query.level !== "") filters.level = readLevel(query.level);

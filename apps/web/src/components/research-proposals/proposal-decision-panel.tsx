@@ -17,13 +17,6 @@ function formatDate(value: string, none = "Chưa có") {
   return value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : none;
 }
 
-/**
- * ST-3.5 — the approval authority's decision package and approve/reject action.
- *
- * The package is a single authority-scoped read: reviews, consolidated outcome, file count and the
- * workflow trail behind them. A conflict is shown with its reason rather than silently hiding the
- * buttons (UX-DR27), and the backend re-checks authority, state and conflict on the action itself.
- */
 type ProposalDecisionInfo = {
   id: string;
   code?: string | null;
@@ -64,7 +57,6 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
       setDecisionPackage(await loadProposalDecisionPackage(proposalId));
       setState("ready");
     } catch (error) {
-      // Only leadership gets the authority read model; anything else is a real failure to report.
       if (isNotEntitled(error)) {
         setState("forbidden");
         return;
@@ -131,8 +123,6 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
       await refresh();
       onDecision();
     } catch (thrown) {
-      // Gói hoặc phiên bản hồ sơ đổi sau khi tải: báo trước, nhờ trang cha nạp lại contextVersion, tải lại gói;
-      // nội dung đã nhập được giữ để GĐ xem lại rồi quyết định.
       const code = (thrown as { code?: string }).code;
       if (code === "PACKAGE_CONTEXT_MISMATCH" || code === "CONTEXT_VERSION_MISMATCH") {
         setError(t("Hồ sơ hoặc gói đánh giá vừa thay đổi và đã được tải lại. Vui lòng xem lại trước khi quyết định."));

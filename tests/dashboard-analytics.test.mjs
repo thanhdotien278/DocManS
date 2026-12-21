@@ -126,7 +126,6 @@ before(async () => {
     }
   });
 
-  // Proposal 1 (Unit A, approved, formula-like title to verify Excel sanitization)
   const prop1 = await db.researchProposal.create({
     data: {
       code: "DX-2026-01",
@@ -185,7 +184,6 @@ before(async () => {
     }
   });
 
-  // Project 1: executing in Unit A, overdue milestone, GRANT 250M, DISBURSEMENT 100M, assigned to cv1
   const proj1 = await db.approvedProject.create({
     data: {
       code: "DT-2026-01",
@@ -292,8 +290,6 @@ before(async () => {
     }
   });
 
-  // Proposal 2 & Project 2: accepted in Unit B (outside oversight's unitA scope!), assigned to cv2
-  // Also has past open checkpoint/milestone to prove accepted/closed project snapshots get maxDaysOverdue=0, lateReports=0!
   const prop2 = await db.researchProposal.create({
     data: {
       code: "DX-2026-02",
@@ -433,7 +429,6 @@ before(async () => {
       createdById: users.piB.id
     }
   });
-  // External council member accepted on an established acceptance council for proj2 -> gets `acceptance-dossier.read`!
   await db.acceptanceCouncilMember.create({
     data: {
       projectId: proj2.id,
@@ -446,7 +441,6 @@ before(async () => {
     }
   });
 
-  // Draft proposal owned by piA (visible to rmhead & piA, NOT visible to director per matrix 7.1 note 2)
   const propDraft = await db.researchProposal.create({
     data: {
       code: "DX-2026-DRAFT",
@@ -549,7 +543,6 @@ test("2. Whitelist & Duplicate Query Validation: unknown keys, duplicate keys an
   assert.equal(badProposalExportFilter.body.code, "DASHBOARD_QUERY_INVALID");
   assert.equal(badProposalExportFilter.body.field, "unknown");
 
-  // type và productStatus bị từ chối khi metric !== "products"
   const wrongMetricType = await apiGet("/dashboard/drill-down?metric=projects&type=publication", "rmhead");
   assert.equal(wrongMetricType.status, 400);
   assert.equal(wrongMetricType.body.code, "DASHBOARD_QUERY_INVALID");
@@ -560,7 +553,6 @@ test("2. Whitelist & Duplicate Query Validation: unknown keys, duplicate keys an
   assert.equal(wrongMetricProdStatus.body.code, "DASHBOARD_QUERY_INVALID");
   assert.equal(wrongMetricProdStatus.body.field, "productStatus");
 
-  // type sản phẩm hợp lệ chứa dấu /, ., (), , : được chấp nhận
   const richType = await apiGet(`/dashboard/products?type=${encodeURIComponent("Sáng chế / Quy trình (v1.2): Y học, Dược")}`, "rmhead");
   assert.equal(richType.status, 200);
 });
@@ -589,26 +581,22 @@ test("3. Scoped Distribution & Out-of-Scope unitId: rmhead, director, CV1 and PI
     assert.equal(res.body.byUnitHealth.length, 2);
   }
 
-  // director (GĐ) chỉ đọc đề xuất đã nộp vào quy trình (2 đề xuất), không đọc bản nháp của người khác; rmhead (TP) đọc cả 3
   const directorProps = await apiGet("/dashboard/distribution?subject=proposals&year=2026", "director");
   assert.equal(directorProps.body.totals.count, 2);
   const rmheadProps = await apiGet("/dashboard/distribution?subject=proposals&year=2026", "rmhead");
   assert.equal(rmheadProps.body.totals.count, 3);
 
-  // CV1 chỉ được giao phụ trách proj1 -> chỉ thấy 1 đề tài
   const cv1Dist = await apiGet("/dashboard/distribution?subject=projects&year=2026", "cv1");
   assert.equal(cv1Dist.status, 200);
   assert.equal(cv1Dist.body.totals.count, 1);
   assert.equal(cv1Dist.body.totals.totalBudget, 250_000_000);
 
-  // piA lọc sang unitB ngoài phạm vi tham gia -> 200 OK với 0 bản ghi, tuyệt đối không 403
   const piOutUnit = await apiGet(`/dashboard/distribution?subject=projects&unitId=${fixture.unitB.id}`, "piA");
   assert.equal(piOutUnit.status, 200);
   assert.equal(piOutUnit.body.totals.count, 0);
 });
 
 test("4. RESEARCH_OVERSIGHT_AUTHORITY Funding Masking: aggregate totals visible in distribution, per-row funding is null in drill-down and Excel", async () => {
-  // oversight chỉ có scope ở unitA -> thấy proj1 (250M cấp, 100M giải ngân), không thấy proj2 ở unitB
   const dist = await apiGet("/dashboard/distribution?subject=projects&year=2026", "oversight");
   assert.equal(dist.status, 200);
   assert.equal(dist.body.fundingRestricted, true);
@@ -634,7 +622,6 @@ test("4. RESEARCH_OVERSIGHT_AUTHORITY Funding Masking: aggregate totals visible 
   assert.ok(!sheetXml.includes("250000000"), "Excel của PGĐ-TD không được chứa số kinh phí từng dòng");
   assert.ok(!sheetXml.includes("100000000"), "Excel của PGĐ-TD không được chứa số giải ngân từng dòng");
 
-  // Che kinh phí đề xuất từng dòng cho PGĐ-TD trên cả export-proposals và drill-down/export?metric=proposals
   for (const propExportPath of ["/dashboard/export-proposals", "/dashboard/drill-down/export?metric=proposals"]) {
     const propExcel = await apiGet(propExportPath, "oversight");
     assert.equal(propExcel.status, 200);
@@ -651,12 +638,10 @@ test("5. Acceptance Dossier Products: respects acceptance-dossier.read (includin
   assert.equal(headProducts.status, 200);
   assert.equal(headProducts.body.totals.count, 3);
 
-  // Thành viên hội đồng nghiệm thu bên ngoài đã nhận lời sau khi thành lập hội đồng đọc được sản phẩm của proj2 (2 sản phẩm)
   const councilProducts = await apiGet("/dashboard/products", "councilExt");
   assert.equal(councilProducts.status, 200);
   assert.equal(councilProducts.body.totals.count, 2);
 
-  // Người ngoài không có quan hệ -> 0 sản phẩm
   const outsiderProducts = await apiGet("/dashboard/products", "outsider");
   assert.equal(outsiderProducts.status, 200);
   assert.equal(outsiderProducts.body.totals.count, 0);
@@ -692,35 +677,27 @@ test("6. Trends on Fresh DB & Range Validation: always ends with live=true today
 test("7. Weekly Health Snapshots: Sunday 23:55 / >=7d schedule, skipDuplicates idempotency, accepted project overdue=0, append-only trigger & graceful failure", async () => {
   const snapshotService = new ProjectHealthSnapshotService(db);
 
-  // HEALTH_SNAPSHOTS_ENABLED=false -> không chụp
   process.env.HEALTH_SNAPSHOTS_ENABLED = "false";
   const disabledRes = await snapshotService.captureSnapshots(new Date("2026-11-08T16:56:00.000Z"));
   assert.equal(disabledRes.disabled, true);
   assert.equal(disabledRes.inserted, 0);
 
   process.env.HEALTH_SNAPSHOTS_ENABLED = "true";
-  // Thứ tư khi chưa có snapshot -> chưa tới Chủ nhật 23:55 nên shouldCapture = false
   assert.equal(await snapshotService.shouldCapture(new Date("2026-11-04T10:00:00.000Z")), false);
-  // Chủ nhật 23:56 giờ VN (2026-11-08 16:56 UTC) -> shouldCapture = true
   const sundayVn = new Date("2026-11-08T16:56:00.000Z");
   assert.equal(await snapshotService.shouldCapture(sundayVn), true);
 
   const firstRun = await snapshotService.runScheduledCheck(sundayVn);
   assert.equal(firstRun.inserted, 2);
 
-  // Ngay phút kế tiếp trong khung Chủ nhật 23:55-23:59 khi đã có snapshot hôm nay -> shouldCapture = false
   assert.equal(await snapshotService.shouldCapture(new Date("2026-11-08T16:58:00.000Z")), false);
 
-  // Gọi lặp cùng ngày -> skipDuplicates chỉ chèn 0 dòng, không ném lỗi trigger UPDATE
   const repeatSameDay = await snapshotService.captureSnapshots(sundayVn);
   assert.equal(repeatSameDay.inserted, 0);
 
-  // Cách 3 ngày (< 7 ngày, không phải Chủ nhật) -> shouldCapture = false
   assert.equal(await snapshotService.shouldCapture(new Date("2026-11-11T10:00:00.000Z")), false);
-  // Cách >= 7 ngày (Thứ hai tuần sau, giả sử lỡ lịch Chủ nhật) -> shouldCapture = true
   assert.equal(await snapshotService.shouldCapture(new Date("2026-11-16T02:00:00.000Z")), true);
 
-  // Kiểm tra đề tài đã nghiệm thu (proj2) có maxDaysOverdue = 0, lateReports = 0, health = completed
   const proj2Snap = await db.projectHealthSnapshot.findFirstOrThrow({
     where: { projectId: fixture.proj2.id }
   });
@@ -734,7 +711,6 @@ test("7. Weekly Health Snapshots: Sunday 23:55 / >=7d schedule, skipDuplicates i
   assert.equal(proj1Snap.health, "delayed");
   assert.ok(proj1Snap.maxDaysOverdue > 0);
 
-  // Trigger chặn UPDATE và DELETE trên project_health_snapshots
   await assert.rejects(
     () =>
       db.projectHealthSnapshot.update({
@@ -748,20 +724,17 @@ test("7. Weekly Health Snapshots: Sunday 23:55 / >=7d schedule, skipDuplicates i
     /append-only/
   );
 
-  // Kiểm tra vòng đời DI service qua app.get(ProjectHealthSnapshotService)
   const diSnapshotService = app.get(ProjectHealthSnapshotService);
   diSnapshotService.onModuleInit();
   assert.notEqual(diSnapshotService.timer, null);
   diSnapshotService.onModuleDestroy();
   assert.equal(diSnapshotService.timer, null);
 
-  // Khi đã có snapshot lịch sử 2026-11-08, GET /trends trả điểm lịch sử live=false + điểm hôm nay live=true
   const trendsWithHistory = await apiGet("/dashboard/trends?from=2026-11-01", "rmhead");
   assert.equal(trendsWithHistory.status, 200);
   assert.equal(trendsWithHistory.body.points.some((p) => p.date === "2026-11-08" && p.live === false), true);
   assert.equal(trendsWithHistory.body.points.at(-1).live, true);
 
-  // Lỗi DB bên trong snapshot service được log lại và không làm sập API
   const brokenService = new ProjectHealthSnapshotService({
     approvedProject: {
       findMany: async () => {
@@ -836,7 +809,6 @@ test("9. Dashboard UI Integration: 2-tab layout, ChartCard chart/table toggle, >
   assert.match(vizSrc, /aria-pressed=\{view === "chart"\}/);
   assert.match(vizSrc, /tabIndex=\{0\}[^>]*role="region"/);
 
-  // BucketChartCard luôn dựng ChartCard kèm table= (kiểm tra trong dashboard-cards.tsx bên dưới).
   const cardCount = analyticsSrc.split(/<(?:Bucket)?ChartCard\b/).length - 1;
   assert.ok(cardCount >= 10, "DashboardAnalytics phải có đầy đủ thẻ biểu đồ");
   const cardSections = `${analyticsSrc}\n${cardsSrc}`.split(/<ChartCard\b/).slice(1);
@@ -844,7 +816,7 @@ test("9. Dashboard UI Integration: 2-tab layout, ChartCard chart/table toggle, >
     assert.match(section.split("</ChartCard>")[0] ?? "", /\btable=/, "Mỗi ChartCard phải có chế độ Bảng tương đương");
   }
 
-  const dashCssStart = cssSrc.indexOf("/* ---------- Dashboard Thống kê Phân tích");
+  const dashCssStart = cssSrc.indexOf("\n.viz-root {");
   assert.notEqual(dashCssStart, -1);
   const dashCss = cssSrc.slice(dashCssStart);
   assert.doesNotMatch(dashCss, /font-size:\s*(?:[0-9]|1[01])(?:\.[0-9]+)?px/);
@@ -852,7 +824,6 @@ test("9. Dashboard UI Integration: 2-tab layout, ChartCard chart/table toggle, >
 });
 
 test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes/Sorting/Pagination & Ambiguous Officer Skip", async () => {
-  // (1) GET /dashboard/stats cho rmhead, oversight và councilExt
   const headStats = await apiGet("/dashboard/stats?year=2026", "rmhead");
   assert.equal(headStats.status, 200);
   assert.equal(headStats.body.fundingRestricted, false);
@@ -882,7 +853,6 @@ test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes
     [fixture.unitB.id]
   );
 
-  // (3) Phản biện đề xuất: ẩn tên chủ nhiệm (piName === "—") và che kinh phí trên drill-down + export-proposals
   const revDrill = await apiGet("/dashboard/drill-down?metric=proposals", "reviewer");
   assert.equal(revDrill.status, 200);
   assert.equal(revDrill.body.total, 1);
@@ -898,7 +868,6 @@ test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes
   assert.ok(!revSheet.includes("250000000"));
   assert.ok(!revSheet.includes("300000000"));
 
-  // (4) drill-down metric=overdue_projects, metric=funding sort (authorized vs restricted), và phân trang page=2&pageSize=1
   const overdueDrill = await apiGet("/dashboard/drill-down?metric=overdue_projects", "rmhead");
   assert.equal(overdueDrill.status, 200);
   assert.equal(overdueDrill.body.total, 1);
@@ -928,7 +897,6 @@ test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes
   assert.equal(page2.body.items.length, 1);
   assert.equal(page2.body.items[0].id, fixture.proj2.id);
 
-  // (6) skipUnresolved: đề tài có ngữ cảnh CV phụ trách mơ hồ (CONTEXT_AMBIGUOUS) bị 409 trên /projects nhưng bị loại an toàn (200) trên /dashboard/*
   const approvedProjectsSvc = app.get(ApprovedProjectsService);
   const originalCurrentOfficer = approvedProjectsSvc.currentOfficer.bind(approvedProjectsSvc);
   approvedProjectsSvc.currentOfficer = async (tx, projectId, asOf) => {
@@ -952,7 +920,6 @@ test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes
 test("11. Unit Progress Rules & Executable Web Helpers / React SSR Render", async () => {
   const refNow = new Date("2026-06-15T06:00:00.000Z");
 
-  // (5) computeProjectProgress: on_track, at_risk, pending_acceptance, failed, lateReports và trần spi = 2
   const onTrack = computeProjectProgress(
     {
       status: "executing",
@@ -1024,7 +991,6 @@ test("11. Unit Progress Rules & Executable Web Helpers / React SSR Render", asyn
   assert.equal(lateReportsProj.lateReports, 2);
   assert.equal(lateReportsProj.health, "delayed");
 
-  // (8) Nạp thực thi dashboard-api.ts + render DashboardPage & DrillDownPanel qua ts.transpileModule
   const loadWebModule = async (path, deps = {}) => {
     const exports = {};
     const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -1053,7 +1019,6 @@ test("11. Unit Progress Rules & Executable Web Helpers / React SSR Render", asyn
         if (name === "react") return react;
         if (name === "react/jsx-runtime") return jsxRuntime;
         if (name === "lucide-react") return new Proxy({}, { get: () => () => null });
-        // Giao diện tiếng Việt: t trả nguyên khóa, tf thay {biến}.
         if (name === "@/lib/i18n") return { useI18n: () => ({ lang: "vi", t: (vi) => vi, tf: (vi, vars) => vi.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? "")) }) };
         if (name === "next/link") {
           return {
@@ -1114,7 +1079,6 @@ test("11. Unit Progress Rules & Executable Web Helpers / React SSR Render", asyn
   mockRole = "STUDENT_USER";
   assert.equal(renderToStaticMarkup(jsxRuntime.jsx(dashboardPageMod.default, {})), "<div>STUDENT_PANEL</div>");
 
-  // Kiểm chứng DrillDownPanel chặn dữ liệu cũ khác metric (proposals -> projects không ném TypeError)
   let mockDrillState = {
     metric: "proposals",
     fundingRestricted: false,
@@ -1201,7 +1165,6 @@ test("11. Unit Progress Rules & Executable Web Helpers / React SSR Render", asyn
   assert.match(matchedHtml, /Đề tài khớp metric/);
   assert.match(matchedHtml, /SPI 1\.25/);
 
-  // Kiểm chứng ChartCard chuyển đổi Biểu đồ / Bảng và HBarChart / BucketTable
   let mockCardView = "chart";
   const vizReact = {
     ...react,

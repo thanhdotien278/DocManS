@@ -7,10 +7,6 @@ import { X } from "lucide-react";
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const focusableIn = (scope: string) => FOCUSABLE.split(", ").map((selector) => `${scope} ${selector}`).join(", ");
 
-/**
- * Hành vi bàn phím của hộp thoại: Esc để đóng, giữ tiêu điểm trong hộp thoại,
- * khóa cuộn trang phía sau và trả tiêu điểm về chỗ cũ khi đóng.
- */
 export function useModalBehavior(panelRef: RefObject<HTMLElement | null>, onClose: () => void, active = true) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -41,7 +37,6 @@ export function useModalBehavior(panelRef: RefObject<HTMLElement | null>, onClos
   }, [panelRef, active]);
 }
 
-/** Hộp thoại giữa màn hình dùng chung. */
 export function ModalDialog({ title, icon, onClose, footer, children }: { title: string; icon?: ReactNode; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();

@@ -5,7 +5,6 @@ import { ApprovalQueuePanel } from "@/components/research-proposals/approval-que
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 
-// Lối vào theo thẩm quyền: cùng một hàng đợi do backend lọc, tên gọi theo việc của từng vai trò.
 const TITLES: Record<string, string> = { LEADERSHIP_APPROVAL_AUTHORITY: "Chờ tôi quyết định", SCIENCE_DEPUTY_DIRECTOR: "Văn bản chờ tôi ký" };
 
 export default function ApprovalsPage() {

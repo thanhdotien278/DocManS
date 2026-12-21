@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ResearchProposalsPanel } from "@/components/research-proposals/research-proposals-panel";
 
 export default function MyProposalsPage() {
-  // NNB tham gia theo phân công hoặc lời mời: không giới thiệu việc tạo nháp.
   const external = useSession().account?.systemRole === "EXTERNAL_RESEARCHER_USER";
   const title = external ? "Hồ sơ tôi tham gia" : "Hồ sơ đề xuất của tôi";
   return (

@@ -95,7 +95,6 @@ test('intake period open/close, context version, duplicate code and denied audit
   assert.equal(updateReason.after.title, 'P2 sửa');
   actor.systemRole = 'RESEARCH_BOARD_HEAD';
   await assert.rejects(service.openPeriod(actor, created.id, { contextVersion: closed.contextVersion }), e => e.status === 403);
-  // Actor không có quyền gửi version cũ vẫn nhận 403, không lộ 409.
   await assert.rejects(service.closePeriod(actor, second.id, { contextVersion: 'cũ' }), e => e.status === 403);
   assert.ok(audits.some(a => a.action === 'open-proposal-intake-period' && a.result === 'failure' && a.actorId === 'staff' && a.targetEntityId === created.id && a.reason === 'ACTION_NOT_GRANTED'));
 });

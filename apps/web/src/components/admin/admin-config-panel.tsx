@@ -1,27 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Save } from "lucide-react";
 import { loadAdminConfig, updateSystemParameter, type SystemParameter } from "@/lib/admin-api";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { useI18n } from "@/lib/i18n";
+import {
+  applyDomUiTheme,
+  parseUiTheme,
+  readDomUiTheme,
+  UI_THEME_OPTIONS,
+  UI_THEME_PARAMETER_KEY,
+  type UiThemeValue
+} from "@/lib/ui-theme";
 
-const UI_THEME_KEY = "ui_theme";
-const UI_THEMES = [
-  { value: "classic", title: "Giao diện hiện tại", note: "Thanh điều hướng ngang phía trên." },
-  { value: "workspace", title: "Không gian làm việc", note: "Menu bên trái theo nhóm việc của từng vai trò, trang đầu là việc cần xử lý, trang chi tiết có mục lục các phần." },
-  { value: "guided", title: "Theo nhóm công việc", note: "Menu bên trái gom theo nhóm việc của từng vai trò, hiện rõ vai trò đang đăng nhập, chữ và nút lớn hơn." },
-  { value: "academy", title: "Học viện", note: "Khung điều hướng xanh đậm liền khối với menu theo nhóm việc, điểm nhấn vàng tiết chế, tiêu đề và bảng theo kiểu văn bản chính thống." },
-  { value: "clarity", title: "Chính quy — Trực quan", note: "Đầu trang trắng gọn một hàng, menu trái xanh nhạt phân nhóm đủ 11 vai trò, ưu tiên việc cần xử lý, bảng biểu sắc nét và dễ chạm trên di động." }
-] as const;
-
-type UiThemeValue = (typeof UI_THEMES)[number]["value"];
-
-function applyDomTheme(value: string) {
-  if (value !== "classic") document.documentElement.dataset.theme = value;
-  else delete document.documentElement.dataset.theme;
-}
+const UI_THEME_KEY = UI_THEME_PARAMETER_KEY;
 
 export function AdminConfigPanel() {
   const { t, tf } = useI18n();
@@ -30,13 +24,18 @@ export function AdminConfigPanel() {
   const [message, setMessage] = useState("");
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedTheme, setSelectedTheme] = useState<UiThemeValue | null>(null);
+  const [previewTheme, setPreviewTheme] = useState<UiThemeValue | null>(null);
+  const [initialDomTheme, setInitialDomTheme] = useState<UiThemeValue>("classic");
+  const savedThemeRef = useRef<UiThemeValue>("classic");
+  const previewThemeRef = useRef<UiThemeValue | null>(null);
 
   async function refresh() {
     setState("loading");
     try {
       const data = await loadAdminConfig();
       setParameters(data.parameters);
+      const nextSaved = parseUiTheme(data.parameters.find((p) => p.key === UI_THEME_KEY)?.value);
+      savedThemeRef.current = nextSaved;
       setState("ready");
     } catch {
       setState("error");
@@ -44,7 +43,15 @@ export function AdminConfigPanel() {
   }
 
   useEffect(() => {
+    const dom = readDomUiTheme();
+    setInitialDomTheme(dom);
+    savedThemeRef.current = dom;
     void refresh();
+    return () => {
+      if (previewThemeRef.current !== null && previewThemeRef.current !== savedThemeRef.current) {
+        applyDomUiTheme(savedThemeRef.current);
+      }
+    };
   }, []);
 
   async function saveParameter(parameter: Pick<SystemParameter, "key" | "label">, value: string, success: string) {
@@ -53,12 +60,14 @@ export function AdminConfigPanel() {
     setIsSubmitting(true);
     try {
       await updateSystemParameter({ key: parameter.key, label: parameter.label, value });
-      setMessage(success);
-      // Áp dụng ngay cho phiên này; người dùng khác nhận theme khi tải lại trang.
       if (parameter.key === UI_THEME_KEY) {
-        applyDomTheme(value);
-        setSelectedTheme(null);
+        const applied = parseUiTheme(value);
+        savedThemeRef.current = applied;
+        previewThemeRef.current = null;
+        setPreviewTheme(null);
+        applyDomUiTheme(applied);
       }
+      setMessage(success);
       await refresh();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : t("Không thể cập nhật tham số."));
@@ -67,106 +76,117 @@ export function AdminConfigPanel() {
     }
   }
 
-  const savedTheme = parameters.find((parameter) => parameter.key === UI_THEME_KEY)?.value;
-  const uiTheme: UiThemeValue = UI_THEMES.find((theme) => theme.value === savedTheme)?.value ?? "classic";
-  const activeSelection = selectedTheme ?? uiTheme;
-  const hasThemePreview = state === "ready" && activeSelection !== uiTheme;
+  const savedTheme = state === "ready"
+    ? parseUiTheme(parameters.find((parameter) => parameter.key === UI_THEME_KEY)?.value)
+    : initialDomTheme;
+  const activeTheme = previewTheme ?? savedTheme;
+  const isPreviewing = previewTheme !== null && previewTheme !== savedTheme;
   const listedParameters = parameters.filter((parameter) => parameter.key !== UI_THEME_KEY);
 
-  useEffect(() => {
-    if (state !== "ready") return;
-    applyDomTheme(activeSelection);
-    return () => {
-      applyDomTheme(uiTheme);
-    };
-  }, [activeSelection, state, uiTheme]);
+  function handleSelectPreview(value: UiThemeValue) {
+    const nextPreview = value === savedTheme ? null : value;
+    previewThemeRef.current = nextPreview;
+    setPreviewTheme(nextPreview);
+    applyDomUiTheme(value);
+  }
+
+  function handleCancelPreview() {
+    previewThemeRef.current = null;
+    setPreviewTheme(null);
+    applyDomUiTheme(savedTheme);
+  }
 
   return (
-    <div>
+    <div className="grid">
       {message ? <p className="state-message success" role="status">{message}</p> : null}
       {formError ? <p className="form-error" role="alert">{formError}</p> : null}
       {isSubmitting ? <p className="state-message" role="status">{t("Đang lưu...")}</p> : null}
-      {state === "ready" ? (
-        <SectionCard title={t("Giao diện hệ thống")} subtitle={t("Áp dụng cho toàn bộ hệ thống. Chọn một phương án để xem trước trực tiếp rồi bấm Áp dụng giao diện để lưu.")}>
-          <fieldset className="choice-group" disabled={isSubmitting}>
-            <legend>{t("Chọn giao diện")}</legend>
-            <div className="choice-grid theme-choice-grid">
-              {UI_THEMES.map((theme) => {
-                const isSaved = uiTheme === theme.value;
-                const isSelected = activeSelection === theme.value;
-                return (
-                  <label className="choice-card theme-choice-card" key={theme.value}>
-                    <input
-                      checked={isSelected}
-                      name="ui-theme"
-                      onChange={() => {
-                        setMessage("");
-                        setFormError("");
-                        setSelectedTheme(theme.value);
-                      }}
-                      type="radio"
-                      value={theme.value}
-                    />
-                    <span className="theme-choice-body">
-                      <span className="theme-preview" data-preview={theme.value} aria-hidden="true">
-                        <span className="theme-preview-top" />
-                        <span className="theme-preview-frame">
-                          <span className="theme-preview-side" />
-                          <span className="theme-preview-main">
-                            <span className="theme-preview-line" />
-                            <span className="theme-preview-line short" />
-                          </span>
-                        </span>
-                      </span>
-                      <strong>
-                        {t(theme.title)}
-                        {isSaved ? t(" (đang dùng)") : ""}
-                      </strong>
-                      <small>{t(theme.note)}</small>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-            {hasThemePreview ? (
-              <div className="theme-preview-bar" role="status">
-                <span>
-                  {tf("Đang xem trước \"{title}\". Thay đổi chưa được lưu cho người dùng khác.", {
-                    title: t(UI_THEMES.find((theme) => theme.value === activeSelection)?.title ?? activeSelection)
-                  })}
-                </span>
-                <div className="row-actions">
-                  <button
-                    className="button"
-                    disabled={isSubmitting}
-                    onClick={() => setSelectedTheme(null)}
-                    type="button"
-                  >
-                    {t("Hủy xem trước")}
-                  </button>
-                  <button
-                    className="button primary"
-                    disabled={isSubmitting}
-                    onClick={() =>
-                      void saveParameter(
-                        { key: UI_THEME_KEY, label: "Giao diện hệ thống" },
-                        activeSelection,
-                        tf("Đã chuyển sang giao diện \"{title}\".", {
-                          title: t(UI_THEMES.find((theme) => theme.value === activeSelection)?.title ?? activeSelection)
-                        })
-                      )
-                    }
-                    type="button"
-                  >
-                    <Check size={16} aria-hidden="true" />
-                    {t("Áp dụng giao diện")}
-                  </button>
+
+      <SectionCard
+        title={t("Giao diện hệ thống")}
+        subtitle={t("Chọn giao diện mặc định cho toàn hệ thống; có thể xem trước trực tiếp trước khi áp dụng")}
+      >
+        <div className="theme-grid" role="radiogroup" aria-label={t("Chọn giao diện hệ thống")}>
+          {UI_THEME_OPTIONS.map((option) => {
+            const isSelected = activeTheme === option.value;
+            const isSaved = savedTheme === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`theme-option${isSelected ? " is-selected" : ""}`}
+                disabled={isSubmitting}
+                onClick={() => handleSelectPreview(option.value)}
+              >
+                <div className="theme-swatch">
+                  <div className="theme-dots" aria-hidden="true">
+                    {option.swatches.map((hex) => (
+                      <span className="theme-dot" key={hex} style={{ background: hex }} />
+                    ))}
+                  </div>
+                  <span className={`theme-badge${isSaved ? " is-saved" : isSelected ? " is-preview" : ""}`}>
+                    {isSaved ? (
+                      <>
+                        <Check size={13} aria-hidden="true" />
+                        {t("Đang áp dụng")}
+                      </>
+                    ) : isSelected ? (
+                      t("Đang xem trước")
+                    ) : (
+                      t("Chọn để xem trước")
+                    )}
+                  </span>
                 </div>
-              </div>
-            ) : null}
-          </fieldset>
-        </SectionCard>
-      ) : null}
+                <div className="theme-option-body">
+                  <strong className="theme-option-title">{t(option.title)}</strong>
+                  <span className="theme-option-sub">{t(option.subtitle)}</span>
+                  <p className="theme-option-note">{t(option.note)}</p>
+                  <ul className="theme-option-highlights">
+                    {option.highlights.map((item) => (
+                      <li key={item}>{t(item)}</li>
+                    ))}
+                  </ul>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {isPreviewing ? (
+          <div className="theme-actions" role="status">
+            <span className="record-meta">
+              {tf("Đang xem trước giao diện \"{name}\". Thay đổi chưa được lưu cho người dùng khác.", {
+                name: t(UI_THEME_OPTIONS.find((item) => item.value === previewTheme)?.title ?? "")
+              })}
+            </span>
+            <div className="button-row">
+              <button className="button" type="button" disabled={isSubmitting} onClick={handleCancelPreview}>
+                {t("Hủy xem trước")}
+              </button>
+              <button
+                className="button primary"
+                type="button"
+                disabled={isSubmitting}
+                onClick={() =>
+                  void saveParameter(
+                    { key: UI_THEME_KEY, label: "Giao diện hệ thống" },
+                    previewTheme,
+                    tf("Đã áp dụng giao diện \"{name}\".", {
+                      name: t(UI_THEME_OPTIONS.find((item) => item.value === previewTheme)?.title ?? "")
+                    })
+                  )
+                }
+              >
+                <Check size={15} aria-hidden="true" />
+                {t("Áp dụng giao diện")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </SectionCard>
+
       <SectionCard title={t("Tham số hệ thống")} subtitle={t("Các tham số nền dùng cho vận hành hệ thống")}>
         {state === "loading" ? <p className="state-message">{t("Đang tải cấu hình...")}</p> : null}
         {state === "error" ? <p className="state-message error">{t("Không thể tải cấu hình hệ thống.")}</p> : null}

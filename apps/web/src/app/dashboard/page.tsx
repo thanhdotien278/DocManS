@@ -10,8 +10,7 @@ import { ManagementDashboardPanel } from "@/components/research-proposals/manage
 import { StudentResearchPanel } from "@/components/student-research/student-research-panel";
 
 type DashboardTab = "analytics" | "work";
-
-const MONITORING_FIRST_ROLES = new Set(["RESEARCH_OVERSIGHT_AUTHORITY", "RESEARCH_MANAGEMENT_DEPUTY_HEAD"]);
+const ANALYTICS_QUERY_KEYS = ["year", "unitId", "level", "field", "scope", "officerId", "health"];
 
 export default function DashboardPage() {
   const { account } = useSession();
@@ -20,19 +19,21 @@ export default function DashboardPage() {
   const manualTabRef = useRef(false);
 
   useEffect(() => {
-    if (!account) return;
-    const syncTab = () => {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    const syncDefaultTab = () => {
       if (manualTabRef.current) return;
-      const activeTheme = document.documentElement.dataset.theme ?? "classic";
-      if (activeTheme === "clarity" && !MONITORING_FIRST_ROLES.has(account.systemRole)) {
+      const params = new URLSearchParams(window.location.search);
+      const hasAnalyticsFilter = params.get("tab") === "analytics" || ANALYTICS_QUERY_KEYS.some((key) => Boolean(params.get(key)));
+      if (document.documentElement.dataset.theme === "institutional" && !hasAnalyticsFilter) {
         setActiveTab("work");
+      } else if (document.documentElement.dataset.theme !== "institutional" && params.get("tab") !== "work") {
+        setActiveTab("analytics");
       }
     };
-    syncTab();
-    const observer = new MutationObserver(syncTab);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, [account]);
+    syncDefaultTab();
+    window.addEventListener("docmans-ui-theme-changed", syncDefaultTab);
+    return () => window.removeEventListener("docmans-ui-theme-changed", syncDefaultTab);
+  }, []);
 
   if (!account) return null;
   if (account.systemRole === "SYSTEM_ADMIN") return <AdminDashboardPanel />;

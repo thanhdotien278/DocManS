@@ -24,16 +24,29 @@ export class AuthRateLimitService {
   }
 
   recordFailure(key: string, now = Date.now()) {
-    const state = this.getState(key, now);
-    state.failedAttempts += 1;
-    this.attempts.set(key, state);
-    // Keys come from unauthenticated input (usernames, addresses): drop expired ones so the map cannot grow without bound.
+    const current = this.attempts.get(key);
+    const expired = !current || now - current.windowStartedAt > WINDOW_MS;
+    const next = expired
+      ? { failedAttempts: 1, windowStartedAt: now }
+      : { failedAttempts: current.failedAttempts + 1, windowStartedAt: current.windowStartedAt };
+    if (expired) {
+      // Đưa key mới/hết hạn về cuối để Map giữ thứ tự windowStartedAt tăng dần (dọn hết hạn & eviction O(1)).
+      this.attempts.delete(key);
+    }
+    this.attempts.set(key, next);
     if (this.attempts.size > MAX_TRACKED_KEYS) {
-      for (const [trackedKey, tracked] of this.attempts) if (now - tracked.windowStartedAt > WINDOW_MS) this.attempts.delete(trackedKey);
+      for (const [trackedKey, tracked] of this.attempts) {
+        if (now - tracked.windowStartedAt > WINDOW_MS) this.attempts.delete(trackedKey);
+        else break;
+      }
+      while (this.attempts.size > MAX_TRACKED_KEYS) {
+        const oldestKey = this.attempts.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.attempts.delete(oldestKey);
+      }
     }
   }
 
-  /** Marks a key that has completed a successful login; callers may exempt it from wider caps. */
   markTrusted(key: string) {
     if (this.trusted.size >= MAX_TRACKED_KEYS) this.trusted.clear();
     this.trusted.add(key);

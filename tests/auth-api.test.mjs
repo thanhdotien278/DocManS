@@ -221,7 +221,6 @@ describe("auth API behavior", () => {
   it("an address the account already logged in from is not locked out by guesses from elsewhere", async () => {
     const { service } = createService();
     await service.login({ username: "admin", password: "correct" }, { ip: "10.0.0.5" });
-    // The test password service rejects exactly this value.
     for (let attempt = 0; attempt < 20; attempt += 1) {
       await assert.rejects(() => service.login({ username: "admin", password: "ValidPassword1" }, { ip: `203.0.113.${attempt}` }), UnauthorizedException);
     }
@@ -481,7 +480,6 @@ describe("auth API behavior", () => {
     assert.deepEqual(store.passwordChanges, []);
     assert.equal(auditLog.records.at(-1).action, "change-password");
 
-    // A hijacked session gets five guesses at the current password per window, counted per user.
     for (let i = 0; i < 4; i += 1) await assert.rejects(() => service.changePassword("user-1", { currentPassword: "wrong", newPassword: "ValidPassword1" }, {}), { name: "BadRequestException" });
     await assert.rejects(() => service.changePassword("user-1", { currentPassword: "wrong", newPassword: "ValidPassword1" }, {}), (error) => error instanceof HttpException && error.getStatus() === 429);
   });
@@ -558,7 +556,6 @@ describe("auth API behavior", () => {
     known.store.resetTarget = { id: "user-1", displayName: "Admin", credentialEmail: "admin@example.vn" };
     const knownResult = await known.service.requestPasswordReset({ identifier: "admin" }, { ip: "1.1.1.1" });
     assert.deepEqual(knownResult, unknownResult);
-    // A self-service request keeps earlier links alive, so a stranger cannot keep cancelling the owner's link.
     assert.deepEqual(known.store.resetTokens.map(({ userId, createdById, tokenHash, invalidateExisting }) => ({ userId, createdById, tokenHash, invalidateExisting })), [{ userId: "user-1", createdById: "user-1", tokenHash: "hashed-reset-token", invalidateExisting: false }]);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(known.auditLog.records.at(-1).result, "success");
@@ -652,7 +649,6 @@ describe("auth API behavior", () => {
     const minutesOf = () => Math.round((created.at(-1).expiresAt.getTime() - Date.now()) / 60000);
     const { token } = await store.createSession("user-1", 0);
     assert.equal(minutesOf(), 30);
-    // The cookie token is never stored: the row id is its SHA-256.
     assert.equal(created.at(-1).id, createHash("sha256").update(token).digest("hex"));
     parameter = { value: "5" };
     await store.createSession("user-1", 0);

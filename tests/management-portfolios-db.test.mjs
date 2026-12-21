@@ -93,7 +93,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   const researcherA = await makeUser("ncv-a", "RESEARCHER_INTERNAL_USER", unitA);
   const sysAdmin = await makeUser("qt-a", "SYSTEM_ADMIN", unitA);
 
-  // 1. TP/TB tạo mảng chỉ cấp, chỉ tính chất, cả hai + ghi AuditLog
   const onlyType = await service.create(headA, {
     officerUserId: staffA1.id,
     proposalTypeCode: "academy-level",
@@ -129,7 +128,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   });
   assert.equal(createAudits.length, 3);
 
-  // Kiểm tra pipe chuẩn hoá chuỗi rỗng thành null
   const piped = createManagementPortfolioPipe.transform({
     officerUserId: ` ${staffA1.id} `,
     proposalTypeCode: "  ",
@@ -141,7 +139,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
     proposalNatureCode: "military"
   });
 
-  // 2. Chặn mảng rỗng (400), mã catalog không hợp lệ (400), trùng mảng active (409)
   await assert.rejects(
     () => service.create(headA, { officerUserId: staffA1.id, proposalTypeCode: null, proposalNatureCode: "   " }),
     hasStatus(400)
@@ -162,7 +159,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
     () => service.create(headA, { officerUserId: staffDisabled.id, proposalTypeCode: "academy-level", proposalNatureCode: null }),
     hasStatus(400)
   );
-  // Trùng cả trường hợp 1 cột NULL (chứng minh partial unique index hoạt động)
   await assert.rejects(
     () => service.create(headA, { officerUserId: staffA1.id, proposalTypeCode: "academy-level", proposalNatureCode: null }),
     hasStatus(409)
@@ -172,7 +168,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
     hasStatus(409)
   );
 
-  // 3. Soft-revoke thành công và tạo lại sau khi gỡ được
   const revoked = await service.revoke(headA, onlyType.portfolio.id);
   assert.deepEqual(revoked, { ok: true });
 
@@ -185,10 +180,8 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   });
   assert.ok(revokeAudit);
 
-  // Gỡ lại lần nữa -> 404
   await assert.rejects(() => service.revoke(headA, onlyType.portfolio.id), hasStatus(404));
 
-  // Tạo lại mảng đã gỡ -> thành công
   const recreated = await service.create(headA, {
     officerUserId: staffA1.id,
     proposalTypeCode: "academy-level",
@@ -196,7 +189,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   });
   assert.notEqual(recreated.portfolio.id, onlyType.portfolio.id);
 
-  // 4. Kiểm chứng list: đếm activeProposalCount, activeProjectCount, unassignedCount và catalogs
   const intake = await db.proposalIntakePeriod.create({
     data: {
       code: "DOT-15-1",
@@ -232,7 +224,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   const past = new Date(Date.now() - 86_400_000);
   const future = new Date(Date.now() + 86_400_000);
 
-  // Gán staffA1 cho pActive1, pApproved (không đếm), pDraft (không đếm), pRejected (không đếm)
   await db.proposalManagementOfficer.createMany({
     data: [
       { proposalId: pActive1.id, officerUserId: staffA1.id, assignedById: headA.id, status: "ACTIVE", effectiveFrom: past },
@@ -240,14 +231,11 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
       { proposalId: pDraft.id, officerUserId: staffA1.id, assignedById: headA.id, status: "ACTIVE", effectiveFrom: past },
       { proposalId: pRejected.id, officerUserId: staffA1.id, assignedById: headA.id, status: "ACTIVE", effectiveFrom: past },
       { proposalId: pActive2.id, officerUserId: staffA2.id, assignedById: headA.id, status: "ACTIVE", effectiveFrom: past, effectiveUntil: future },
-      // Phân công đã hết effectiveUntil cho staffA1 -> không đếm cho staffA1 và tính là unassigned
       { proposalId: pUnassignedExpired.id, officerUserId: staffA1.id, assignedById: headA.id, status: "ACTIVE", effectiveFrom: past, effectiveUntil: past },
-      // pUnassignedEnded chỉ có phân công đã ENDED -> tính là unassigned
       { proposalId: pUnassignedEnded.id, officerUserId: staffA1.id, assignedById: headA.id, status: "ENDED", effectiveFrom: past, effectiveUntil: past }
     ]
   });
 
-  // Đề tài được duyệt cho staffA1 (executing - đếm) và completed (không đếm)
   const subEvent = await db.proposalSubmissionEvent.create({
     data: { proposalId: pApproved.id, actorId: researcherA.id, fromStatus: "draft", toStatus: "submitted", snapshot: {} }
   });
@@ -303,7 +291,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
     ["civil", "military"]
   );
 
-  // Chỉ lấy CV active thuộc UNIT-A (cv-a1, cv-a2), không lấy cv-disabled hay cv-b
   assert.deepEqual(
     listed.officers.map((o) => o.username),
     ["cv-a1", "cv-a2"]
@@ -317,7 +304,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   assert.equal(cvA2.activeProjectCount, 0);
   assert.equal(cvA2.portfolios.length, 1);
 
-  // 5. Từ chối 403 với các vai trò không phải TP/TB và TP ngoài đơn vị
   for (const denied of [staffA1, researcherA, deputyA, sysAdmin]) {
     await assert.rejects(() => service.list(denied), hasStatus(403));
     await assert.rejects(
@@ -327,7 +313,6 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
     await assert.rejects(() => service.revoke(denied, recreated.portfolio.id), hasStatus(403));
   }
 
-  // TP ngoài đơn vị không được tạo/gỡ cho CV đơn vị A, và khi list chỉ thấy CV đơn vị B
   await assert.rejects(
     () => service.create(headB, { officerUserId: staffA1.id, proposalTypeCode: "grassroots", proposalNatureCode: null }),
     hasStatus(403)
@@ -429,7 +414,6 @@ test("15.2 Case 2: Đợt không có CV -> ưu tiên mảng độ cụ thể 2 h
   const cvSpec1 = await makeUser("cv-spec1-2", "RESEARCH_MANAGEMENT_STAFF", unit);
   const cvSpec2 = await makeUser("cv-spec2-2", "RESEARCH_MANAGEMENT_STAFF", unit);
 
-  // cvSpec1 khớp 1 tiêu chí (chỉ cấp), cvSpec2 khớp 2 tiêu chí (cấp + tính chất)
   await service.create(head, {
     officerUserId: cvSpec1.id,
     proposalTypeCode: "cap-152-2",
@@ -474,7 +458,6 @@ test("15.2 Case 2: Đợt không có CV -> ưu tiên mảng độ cụ thể 2 h
   assert.equal(parsedReason.trigger, "submit-proposal-portfolio");
   assert.equal(parsedReason.specificity, 2);
 
-  // Story 11.1: đúng 1 thông báo proposal.submitted cho CV vừa gán
   const notifs = await db.userNotification.findMany({ where: { userId: cvSpec2.id } });
   assert.deepEqual(notifs.map((n) => [n.type, n.sourceId]), [["proposal.submitted", proposal.id]]);
   assert.equal(await db.userNotification.count({ where: { userId: cvSpec1.id } }), 0);
@@ -495,7 +478,6 @@ test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung �
   const headB = await makeUser("tp-152-3b", "RESEARCH_MANAGEMENT_HEAD", unitB);
   const pi = await makeUser("pi-152-3", "RESEARCHER_INTERNAL_USER", unitA);
 
-  // CV là owner/member/reviewer/ngoài đơn vị đều phải bị loại
   const cvBusy = await makeUser("cv-busy-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
   const cvLessBusy = await makeUser("cv-less-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
   const cvMember = await makeUser("cv-member-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
@@ -526,7 +508,6 @@ test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung �
     }
   });
 
-  // Tạo tải ban đầu cho cvBusy (1 hồ sơ submitted đã có officer)
   const existingProp = await db.researchProposal.create({
     data: {
       intakePeriodId: intake.id,
@@ -547,7 +528,6 @@ test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung �
     }
   });
 
-  // 1) Đánh dấu cvMember làm thành viên active, cvReviewer làm phản biện trên pConflict
   const pConflict = await makeReadyDraft(intake.id, pi, unitA, "HS cân bằng tải & xung đột", "cap-152-3", "tinh-152-3");
   await db.proposalMember.create({
     data: {
@@ -570,14 +550,12 @@ test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung �
     }
   });
 
-  // Mặc dù cvMember & cvReviewer có 0 hồ sơ nhưng bị xung đột; cvBusy có 1 hồ sơ -> chọn cvLessBusy (0 hồ sơ)
   await proposalService.submitProposal(pi, pConflict.id, { contextVersion: await ctxFor(pConflict.id) });
   const assignedConflict = await db.proposalManagementOfficer.findMany({
     where: { proposalId: pConflict.id, status: "ACTIVE" }
   });
   assert.deepEqual(assignedConflict.map((r) => r.officerUserId), [cvLessBusy.id]);
 
-  // 2) Nếu chính CV là owner của hồ sơ, và chỉ mình CV đó khớp mảng -> loại bỏ owner, hồ sơ vẫn nộp thành công không CV
   const cvOwner = await makeUser("cv-owner-3", "RESEARCH_MANAGEMENT_STAFF", unitA);
   await service.create(headA, {
     officerUserId: cvOwner.id,
@@ -589,7 +567,6 @@ test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung �
   assert.equal(submittedSelf.status, "submitted");
   assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pSelfOwned.id, status: "ACTIVE" } }), 0);
 
-  // 3) Hồ sơ không khớp mảng nào -> nộp thành công và không có CV
   const pNoMatch = await makeReadyDraft(intake.id, pi, unitA, "HS không khớp mảng", "cap-khong-co-cv", "tinh-khong-co-cv");
   const submittedNoMatch = await proposalService.submitProposal(pi, pNoMatch.id, { contextVersion: await ctxFor(pNoMatch.id) });
   assert.equal(submittedNoMatch.status, "submitted");
@@ -617,7 +594,6 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
   await service.create(boardA, { officerUserId: cv2.id, proposalTypeCode: "cap-152-4", proposalNatureCode: "tinh-152-4" });
   await service.create(headB, { officerUserId: cvB.id, proposalTypeCode: "cap-152-4", proposalNatureCode: "tinh-152-4" });
 
-  // Vai trò không phải TP/TB bị từ chối 403
   await assert.rejects(() => service.assignUnassigned(cv1), hasStatus(403));
 
   const intake = await db.proposalIntakePeriod.create({
@@ -646,7 +622,6 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
       }
     });
 
-  // Hồ sơ đã có CV (cv1 có sẵn 1 hồ sơ -> tải ban đầu cv1 = 1, cv2 = 0)
   const alreadyAssigned = await makeSubmitted("HS đã có CV", unitA, "cap-152-4", "tinh-152-4", "DX-EXIST");
   await db.proposalManagementOfficer.create({
     data: {
@@ -658,7 +633,6 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
     }
   });
 
-  // 3 hồ sơ chưa có CV khớp mảng trong unitA + 1 hồ sơ không khớp mảng + 1 nháp + 1 ngoài đơn vị
   const p1 = await makeSubmitted("HS bulk 1", unitA, "cap-152-4", "tinh-152-4", "DX-001");
   const p2 = await makeSubmitted("HS bulk 2", unitA, "cap-152-4", "tinh-152-4", "DX-002");
   const p3 = await makeSubmitted("HS bulk 3", unitA, "cap-152-4", "tinh-152-4", "DX-003", "under_review");
@@ -675,17 +649,11 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
     ["DX-001", "DX-002", "DX-003"]
   );
 
-  // Tải luỹ tiến:
-  // Đầu: cv1=1, cv2=0
-  // p1 -> cv2 (cv2 thành 1)
-  // p2 -> tie (cv1=1, cv2=1), tie-break theo tên ("cv-an-4" < "cv-binh-4") -> cv1 (cv1 thành 2)
-  // p3 -> cv2 (cv2 thành 2)
   assert.deepEqual(
     result.assignments.map((a) => a.officerUserId),
     [cv2.id, cv1.id, cv2.id]
   );
 
-  // Không gán đè hồ sơ đã có CV, không gán nháp, không gán ngoài đơn vị, không gán hồ sơ không khớp
   const existingOfficer = await db.proposalManagementOfficer.findMany({
     where: { proposalId: alreadyAssigned.id, status: "ACTIVE" }
   });
@@ -694,7 +662,6 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
   assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pDraft.id } }), 0);
   assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pUnitB.id } }), 0);
 
-  // Kiểm tra AuditLog & UserNotification cho các hồ sơ vừa gán
   const bulkOfficers = await db.proposalManagementOfficer.findMany({
     where: { proposalId: { in: [p1.id, p2.id, p3.id] }, status: "ACTIVE" }
   });

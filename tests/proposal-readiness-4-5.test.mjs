@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ResearchProposalsService } from "../dist/apps/api/research-proposals/research-proposals.service.js";
 
-// Story 4.5: getReadiness theo actor. Phần dữ liệu/tệp đã có test riêng nên computeReadiness được stub.
 function make(overrides = {}) {
   const svc = Object.create(ResearchProposalsService.prototype);
   svc.findProposal = async () => ({ id: "p1", status: "draft", intakePeriodId: "i1" });

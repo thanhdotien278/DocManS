@@ -20,7 +20,6 @@ export function conferenceToForm(conference: ConferenceInfo): ConferenceFormStat
   };
 }
 
-/** Ngày nhập theo lịch Việt Nam: bắt đầu tính từ 00:00, kết thúc và các hạn tính hết 23:59 ngày đó. */
 export function formToPayload(form: ConferenceFormState) {
   return {
     title: form.title.trim(), description: form.description.trim() || null, level: form.level, hostOrganizationUnitId: form.hostOrganizationUnitId, location: form.location.trim(),

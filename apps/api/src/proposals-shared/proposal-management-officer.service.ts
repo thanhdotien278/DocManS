@@ -40,7 +40,6 @@ function isEffective(row: ProposalManagementOfficer, asOf: Date) {
     (row.effectiveUntil === null || asOf < row.effectiveUntil);
 }
 
-/** Source-owned proposal officer lookup. Zero rows is a valid unassigned state; read failures fail closed. */
 @Injectable()
 export class ProposalManagementOfficerService {
   constructor(private readonly prisma: PrismaService) {}
@@ -100,11 +99,6 @@ export class ProposalManagementOfficerService {
   }
 }
 
-/**
- * Story 4.7 (D-038): hệ thống gán CV của đợt cho hồ sơ. Kết thúc dòng ACTIVE cũ, tạo dòng mới và tăng
- * các authorization*Version như assignManagementOfficer; không kiểm tra xung đột PI/thành viên.
- * Phải chạy trong transaction của mutation gọi nó.
- */
 export async function replaceProposalManagementOfficer(prisma: PrismaService | Prisma.TransactionClient, input: { proposalId: string; officerUserId: string; assignedById: string; reason: string; now: Date }) {
   const { proposalId, officerUserId, assignedById, reason, now } = input;
   const activeRows = await prisma.proposalManagementOfficer.findMany({ where: { proposalId, status: MANAGEMENT_OFFICER_STATUS.active }, select: { id: true, effectiveUntil: true } });

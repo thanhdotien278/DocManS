@@ -15,7 +15,6 @@ import { ProposalReviewAccessService } from "../dist/apps/api/proposals-shared/p
 import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-shared/proposal-management-officer.service.js";
 import { NotificationsService } from "../dist/apps/api/notifications/notifications.service.js";
 
-// Story 6.8: hồ sơ nghiệm thu trên PostgreSQL thật — ma trận I/O của spec.
 let database;
 let db;
 const originalUrl = process.env.DATABASE_URL;
@@ -59,7 +58,6 @@ async function fixture(code, projectStatus = "executing") {
   const since = new Date(Date.now() - 86400000);
   const members = {};
   for (const [key, role] of [["pi", "TOPIC_PI"], ["secretary", "TOPIC_SECRETARY"], ["member", "TOPIC_MEMBER"], ["idleMember", "TOPIC_MEMBER"]]) members[key] = await db.approvedProjectMember.create({ data: { projectId: project.id, userId: people[key].id, name: people[key].displayName, role, participationRole: role, status: "ACTIVE", effectiveFrom: since, createdById: people.staff.id } });
-  // Thành viên phụ trách một mốc chưa xong → được đóng góp tệp; mốc đã xong không cần giải trình.
   const openMilestone = await db.projectMilestone.create({ data: { projectId: project.id, title: "Thu thập dữ liệu", dueDate: new Date("2026-06-30"), responsibleMemberId: members.member.id, createdById: people.staff.id } });
   await db.projectMilestone.create({ data: { projectId: project.id, title: "Khởi động", dueDate: new Date("2026-02-01"), status: "completed", position: 1, createdById: people.staff.id } });
   const officer = await db.projectManagementOfficer.create({ data: { projectId: project.id, officerUserId: people.staff.id, assignedById: people.head.id, status: "ACTIVE", effectiveFrom: since, assignmentContextVersion: {} } });
@@ -114,7 +112,7 @@ test("6.8: PI creates, drafts and submits; contributors only add their own files
   const contribution = await f.upload(people.member, dossierId, "ACCEPTANCE_CONTRIBUTION");
   assert.ok(await db.projectHistory.findFirst({ where: { projectId: f.project.id, action: "acceptance-dossier.file.upload", actorId: people.member.id } }), "đóng góp ghi lịch sử");
   await assert.rejects(() => f.upload(people.member, dossierId, "ACCEPTANCE_FINAL_REPORT"), coded(403, "ACTION_NOT_GRANTED"));
-  const secretaryFile = await f.upload(people.secretary, dossierId, "ACCEPTANCE_CONTRIBUTION"); // thư ký đóng góp dù không phụ trách mốc
+  const secretaryFile = await f.upload(people.secretary, dossierId, "ACCEPTANCE_CONTRIBUTION");
   await assert.rejects(() => f.upload(people.idleMember, dossierId, "ACCEPTANCE_CONTRIBUTION"), coded(403, "ACTION_NOT_GRANTED"), "thành viên không phụ trách mốc mở thì không đóng góp");
   const beforeFile = await f.ctx();
   const extra = await f.upload(people.member, dossierId, "ACCEPTANCE_CONTRIBUTION");
@@ -177,7 +175,6 @@ test("6.8: PI creates, drafts and submits; contributors only add their own files
   assert.equal((await f.files.downloadFile(people.staff, evidence.id)).content.toString(), "%PDF");
   assert.ok((await f.files.listFiles(people.pi, { relatedEntityType: "acceptance_dossier", relatedEntityId: dossierId })).every((file) => file.canDelete === false), "tệp chỉ đọc sau khi nộp");
 
-  // AC2: đề tài chờ nghiệm thu không nhận báo cáo tiến độ hay yêu cầu điều chỉnh mới.
   await assert.rejects(async () => f.projects.createReportDraft(people.pi, f.project.id, { contextVersion: await f.ctx(), reportingPeriodStart: new Date("2026-01-01"), reportingPeriodEnd: new Date("2026-06-30"), progressResults: "x" }), coded(400, "WORKFLOW_STATE_DENIED"));
   await assert.rejects(async () => f.projects.createAdjustment(people.pi, f.project.id, { contextVersion: await f.ctx(), proposedValues: {}, reason: "x" }), coded(400, "WORKFLOW_STATE_DENIED"));
 });
@@ -190,7 +187,6 @@ test("6.8: a report awaiting CV review blocks submit; without a CV the TB is not
   await fill(f);
   const report = await db.projectReportRevision.create({ data: { projectId: f.project.id, revision: 1, status: "under_review", progressResults: "x", authorId: f.people.pi.id } });
   const submittedReport = await db.projectReportRevision.create({ data: { projectId: f.project.id, revision: 2, status: "submitted", progressResults: "y", authorId: f.people.pi.id } });
-  // Báo cáo còn nháp hoặc cần bổ sung cũng chặn: PI phải xử lý xong rồi mới nộp nghiệm thu.
   const draftReport = await db.projectReportRevision.create({ data: { projectId: f.project.id, revision: 3, status: "draft", progressResults: "z", authorId: f.people.pi.id } });
   const supplementReport = await db.projectReportRevision.create({ data: { projectId: f.project.id, revision: 4, status: "supplement_requested", progressResults: "w", authorId: f.people.pi.id } });
   await db.projectReportRevision.create({ data: { projectId: f.project.id, revision: 5, status: "superseded", progressResults: "v", authorId: f.people.pi.id } });
@@ -231,7 +227,6 @@ test("6.9 p3: TP/TB/CV phụ trách yêu cầu bổ sung hồ sơ đã nộp; PI
   const director = await f.make("giamdoc", "LEADERSHIP_APPROVAL_AUTHORITY");
   const otherStaff = await f.make("cvkhac", "RESEARCH_MANAGEMENT_STAFF");
   for (const who of [people.pi, director, otherStaff]) await assert.rejects(() => ask(who), coded(403, "ACTION_NOT_GRANTED"), who.username);
-  // Chỉ có một TB đang hoạt động: tạm cho TB làm thành viên đề tài.
   const boardSeat = await db.approvedProjectMember.create({ data: { projectId: f.project.id, userId: people.board.id, name: "tb", role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 86400000), createdById: people.staff.id } });
   await assert.rejects(() => ask(people.board), coded(403, "ACTION_NOT_GRANTED"), "TB là thành viên đề tài");
   await db.approvedProjectMember.delete({ where: { id: boardSeat.id } });
@@ -240,7 +235,6 @@ test("6.9 p3: TP/TB/CV phụ trách yêu cầu bổ sung hồ sơ đã nộp; PI
   await assert.rejects(() => ask(people.staff, { responseDeadline: new Date(Date.now() - 86400000) }), coded(400, "DEADLINE_INVALID"));
   await assert.rejects(() => ask(people.staff, { responseDeadline: "khong-phai-ngay" }), coded(400, "DEADLINE_INVALID"));
 
-  // Tờ trình đang chờ hoặc hội đồng đã thành lập thì không trả hồ sơ.
   const outsider = await f.make("ngoai", "RESEARCHER_INTERNAL_USER");
   const sheet = await db.approvalSubmission.create({ data: { kind: "ACCEPTANCE_COUNCIL", subjectType: "project", subjectId: f.project.id, title: "Tờ trình", hostOrganizationUnitId: f.org.id, stage: "BOARD_REVIEW", signer: "DIRECTOR_OR_SCIENCE_DEPUTY", submittedById: people.staff.id, authorRole: "RESEARCH_MANAGEMENT_STAFF" } });
   await assert.rejects(() => ask(people.staff), coded(400, "WORKFLOW_STATE_DENIED"));
@@ -267,7 +261,6 @@ test("6.9 p3: TP/TB/CV phụ trách yêu cầu bổ sung hồ sơ đã nộp; PI
   assert.deepEqual([requesterView.dossier.readOnly, requesterView.dossier.supplementRequest.reason, requesterView.dossier.submittedAt, requesterView.dossier.submittedBy], [true, "Thiếu minh chứng sản phẩm", null, null]);
   await assert.rejects(() => ask(people.staff), coded(400, "WORKFLOW_STATE_DENIED"), "không yêu cầu lần hai");
 
-  // Lời mời hội đồng giữ nguyên nhưng không phản hồi được khi đề tài về executing.
   const council = new AcceptanceCouncilService(db, f.projects);
   await assert.rejects(() => council.respond(outsider, f.project.id, established.id, { decision: "accept" }), coded(400, "WORKFLOW_STATE_DENIED"));
 
@@ -290,7 +283,6 @@ test("6.9 p3: TP/TB/CV phụ trách yêu cầu bổ sung hồ sơ đã nộp; PI
   assert.deepEqual([submitHistory.fromStatus, submitHistory.afterFacts.version], ["supplement_requested", 2]);
   assert.deepEqual((await db.userNotification.findMany({ where: { sourceId: dossier.id, idempotencyKey: `acceptance-dossier:${dossier.id}:v2` } })).map((row) => row.userId), [people.staff.id]);
 
-  // TP và TB (không là thành viên) cũng yêu cầu được.
   const again = await ask(people.head);
   assert.deepEqual([again.dossier.status, again.dossier.version, again.dossier.supplementRequest.requestedBy.id], ["supplement_requested", 3, people.head.id]);
   await f.submit(people.pi);

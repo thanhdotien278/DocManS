@@ -3,6 +3,6 @@
   "as any": 12,
   "as never": 76,
   "as unknown as": 45,
-  "AnyRecord": 223,
-  "@ts-ignore": 10
+  "AnyRecord": 225,
+  "@ts-ignore": 0
 }

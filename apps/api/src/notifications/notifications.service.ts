@@ -14,12 +14,10 @@ import { REVIEW_ASSIGNMENT_STATUS } from "../proposals-shared/proposal-review-ac
 import { ProposalReviewAccessService } from "../proposals-shared/proposal-review-access.service.js";
 import { ProposalParticipationService } from "../research-proposals/proposal-participation.service.js";
 
-// shortcut: lọc quyền trên 200 thông báo mới nhất, không phân trang; thêm cursor khi người dùng tích lũy nhiều hơn.
 const SCAN_LIMIT = 200;
 
 type NotificationRow = { id: string; type: string; title: string; body: string; link: string | null; sourceType: string; sourceId: string; readAt: Date | null; createdAt: Date };
 
-/** Story 11.1: thông báo không phải quyền truy cập. Mỗi lần đọc re-authorize theo quyền hiện hành của người xem. */
 @Injectable()
 export class NotificationsService {
   constructor(
@@ -49,10 +47,6 @@ export class NotificationsService {
     return { updated: updated.count };
   }
 
-  /**
-   * Tạo thông báo hội nghị cho tài khoản đang hoạt động; không làm hỏng thao tác nghiệp vụ nếu lỗi.
-   * `audience` quyết định quyền đọc lại: thông báo quản lý chỉ cho người còn đọc được bản quản lý, thông báo khách mời chỉ cho người được mời.
-   */
   async createConferenceNotification(input: { userId: string; conferenceId: string; audience: "management" | "invitation"; title: string; message: string; link?: string }) {
     try {
       const user = await this.prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, status: true } });
@@ -83,7 +77,6 @@ export class NotificationsService {
     const approvalIds = idsOf("approval");
     if (approvalIds.length) {
       const submissions = (await this.prisma.approvalSubmission.findMany({ where: { id: { in: approvalIds } } })) as unknown as ApprovalSubmissionRow[];
-      // Nhiều tờ trình cùng một hồ sơ/đề tài: kiểm tra xung đột một lần cho mỗi đối tượng.
       const conflicts = new Map<string, boolean>();
       for (const submission of submissions) {
         if (!canViewApproval(actor, submission)) continue;
@@ -114,7 +107,6 @@ export class NotificationsService {
 
     const assignmentIds = idsOf("review_assignment");
     if (assignmentIds.length) {
-      // Như `listMyAssignments`: lời mời bị thu hồi thì thông báo biến mất.
       const assignments = await this.prisma.proposalReviewAssignment.findMany({
         where: { id: { in: assignmentIds }, reviewerUserId: actor.id, status: { in: [REVIEW_ASSIGNMENT_STATUS.assigned, REVIEW_ASSIGNMENT_STATUS.completed] } },
         select: { id: true }
@@ -122,7 +114,6 @@ export class NotificationsService {
       for (const assignment of assignments) allowed.add(`review_assignment:${assignment.id}`);
     }
 
-    // Như GET hồ sơ đạo đức/nghiệm thu: hiện khi người xem còn quyền đọc hồ sơ trên đề tài nguồn.
     for (const [sourceType, model, readAction] of [["ethics_dossier", "ethicsDossier", "ethics-dossier.read"], ["acceptance_dossier", "acceptanceDossier", "acceptance-dossier.read"]] as const) {
       const dossierIds = idsOf(sourceType);
       if (!dossierIds.length) continue;
@@ -134,7 +125,6 @@ export class NotificationsService {
       }
     }
 
-    // Story 6.9: sourceId là đề tài; hiện khi người xem còn ghế hội đồng (đang mời/đã nhận lời) hoặc còn xem được đề tài.
     const councilProjectIds = idsOf("acceptance_council");
     if (councilProjectIds.length) {
       const projects = new ApprovedProjectsService(this.prisma, new AuditLogService(this.prisma));
@@ -145,8 +135,6 @@ export class NotificationsService {
       }
     }
 
-    // Story 22.2–22.7: sourceId là đề tài; hiện khi người xem còn ghế IRB (chưa thu hồi, không xung đột thành viên đề tài) hoặc còn quyền đọc hồ sơ y đức.
-    // Riêng `irb-council.invited` chỉ dành cho người có ghế hiện hành, không fallback theo quyền đọc đề tài.
     const irbSources = new Set(["irb_council", "irb_certificate"]);
     const allowedIrbRowIds = new Set<string>();
     const irbRows = rows.filter((row) => irbSources.has(row.sourceType));
@@ -197,7 +185,6 @@ export class NotificationsService {
       }
     }
 
-    // Kinh phí/thanh lý: hiện khi người xem còn xem được đề tài (sourceId kinh phí là đề tài, thanh lý là biên bản).
     const fundingIds = idsOf("project_funding");
     const liquidationIds = idsOf("project_liquidation");
     if (fundingIds.length || liquidationIds.length) {
@@ -212,7 +199,6 @@ export class NotificationsService {
       for (const liquidation of liquidations) if (await canView(liquidation.projectId)) allowed.add(`project_liquidation:${liquidation.id}`);
     }
 
-    // Story 13.11: yêu cầu đăng ký chỉ hiện với người còn quyền duyệt.
     if ((REGISTRATION_APPROVER_ROLES as readonly string[]).includes(actor.systemRole)) for (const id of idsOf("registration_request")) allowed.add(`registration_request:${id}`);
 
     const conferenceIds = [...new Set([...idsOf("conference"), ...idsOf("conference_management")])];

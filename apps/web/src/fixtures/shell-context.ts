@@ -139,6 +139,13 @@ export const routeDefinitions: Record<string, RouteDefinition> = {
     summaryTitle: "Điều phối tiến độ",
     summaryBody: "Phân hệ này tổng hợp trạng thái thực hiện, cảnh báo trễ hạn và các nhiệm vụ liên quan đến đề tài đã được phê duyệt."
   },
+  "/projects/import": {
+    eyebrow: "Quản lý đề tài",
+    title: "Nhập đề tài các năm trước",
+    description: "Số hoá và lưu trữ các đề tài từ những năm trước theo biểu mẫu chi tiết hoặc nhập hàng loạt từ tệp Excel (.xlsx).",
+    summaryTitle: "Số hoá đề tài lưu trữ",
+    summaryBody: "Chỉ Chuyên viên Phòng KHQS được phép nhập đề tài các năm trước thuộc phạm vi đơn vị quản lý và đính kèm hồ sơ lưu trữ gốc."
+  },
   "/reports": {
     eyebrow: "Báo cáo",
     title: "Báo cáo tổng hợp",
@@ -390,14 +397,12 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
   EXTERNAL_RESEARCHER_USER: [],
-  // Sinh viên chỉ dùng phân hệ Sinh viên NCKH.
   STUDENT_USER: [
     { href: "/student-research", label: "Sinh viên NCKH", icon: GraduationCap },
     { href: "/student-profile", label: "Hồ sơ sinh viên", icon: UserRoundSearch },
     { href: "/notifications", label: "Thông báo", icon: Bell },
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
-  // PP theo dõi trong phạm vi, không có hàng đợi quyết định riêng.
   RESEARCH_MANAGEMENT_DEPUTY_HEAD: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/proposals", label: "Hồ sơ đang theo dõi", icon: Files },
@@ -408,7 +413,6 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/notifications", label: "Thông báo", icon: Bell },
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
-  // TB đọc hồ sơ/đề tài toàn học viện; không quản lý đợt tiếp nhận hay hồ sơ nhà khoa học (khớp menu theme workspace).
   RESEARCH_BOARD_HEAD: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/my-profile", label: "Lý lịch khoa học", icon: UserRoundSearch },

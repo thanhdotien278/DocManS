@@ -1,7 +1,6 @@
 import { PublicHeader } from "@/components/auth/public-header";
 import { T } from "@/lib/i18n";
 
-// Khung dùng chung cho các trang công khai (đăng ký, thiết lập mật khẩu): nhận diện Học viện, một cột, tối đa 520px.
 export function AuthShell({ kicker, title, description, children, footer }: { kicker: string; title: string; description: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <div className="public-page">

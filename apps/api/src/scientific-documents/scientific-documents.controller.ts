@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { buildContentDisposition } from "../modules/files/files.controller.js";
 import { sendObjectContent, type ObjectContentResponse } from "../modules/files/send-object-content.js";
@@ -19,7 +20,6 @@ import { ScientificDocumentsService } from "./scientific-documents.service.js";
 
 type DownloadResponse = ObjectContentResponse;
 
-// Chặn ngay khi body đang truyền, tệp quá cỡ không bị nạp hết vào bộ nhớ.
 const uploadInterceptor = () => FileInterceptor("file", uploadInterceptorOptions());
 
 @Controller("api/v1/scientific-documents")
@@ -39,6 +39,7 @@ export class ScientificDocumentsController {
   }
 
   @Post()
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"))
   @UseInterceptors(uploadInterceptor())
   async createDocument(
     @Req() request: RequestWithCurrentUser,
@@ -49,6 +50,7 @@ export class ScientificDocumentsController {
   }
 
   @Patch(":id")
+  @UseGuards(requireRoles("RESEARCH_MANAGEMENT_STAFF", "RESEARCH_BOARD_HEAD", "RESEARCH_MANAGEMENT_HEAD", "SYSTEM_ADMIN"))
   @UseInterceptors(uploadInterceptor())
   async updateDocument(
     @Req() request: RequestWithCurrentUser,

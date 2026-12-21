@@ -21,11 +21,9 @@ const years = Array.from({ length: currentYear - 1949 }, (_, index) => String(cu
 const types = ["Bài báo khoa học", "Báo cáo hội nghị", "Sách/Chuyên khảo", "Khác"];
 const classifications = ["ISI/Scopus", "Quốc tế khác", "Trong nước (HĐGSNN)", "Báo cáo hội nghị", "Sách/Chuyên khảo", "Khác"];
 
-// Legacy values were free text: split on commas/semicolons for display and editing.
 const splitAuthors = (value: string | null | undefined) => (value ?? "").split(/[,;]/).map((name) => name.trim()).filter(Boolean);
 const sameName = (a: string, b: string) => a.toLocaleLowerCase("vi") === b.toLocaleLowerCase("vi");
 
-// Commits typed text as authors, ignoring blanks and duplicates.
 function addAuthors(authors: string[], text: string) {
   const result = [...authors];
   for (const name of splitAuthors(text)) if (!result.some((item) => sameName(item, name))) result.push(name);
@@ -37,7 +35,6 @@ const formOf = (row?: Publication): Form => ({
   authors: addAuthors([], row?.authors ?? ""), authorInput: "", issnIsbn: row?.issnIsbn ?? "", doi: row?.doi ?? "", classification: row ? row.classification ?? "" : "Trong nước (HĐGSNN)", proofUrl: row?.proofUrl ?? "", notes: row?.notes ?? ""
 });
 
-// null (not undefined) so an unchanged round-trip equals the server row and the CV save still sends only real changes.
 const orNull = (value: string) => value.trim() || null;
 
 function doiHref(doi: string) {
@@ -48,7 +45,6 @@ function doiHref(doi: string) {
 
 function SelectField({ id, label, value, options, disabled, onChange }: { id: string; label: string; value: string; options: string[]; disabled?: boolean; onChange: (value: string) => void }) {
   const { t } = useI18n();
-  // A saved value outside the option list (legacy data) stays selectable.
   const all = value && !options.includes(value) ? [...options, value] : options;
   return <div className="field"><label htmlFor={id}>{t(label)}</label>
     <select id={id} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}><option value="">{t("Chọn")}</option>{all.map((option) => <option key={option} value={option}>{t(option)}</option>)}</select>

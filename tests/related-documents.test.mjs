@@ -62,13 +62,11 @@ describe("Story 20.1 DTO validation & controller wiring", () => {
     ]);
     assert.equal(SCIENTIFIC_CONFERENCE_ENTITY_TYPE, "scientific_conference");
 
-    // Missing source -> 400
     assert.throws(
       () => validateCreateRelatedDocument({ entityType: "approved_project", entityId: "p-1", documentKind: "DECISION", title: "QĐ 1" }),
       (err) => err instanceof BadRequestException && /nguồn|chọn văn bản/.test(err.message)
     );
 
-    // Multiple sources -> 400
     assert.throws(
       () =>
         validateCreateRelatedDocument(
@@ -78,7 +76,6 @@ describe("Story 20.1 DTO validation & controller wiring", () => {
       (err) => err instanceof BadRequestException
     );
 
-    // 0-byte uploaded file -> 400
     assert.throws(
       () =>
         validateCreateRelatedDocument(
@@ -88,7 +85,6 @@ describe("Story 20.1 DTO validation & controller wiring", () => {
       (err) => err instanceof BadRequestException
     );
 
-    // Calendar rollover date rejected
     assert.throws(
       () =>
         createRelatedDocumentPipe.transform({
@@ -102,7 +98,6 @@ describe("Story 20.1 DTO validation & controller wiring", () => {
       (err) => err instanceof BadRequestException
     );
 
-    // Valid DTO passes
     const valid = validateCreateRelatedDocument({
       entityType: "scientific_conference",
       entityId: "c-1",
@@ -114,21 +109,18 @@ describe("Story 20.1 DTO validation & controller wiring", () => {
     assert.equal(valid.title, "Kế hoạch hội nghị");
     assert.equal(valid.documentKind, "PLAN");
 
-    // Update pipe supports clearing nullable fields and rejects DELETED
     const patch = updateRelatedDocumentPipe.transform({ documentNumber: null, issuedDate: null, status: "ARCHIVED" });
     assert.equal(patch.documentNumber, "");
     assert.equal(patch.issuedDate, "");
     assert.equal(patch.status, "ARCHIVED");
     assert.throws(() => updateRelatedDocumentPipe.transform({ status: "DELETED" }), BadRequestException);
 
-    // Query pipe treats ALL as undefined and rejects invalid status
     const q = queryRelatedDocumentsPipe.transform({ entityType: "ALL", documentKind: "ALL", search: " QĐ " });
     assert.equal(q.entityType, undefined);
     assert.equal(q.documentKind, undefined);
     assert.equal(q.search, "QĐ");
     assert.throws(() => queryRelatedDocumentsPipe.transform({ status: "DELETED" }), BadRequestException);
 
-    // uploadFilePipe accepts scientific_conference without JSON contextVersion or with ISO version string
     const fileDto = uploadFilePipe.transform({
       relatedEntityType: "scientific_conference",
       relatedEntityId: "conf-1",
@@ -300,7 +292,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       }
     });
 
-    // Draft proposal owned by piUser with memberUser as TOPIC_MEMBER
     proposalDraft = await proposalsService.createDraft(piUser, {
       intakePeriodId: intake.id,
       hostOrganizationUnitId: unitA.id,
@@ -308,7 +299,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       members: [{ name: memberUser.displayName, role: "TOPIC_MEMBER", organization: unitA.name, userId: memberUser.id, participationRole: "TOPIC_MEMBER" }]
     });
 
-    // Submitted proposal with assigned officerA
     const propSubRow = await db.researchProposal.create({
       data: {
         code: nextCode("DX"),
@@ -342,7 +332,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     });
     proposalSubmitted = propSubRow;
 
-    // Source proposals & approved projects (one executing, one closed)
     const makeProject = async (status, code) => {
       const srcProp = await db.researchProposal.create({
         data: {
@@ -426,7 +415,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     approvedProject = await makeProject("executing", "DT-2026-201");
     closedProject = await makeProject("closed", "DT-2026-CLOSED");
 
-    // Scientific conferences (one inviting with officerA and guests, one completed)
     const createdConf = await conferencesService.create(headA, {
       title: "Hội nghị Tim mạch 2026",
       description: "Hội nghị thường niên",
@@ -542,11 +530,9 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(uploaded.canEdit, true);
     assert.equal(uploaded.canDelete, true);
 
-    // Scoped headA can update metadata and read; out-of-scope headB gets 404 on read/mutate and 403 on upload
     const updated = await filesService.updateFile(headA, uploaded.id, { description: "Kế hoạch cập nhật" });
     assert.equal(updated.description, "Kế hoạch cập nhật");
 
-    // Invited guests (sent and accepted) can list and download (read-only), cannot mutate (403)
     for (const guest of [guestAcceptedUser, guestSentUser]) {
       const list = await filesService.listFiles(guest, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id });
       assert.equal(list.length, 1);
@@ -557,7 +543,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       await assert.rejects(() => filesService.deleteFile(guest, uploaded.id), (e) => e.status === 403);
     }
 
-    // Outsider & out-of-scope headB & unassigned staff: 404 on list/download/update/delete, 403 on upload
     for (const unauthorized of [outsiderUser, headB, otherStaff]) {
       await assert.rejects(() => filesService.listFiles(unauthorized, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id }), (e) => e.status === 404);
       await assert.rejects(() => filesService.downloadFile(unauthorized, uploaded.id), (e) => e.status === 404);
@@ -578,7 +563,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       );
     }
 
-    // Closed conference rejects write with 403
     await assert.rejects(
       () =>
         filesService.uploadFile(officerA, {
@@ -593,7 +577,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       (e) => e.status === 403
     );
 
-    // Pinned by ConferenceProceedings blocks update/delete
     const pinnedFile = await filesService.uploadFile(headA, {
       relatedEntityType: "scientific_conference",
       relatedEntityId: conferenceOpen.id,
@@ -614,7 +597,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     await assert.rejects(() => filesService.updateFile(headA, pinnedFile.id, { description: "x" }), (e) => e.status === 400 && e.response?.code === "EVIDENCE_PINNED");
     await assert.rejects(() => filesService.deleteFile(headA, pinnedFile.id), (e) => e.status === 400 && e.response?.code === "EVIDENCE_PINNED");
 
-    // Unpinned file can be soft-deleted and audited
     const deleted = await filesService.deleteFile(officerA, uploaded.id);
     assert.equal(deleted.status, "deleted");
     const uploadAudit = await db.auditLog.findFirst({ where: { targetEntity: "file-record", targetEntityId: uploaded.id, action: "upload-file" } });
@@ -622,7 +604,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.ok(uploadAudit);
     assert.ok(deleteAudit);
 
-    // FilesController works via HTTP pipe for scientific_conference
     const ctrlRes = await filesController.listFiles({ currentUser: headA }, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id });
     assert.equal(ctrlRes.files.length, 1);
   });
@@ -641,7 +622,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     );
     await scientificDocumentsService.updateDocument(officerA, inactiveRepoDoc.id, { status: "INACTIVE" });
 
-    // 1. Non-manager (TOPIC_PI) blocked from linking INACTIVE ScientificDocument (400), allowed to link ACTIVE
     await assert.rejects(
       () =>
         relatedDocumentsService.createRelatedDocument(piUser, {
@@ -669,7 +649,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(linkedRepo.entityLink, `/projects/${approvedProject.id}`);
     assert.equal(linkedRepo.scientificDocument.id, activeRepoDoc.id);
 
-    // 2. Direct upload via RelatedDocumentsController (multipart) on approved_project and scientific_conference
     const projFile = pdfFile("qd-giao-nhiem-vu.pdf", "proj-decision");
     const createdProjRes = await relatedDocumentsController.create(
       { currentUser: officerA },
@@ -702,7 +681,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     );
     assert.equal(createdConfDoc.entityLink, `/conferences/${conferenceOpen.id}`);
 
-    // Draft proposal: PI can create, member cannot; Submitted proposal: PI cannot, assigned officerA can
     const draftPropDoc = await relatedDocumentsService.createRelatedDocument(
       piUser,
       {
@@ -736,7 +714,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     });
     assert.equal(submittedPropDoc.canEdit, true);
 
-    // Closed project & completed conference block creation (403)
     await assert.rejects(
       () =>
         relatedDocumentsService.createRelatedDocument(piUser, {
@@ -760,7 +737,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       (e) => e.status === 403
     );
 
-    // 3. MinIO cleanup & DB rollback when transaction fails after putObject + FileRecord insert
     const keysBefore = objectStore.size;
     const relatedCountBefore = await db.relatedDocument.count();
     const fileCountBefore = await db.fileRecord.count();
@@ -829,7 +805,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(await db.fileRecord.count(), fileCountBefore);
     assert.equal(objectStore.size, keysBefore);
 
-    // 3b. Direct upload to research_proposal does NOT pollute proposal.attachments or FilesService.listFiles, and delete soft-deletes dedicated FileRecord
     const proposalRelatedUpload = await relatedDocumentsService.createRelatedDocument(
       piUser,
       {
@@ -852,7 +827,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(cleanedFileRecord.status, "deleted");
     assert.ok(cleanedFileRecord.deletedAt);
 
-    // 3c. Linking existing FileRecord pins it in FilesService (assertUnsubmittedFile), unpins after RelatedDocument delete
     const projEvidence = await filesService.uploadFile(piUser, {
       relatedEntityType: "approved_project",
       relatedEntityId: approvedProject.id,
@@ -882,7 +856,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     await relatedDocumentsService.deleteRelatedDocument(officerA, pinnedRelated.id);
     await filesService.deleteFile(piUser, projEvidence.id, latestProjectCtx);
 
-    // 3d. Write operations reload current actor inside transaction (inactive user rejected even with stale actor object)
     await db.user.update({ where: { id: otherStaff.id }, data: { status: "disabled" } });
     await db.conferenceOfficer.updateMany({ where: { conferenceId: conferenceOpen.id, revokedAt: null }, data: { revokedAt: new Date() } });
     await db.conferenceOfficer.create({ data: { conferenceId: conferenceOpen.id, userId: otherStaff.id, assignedById: headA.id } });
@@ -895,9 +868,7 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     await db.conferenceOfficer.updateMany({ where: { conferenceId: conferenceOpen.id, revokedAt: null }, data: { revokedAt: new Date() } });
     await db.conferenceOfficer.create({ data: { conferenceId: conferenceOpen.id, userId: officerA.id, assignedById: headA.id } });
 
-    // 4. Centralized list filtering & RBAC isolation
     const memberList = await relatedDocumentsService.listRelatedDocuments(memberUser, {});
-    // memberUser is TOPIC_MEMBER on approvedProject, proposalDraft, proposalSubmitted (NOT on conferenceOpen)
     assert.equal(memberList.some((d) => d.id === createdProjRes.document.id), true);
     assert.equal(memberList.some((d) => d.id === draftPropDoc.id), true);
     assert.equal(memberList.some((d) => d.id === submittedPropDoc.id), true);
@@ -912,12 +883,10 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(guestList[0].canEdit, false);
     assert.equal(guestList[0].canDelete, false);
 
-    // Outsider, admin, student see nothing
     assert.deepEqual(await relatedDocumentsService.listRelatedDocuments(outsiderUser, {}), []);
     assert.deepEqual(await relatedDocumentsService.listRelatedDocuments(adminUser, {}), []);
     assert.deepEqual(await relatedDocumentsService.listRelatedDocuments(studentUser, {}), []);
 
-    // Filters: entityType + documentKind + search
     const filtered = await relatedDocumentsController.list(
       { currentUser: officerA },
       queryRelatedDocumentsPipe.transform({ entityType: "approved_project", documentKind: "DECISION", search: "1280/QĐ" })
@@ -925,7 +894,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(filtered.documents.length, 1);
     assert.equal(filtered.documents[0].id, createdProjRes.document.id);
 
-    // 5. Download isolation: outsider gets 404; guest downloads conference doc; stream includes Content-Length
     await assert.rejects(() => relatedDocumentsService.downloadRelatedDocument(outsiderUser, createdConfDoc.id), (e) => e.status === 404);
     await assert.rejects(() => relatedDocumentsService.downloadRelatedDocument(outsiderUser, createdProjRes.document.id), (e) => e.status === 404);
 
@@ -940,7 +908,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     assert.equal(dlHeaders["Content-Length"], String(confFile.size));
     assert.deepEqual(Buffer.concat(dlChunks), confFile.buffer);
 
-    // If linked ScientificDocument becomes INACTIVE later, non-manager download gets 404 and metadata hidden in view
     await scientificDocumentsService.updateDocument(officerA, activeRepoDoc.id, { status: "INACTIVE" });
     await assert.rejects(() => relatedDocumentsService.downloadRelatedDocument(memberUser, linkedRepo.id), (e) => e.status === 404);
     const hiddenView = await relatedDocumentsService.getRelatedDocument(memberUser, linkedRepo.id);
@@ -948,7 +915,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     const mgrDownload = await relatedDocumentsService.downloadRelatedDocument(officerA, linkedRepo.id);
     assert.equal(mgrDownload.fileName, "thong-tu-05.pdf");
 
-    // 6. PATCH & DELETE permissions: outsider -> 404, read-only member/guest -> 403, authorized writer -> 200
     await assert.rejects(() => relatedDocumentsService.updateRelatedDocument(outsiderUser, createdConfDoc.id, { title: "x" }), (e) => e.status === 404);
     await assert.rejects(() => relatedDocumentsService.deleteRelatedDocument(outsiderUser, createdConfDoc.id), (e) => e.status === 404);
     await assert.rejects(() => relatedDocumentsService.updateRelatedDocument(guestAcceptedUser, createdConfDoc.id, { title: "x" }), (e) => e.status === 403);
@@ -974,7 +940,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
     const deleteAudit = await db.auditLog.findFirst({ where: { targetEntity: "related-document", targetEntityId: createdConfDoc.id, action: "delete-related-document" } });
     assert.ok(deleteAudit);
 
-    // 7. Full HTTP route check through NestFactory(AppModule) verifying JSON + multipart POST /api/v1/related-documents
     const originalUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = database.url;
     let app;
@@ -995,7 +960,6 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       });
       const authHeaders = { Cookie: `rtms_session=${token}` };
 
-      // Re-activate repo doc so officerA can link via JSON
       await scientificDocumentsService.updateDocument(officerA, activeRepoDoc.id, { status: "ACTIVE" });
 
       const jsonRes = await fetch(`${base}/related-documents`, {
@@ -1550,7 +1514,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
       }
     ];
 
-    // 1. Read-only EN render + UPLOADED_FILE + INACTIVE SCIENTIFIC_DOCUMENT + ARCHIVED tab + blank entityId + entity change while ARCHIVED
     const archivedDoc = { ...docs[2], id: "rd-arch", status: "ARCHIVED", title: "Quyết định lưu trữ" };
     let archivedShouldBeEmpty = false;
     const roHarness = createRelatedSectionHarness({
@@ -1585,7 +1548,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.match(roView.html, /The source document is no longer active or has been removed\./);
     assert.doesNotMatch(roView.html, /Add related document/);
 
-    // Switch to ARCHIVED tab: fetches ARCHIVED and renders archived badge
     findElements(roView.tree, (el) => el.type === "button" && extractText(el).trim() === "Archived")[0].props.onClick();
     roHarness.render();
     await roHarness.flush();
@@ -1594,7 +1556,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.match(roView.html, /Quyết định lưu trữ/);
     assert.match(roView.html, />Archived</);
 
-    // Changing entityId while on ARCHIVED must reset to ACTIVE and fetch ACTIVE ONCE (no extra ARCHIVED call)
     const countBeforeEntitySwap = listQueries.length;
     roHarness.render({ entityType: "approved_project", entityId: "proj-2", canCreate: false });
     await roHarness.flush();
@@ -1605,7 +1566,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
       { entityType: "approved_project", entityId: "proj-2", status: "ACTIVE" }
     ]);
 
-    // Blank entityId skips listRelatedDocuments completely
     const countBeforeBlankEntity = listQueries.length;
     roHarness.render({ entityType: "approved_project", entityId: "   ", canCreate: false });
     await roHarness.flush();
@@ -1613,7 +1573,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.equal(listQueries.length, countBeforeBlankEntity);
     assert.match(roView.html, /No related documents yet/);
 
-    // Archived empty state message check
     archivedShouldBeEmpty = true;
     roHarness.render({ entityType: "approved_project", entityId: "proj-1", canCreate: false });
     await roHarness.flush();
@@ -1624,7 +1583,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     roView = roHarness.render({ entityType: "approved_project", entityId: "proj-1", canCreate: false });
     assert.match(roView.html, /No archived documents found\./);
 
-    // 2. Writable flow + mid-flight modal close + library search/mapping/reset + error/retry + in-flight delete tab switch
     const rwListQueries = [];
     let shouldFailList = true;
     let shouldFailLibrary = true;
@@ -1730,7 +1688,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
       }
     });
 
-    // Initial list error -> Retry button clears error and recovers
     rwHarness.render();
     await rwHarness.flush();
     let view = rwHarness.render();
@@ -1741,7 +1698,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     view = rwHarness.render();
     assert.doesNotMatch(view.html, /Lỗi tải danh sách văn bản/);
 
-    // Toggling canCreate=false then back to true must NOT reload table, and closes an open create modal
     const queriesBeforeCanCreateFlip = rwListQueries.length;
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
     view = rwHarness.render();
@@ -1755,7 +1711,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.equal(rwListQueries.length, queriesBeforeCanCreateFlip);
     view = rwHarness.render({ entityType: "scientific_conference", entityId: "conf-1", canCreate: true });
 
-    // Open Add modal while library fetch is pending, close mid-flight, let it resolve -> reopening must retry/fetch cleanly (not stuck loading)
     holdNextLibrary = true;
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
     view = rwHarness.render();
@@ -1764,7 +1719,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     await rwHarness.flush();
     view = rwHarness.render();
 
-    // Reopen Add modal -> switch to library (fails) -> Retry -> succeeds
     const callsBeforeRetryFlow = libraryCallCount;
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
     await rwHarness.flush();
@@ -1779,14 +1733,12 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     view = rwHarness.render();
     assert.equal(libraryCallCount, callsBeforeRetryFlow + 3);
 
-    // Search filter + empty match hint
     findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0].props.onChange({ target: { value: "khong-ton-tai" } });
     view = rwHarness.render();
     assert.match(view.html, /Không có văn bản nào trong kho khớp từ khóa\./);
     findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0].props.onChange({ target: { value: "" } });
     view = rwHarness.render();
 
-    // Category mapping: PLAN -> PLAN; GUIDELINE resets to DECISION; LAW_REGULATION -> LEGAL_REFERENCE; "" clears auto-fill; manual title/kind preserved
     const libSelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.name === "scientificDocumentId")[0];
     const kindSelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.name === "documentKind")[0];
     const titleInput = () => findElements(view.tree, (el) => el.type === "input" && el.props?.name === "title")[0];
@@ -1806,13 +1758,11 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.equal(kindSelect().props.value, "LEGAL_REFERENCE");
     assert.equal(titleInput().props.value, "Thông tư quản lý KH&CN");
 
-    // Reset to "" clears auto-filled title & resets kind to DECISION
     libSelect().props.onChange({ target: { value: "" } });
     view = rwHarness.render();
     assert.equal(kindSelect().props.value, "DECISION");
     assert.equal(titleInput().props.value, "");
 
-    // Manual edit of title & kind is preserved across library selections
     kindSelect().props.onChange({ target: { value: "REPORT" } });
     titleInput().props.onChange({ target: { value: "Tiêu đề tự nhập" } });
     view = rwHarness.render();
@@ -1823,7 +1773,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đóng")[0].props.onClick();
     view = rwHarness.render();
 
-    // Switch to ARCHIVED tab, then create via upload -> forces tab back to ACTIVE and fetches ACTIVE
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đã lưu trữ")[0].props.onClick();
     view = rwHarness.render();
     await rwHarness.flush();
@@ -1833,7 +1782,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     await rwHarness.flush();
     view = rwHarness.render();
 
-    // Server error during submit displays inline formError
     titleInput().props.onChange({ target: { value: "FAIL_CREATE" } });
     findElements(view.tree, (el) => el.type === "input" && el.props?.name === "file")[0].props.onChange({
       currentTarget: { files: [new File([Buffer.from("%PDF-1.4 ok")], "err.pdf", { type: "application/pdf" })] }
@@ -1844,7 +1792,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     view = rwHarness.render();
     assert.match(view.html, /Lỗi lưu từ máy chủ/);
 
-    // Valid upload from ARCHIVED tab -> switches back to ACTIVE and refreshes ACTIVE
     titleInput().props.onChange({ target: { value: "Quyết định BTC" } });
     findElements(view.tree, (el) => el.type === "input" && el.props?.name === "file")[0].props.onChange({
       currentTarget: { files: [new File([Buffer.from("%PDF-1.4 ok")], "qd-btc.pdf", { type: "application/pdf" })] }
@@ -1862,7 +1809,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.equal(fileCreates[1].get("file").name, "qd-btc.pdf");
     assert.deepEqual(rwListQueries.at(-1), { entityType: "scientific_conference", entityId: "conf-1", status: "ACTIVE" });
 
-    // Create via library mode -> sends JSON payload
     findElements(view.tree, (el) => el.type === "button" && extractText(el).includes("Thêm văn bản liên quan"))[0].props.onClick();
     await rwHarness.flush();
     view = rwHarness.render();
@@ -1884,7 +1830,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
       issuedDate: "2026-04-15"
     });
 
-    // Edit UPLOADED_FILE row -> displays fileRecord.fileName in modal, clears documentNumber & sets ARCHIVED
     view = rwHarness.render();
     findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Chỉnh sửa Quyết định riêng")[0].props.onClick();
     view = rwHarness.render();
@@ -1900,7 +1845,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.equal(updates[0].payload.documentNumber, null);
     assert.equal(updates[0].payload.status, "ARCHIVED");
 
-    // Delete error displays pageError banner
     view = rwHarness.render();
     findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Mục xóa lỗi")[0].props.onClick();
     await rwHarness.flush();
@@ -1908,7 +1852,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.match(view.html, /Không xóa được mục này/);
     mutableDocs.pop();
 
-    // Delete with confirmResult: false -> does not call deleteRelatedDocument
     view = rwHarness.render();
     confirmNextDelete = false;
     const deletesBeforeCancel = deletes.length;
@@ -1916,7 +1859,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     await rwHarness.flush();
     assert.equal(deletes.length, deletesBeforeCancel);
 
-    // Delete with confirmResult: true -> confirm prompt sanitizes "|" -> " / "
     confirmNextDelete = true;
     findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Kế hoạch | 2026")[0].props.onClick();
     await rwHarness.flush();
@@ -1924,7 +1866,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     assert.match(rwHarness.confirmCalls.at(-1).message, /01\/KH - Kế hoạch \/ 2026/);
     assert.deepEqual(deletes, ["rd-fail-del", "rd-plan"]);
 
-    // Switch status tab to ARCHIVED while deleteRelatedDocument("rd-uploaded") is in flight -> post-delete refresh fetches ARCHIVED (not stale ACTIVE)
     view = rwHarness.render();
     findElements(view.tree, (el) => el.type === "button" && el.props?.["aria-label"] === "Xóa Quyết định riêng")[0].props.onClick();
     await Promise.resolve();
@@ -1935,7 +1876,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
     await rwHarness.flush();
     assert.deepEqual(rwListQueries.at(-1), { entityType: "scientific_conference", entityId: "conf-1", status: "ARCHIVED" });
 
-    // refresh() error clears stale green message banner
     shouldFailList = true;
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Đang áp dụng")[0].props.onClick();
     view = rwHarness.render();
@@ -2039,7 +1979,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
       nearestDeadline: null
     };
 
-    // TOPIC_PI in preparing -> canCreate=true
     await renderProjectDetail({
       ...baseProject,
       viewerAuthorization: {
@@ -2049,7 +1988,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         allowedActions: ["project.read"]
       }
     });
-    // TOPIC_MEMBER with project.evidence.contribute -> canCreate=false (backend denies non-PI member)
     await renderProjectDetail({
       ...baseProject,
       status: "executing",
@@ -2060,7 +1998,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         allowedActions: ["project.read", "project.evidence.contribute"]
       }
     });
-    // Assigned officer CV (project.report.review) -> canCreate=true
     await renderProjectDetail({
       ...baseProject,
       status: "executing",
@@ -2071,7 +2008,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         allowedActions: ["project.read", "project.report.review"]
       }
     });
-    // Closed project even for TOPIC_PI -> canCreate=false
     await renderProjectDetail({
       ...baseProject,
       status: "closed",
@@ -2082,7 +2018,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         allowedActions: ["project.read"]
       }
     });
-    // RESEARCH_MANAGEMENT_HEAD with project.officer.assign -> open: true, closed: false
     await renderProjectDetail({
       ...baseProject,
       status: "executing",
@@ -2103,7 +2038,6 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         allowedActions: ["project.read", "project.officer.assign"]
       }
     });
-    // TOPIC_SECRETARY -> false; RESEARCH_OVERSIGHT_AUTHORITY -> false
     await renderProjectDetail({
       ...baseProject,
       status: "executing",
@@ -2524,7 +2458,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
       }
     });
 
-    // 1. Initial error + Retry recovery
     harness.render();
     await harness.flush();
     let view = harness.render();
@@ -2546,7 +2479,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(view.html, /Tệp đính kèm/);
     assert.match(view.html, /Kho: hết hiệu lực/);
 
-    // 2. Filter by entityType, documentKind, and search + clearFilters
     const entitySelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.["aria-label"] === "Loại đối tượng")[0];
     const kindSelect = () => findElements(view.tree, (el) => el.type === "select" && el.props?.["aria-label"] === "Loại văn bản")[0];
     const searchInput = () => findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0];
@@ -2561,14 +2493,12 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(view.html, /1 văn bản/);
     assert.match(view.html, /DT-2026-01/);
 
-    // Empty filtered result message
     searchInput().props.onChange({ target: { value: "khong-co" } });
     view = harness.render();
     await harness.flush();
     view = harness.render();
     assert.match(view.html, /Không tìm thấy văn bản liên quan phù hợp/);
 
-    // Clear filters resets all filters to unfiltered query
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Xóa bộ lọc")[0].props.onClick();
     view = harness.render();
     await harness.flush();
@@ -2576,7 +2506,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.deepEqual(listQueries.at(-1), { entityType: undefined, documentKind: undefined, search: undefined });
     assert.match(view.html, /4 văn bản/);
 
-    // 3. Stale out-of-order response discarded when newer search finishes first
     holdQuery = "cham";
     searchInput().props.onChange({ target: { value: "cham" } });
     view = harness.render();
@@ -2596,7 +2525,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(view.html, /Quyết định giao nhiệm vụ/);
     assert.doesNotMatch(view.html, /Thông báo hết hiệu lực kho/);
 
-    // 4. Empty unfiltered state + unmount cleanup
     returnEmpty = true;
     findElements(view.tree, (el) => el.type === "button" && extractText(el).trim() === "Xóa bộ lọc")[0].props.onClick();
     view = harness.render();
@@ -2606,7 +2534,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(view.html, /Chưa có văn bản nào được gắn với các đề tài, hồ sơ đề xuất hoặc hội nghị thuộc phạm vi truy cập của bạn\./);
     harness.unmount();
 
-    // 5. EN locale rendering
     const enHarness = createRelatedDirectoryHarness({
       lang: "en",
       enDict,
@@ -2655,7 +2582,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
       updatedAt: "2026-06-01T00:00:00.000Z"
     };
 
-    // 1. React StrictMode: mount -> cleanup -> remount synchronously; pass 1 resolves first (discarded), pass 2 resolves and transitions out of loading
     const strictResolvers = [];
     const strictHarness = createRelatedDirectoryHarness({
       apiMocks: {
@@ -2682,7 +2608,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(strictView.html, /Quyết định 1/);
     strictHarness.unmount();
 
-    // 2. Post-load Error(""), reverting to failed filter within 250ms, retry cancelling pending timer, stale rejection after newer success, consecutive debounce & unmount cancellation
     const calls = [];
     let mode = "ok";
     const pendingBySearch = new Map();
@@ -2712,7 +2637,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     edgeHarness.render();
     await edgeHarness.flush();
     let view = edgeHarness.render();
-    // Tightened safeEntityHref: valid link rendered, backslash and control-char links stripped
     assert.match(view.html, /href="\/projects\/proj-1"/);
     assert.doesNotMatch(view.html, /href="\/\\evil\.test"/);
     assert.doesNotMatch(view.html, /https:\/\/evil\.test/);
@@ -2724,7 +2648,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
 
     const searchInput = () => findElements(view.tree, (el) => el.type === "input" && el.props?.type === "search")[0];
 
-    // Consecutive filter changes within 250ms: only the last filter fires
     const callsBeforeDebounce = calls.length;
     searchInput().props.onChange({ target: { value: "a" } });
     view = edgeHarness.render();
@@ -2737,7 +2660,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
       ["ab"]
     );
 
-    // Post-load filter fails with Error("") -> fallback message + Retry button both render
     mode = "empty-error";
     searchInput().props.onChange({ target: { value: "bad" } });
     view = edgeHarness.render();
@@ -2746,7 +2668,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(view.html, /Không thể tải danh sách văn bản liên quan\./);
     assert.match(view.html, />Thử lại</);
 
-    // Switch away to "tmp" and immediately back to failed filter "bad" within 250ms -> must NOT short-circuit, must refetch "bad"
     mode = "ok";
     const callsBeforeRevert = calls.length;
     searchInput().props.onChange({ target: { value: "tmp" } });
@@ -2762,7 +2683,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     view = edgeHarness.render();
     assert.match(view.html, /Quyết định 1/);
 
-    // Trigger Error("") again, type "retry-pending" (schedules 250ms debounce), click "Thử lại" before timer fires -> cancels timer (no duplicate call!)
     mode = "empty-error";
     searchInput().props.onChange({ target: { value: "fail-again" } });
     view = edgeHarness.render();
@@ -2781,7 +2701,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
       ["retry-pending"]
     );
 
-    // Stale query rejection after newer query already succeeded must be ignored cleanly
     mode = "hold-by-search";
     searchInput().props.onChange({ target: { value: "slow-err" } });
     view = edgeHarness.render();
@@ -2800,7 +2719,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     assert.match(view.html, /Thành công mới/);
     assert.doesNotMatch(view.html, /Lỗi trễ phải bị bỏ qua/);
 
-    // Empty refreshing UI: when documents.length === 0 and isRefreshing === true, render only EmptyState (no duplicate banner and no "0 văn bản")
     mode = "empty-list";
     searchInput().props.onChange({ target: { value: "empty-now" } });
     view = edgeHarness.render();
@@ -2818,7 +2736,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     pendingBySearch.get("empty-refreshing").resolve([baseItem]);
     await edgeHarness.scheduleOnly();
 
-    // Non-empty refreshing UI: when documents.length > 0 and isRefreshing === true, top filtering banner renders
     searchInput().props.onChange({ target: { value: "non-empty-refreshing" } });
     view = edgeHarness.render();
     await edgeHarness.flush();
@@ -2827,7 +2744,6 @@ describe("Story 20.3 RelatedDocumentsDirectory centralized lookup", () => {
     pendingBySearch.get("non-empty-refreshing").resolve([baseItem]);
     await edgeHarness.scheduleOnly();
 
-    // Unmount before pending debounce timer fires cancels the timer
     const callsBeforeUnmount = calls.length;
     searchInput().props.onChange({ target: { value: "unmount-cancel" } });
     edgeHarness.render();

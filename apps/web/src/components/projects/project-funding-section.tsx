@@ -27,7 +27,6 @@ export function ProjectFundingSection({ project, busy, setBusy, setNotice, onDon
     try {
       const view = await getProjectFunding(project.id);
       setFunding(view);
-      // Chứng từ đã tải ở lần trước vẫn chọn được sau khi tải lại trang.
       if (view.canWrite) {
         try {
           const saved = (await listProjectFiles(project.id)).filter((file) => file.filePurpose === "FUNDING_VOUCHER");
@@ -35,7 +34,6 @@ export function ProjectFundingSection({ project, busy, setBusy, setNotice, onDon
           const validIds = new Set(saved.map((file) => file.id));
           setIncPicked((current) => current.filter((id) => validIds.has(id)));
         } catch {
-          // Giữ danh sách chứng từ hiện có nếu tạm thời không tải lại được danh sách tệp.
         }
       }
     } catch { setFunding(null); }
