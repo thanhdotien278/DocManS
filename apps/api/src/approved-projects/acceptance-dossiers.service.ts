@@ -198,7 +198,8 @@ export class AcceptanceDossiersService {
     const dossier = await tx.acceptanceDossier.findUnique({ where: { projectId }, include: { submittedBy: { select: { id: true, displayName: true } }, submissions: { orderBy: { version: "desc" } } } });
     if (!dossier) return { ...base, dossier: null };
     const files = await this.activeFiles(tx, dossier.id);
-    const sections = dossier.sections as AnyRecord;
+    // Hồ sơ cũ/seed có thể thiếu khoá trong sections; giao diện cần đủ cả bốn.
+    const sections = { ...EMPTY_SECTIONS, ...(dossier.sections as AnyRecord) };
     const request = dossier.status === ACCEPTANCE_DOSSIER_SUPPLEMENT ? await tx.projectHistory.findFirst({ where: { projectId, action: REQUEST_SUPPLEMENT }, orderBy: { createdAt: "desc" }, include: { actor: { select: { id: true, displayName: true } } } }) : null;
     const editable = EDITABLE_STATUSES.includes(dossier.status) && base.allowedActions.includes("acceptance-dossier.edit");
     const contributes = EDITABLE_STATUSES.includes(dossier.status) && base.allowedActions.includes("acceptance-dossier.contribute");
