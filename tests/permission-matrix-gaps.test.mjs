@@ -32,6 +32,16 @@ test("Phó phòng reads and monitors projects in unit scope and nothing else", (
   assert.deepEqual(view("RESEARCH_MANAGEMENT_DEPUTY_HEAD", { scoped: false }), []);
 });
 
+test("Phó phòng là chủ nhiệm đọc được hồ sơ đạo đức của đề tài mình", () => {
+  const pi = projectViewerAuthorizationV1({
+    actor: { id: "pi", username: "pi", displayName: "pi", systemRole: "RESEARCH_MANAGEMENT_DEPUTY_HEAD", unit: "unit", organizationScopes: [{ id: "unit-1", code: "UNIT", name: "Unit" }] },
+    project,
+    participant: { isParticipant: true, role: "TOPIC_PI" }
+  }).allowedActions;
+  assert(pi.includes("ethics-dossier.read") && pi.includes("ethics-dossier.create"));
+  assert(!view("RESEARCH_MANAGEMENT_DEPUTY_HEAD", { member: true }).includes("ethics-dossier.read"));
+});
+
 test("Trưởng ban assigns the proposal officer like Trưởng phòng; CV and Phó phòng do not", () => {
   const can = (systemRole, unit = "unit-1") => projectProposalViewerAuthorizationV1({
     actor: { id: "x", username: "x", systemRole, organizationScopes: [{ id: unit }] },

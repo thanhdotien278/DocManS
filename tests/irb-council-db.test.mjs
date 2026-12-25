@@ -592,6 +592,8 @@ test("Story 22.2: lưu nháp chưa đủ người, đổi ngày họp dự kiế
     coded(403, "COUNCIL_FORMATION_DENIED")
   );
 
+  await assert.rejects(() => f.invite(people.head, people.board, "council_chair"), coded(400, "ROUTING_ACTOR_UNAVAILABLE"), "Trưởng ban duy nhất");
+
   for (const blockedUser of [people.head, people.pi, people.member, people.topicSecretary, people.admin, people.noProfile, people.inactive]) {
     await assert.rejects(
       () => f.invite(people.head, blockedUser, "council_chair"),

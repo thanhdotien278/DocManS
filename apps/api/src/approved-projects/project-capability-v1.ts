@@ -183,7 +183,9 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
 const ETHICS_DOSSIER_PROJECT_STATUSES: string[] = [PROJECT_STATUSES.preparing, PROJECT_STATUSES.executing, PROJECT_STATUSES.paused];
 function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; officer: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canOperate: boolean; notInProject: boolean }) {
   const irbReader = input.irbCouncil?.established === true && input.irbCouncil.seat?.invitationStatus === "accepted" && !input.irbCouncil.projectMember;
-  if (action === "ethics-dossier.read") return (input.canRead && !isOversight(input.actor) && input.actor.systemRole !== "RESEARCH_MANAGEMENT_DEPUTY_HEAD") || irbReader ? null : blocked("ACTION_NOT_GRANTED");
+  const deputy = input.actor.systemRole === "RESEARCH_MANAGEMENT_DEPUTY_HEAD";
+  // Phó phòng không đọc hồ sơ đạo đức, trừ đề tài do chính mình làm chủ nhiệm.
+  if (action === "ethics-dossier.read") return (deputy && input.isPi) || (input.canRead && !isOversight(input.actor) && !deputy) || irbReader ? null : blocked("ACTION_NOT_GRANTED");
   if (action === "ethics-dossier.request-supplement") {
     const canManage = isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD" || (input.scoped && isStaff(input.actor) && input.officer);
     if (!canManage) return blocked("ACTION_NOT_GRANTED");
