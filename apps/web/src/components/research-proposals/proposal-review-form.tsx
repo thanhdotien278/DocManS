@@ -4,7 +4,10 @@ import type { ViewerAuthorizationV1 } from "@rtms/permissions";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Save, Send } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
+import { AttachmentList } from "@/components/ui/attachment-list";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useI18n } from "@/lib/i18n";
+import { useUiTheme } from "@/lib/ui-theme";
 import {
   isNotEntitled,
   loadMyProposalReview,
@@ -21,6 +24,8 @@ function formatDate(value: string) {
 
 export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitReview, blockedReason, contextVersion: loadedContextVersion }: { proposalId: string; onReviewSubmitted: () => void; canSubmitReview: boolean; blockedReason: string; contextVersion?: ViewerAuthorizationV1["contextVersion"] }) {
   const { t, tf } = useI18n();
+  const confirm = useConfirm();
+  const isWorkbench = useUiTheme() === "workbench";
   const [savedContextVersion, setSavedContextVersion] = useState<ViewerAuthorizationV1["contextVersion"]>();
   useEffect(() => setSavedContextVersion(undefined), [loadedContextVersion]);
   const contextVersion = savedContextVersion ?? loadedContextVersion;
@@ -139,7 +144,8 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
     setFormError("");
     setMessage("");
 
-    if (!window.confirm(t("Gửi phiếu đánh giá? Sau khi gửi, phiếu không còn được chỉnh sửa."))) {
+    const question = "Gửi phiếu đánh giá? Sau khi gửi, phiếu không còn được chỉnh sửa.";
+    if (!(isWorkbench ? await confirm(question, { confirmLabel: "Gửi phiếu" }) : window.confirm(t(question)))) {
       return;
     }
     if (!contextVersion) {
@@ -174,9 +180,19 @@ export function ProposalReviewForm({ proposalId, onReviewSubmitted, canSubmitRev
         <div className="section-mini-heading">{t("Tóm tắt")}</div>
         <p>{reviewPackage.proposal.summary}</p>
       </div> : null}
+      {isWorkbench && reviewPackage ? (() => {
+        // Biên bản hội đồng không tải được bằng quyền người chấm nên không liệt kê.
+        const files = reviewPackage.attachments.filter((file) => file.requirementCode !== "COUNCIL_MINUTES");
+        return files.length ? (
+          <div className="form-section-inline">
+            <div className="section-mini-heading">{tf("Tệp đính kèm ({count})", { count: files.length })}</div>
+            <AttachmentList files={files} />
+          </div>
+        ) : null;
+      })() : null}
       <form className="admin-form" onSubmit={(event) => void handleSubmit(event)}>
-        <div className="form-section-inline">
-          <div className="section-mini-heading">{t("Điểm theo tiêu chí")}</div>
+        <div className={`form-section-inline${isWorkbench ? " inst-fields-2" : ""}`}>
+          <div className="section-mini-heading" style={isWorkbench ? { gridColumn: "1 / -1" } : undefined}>{t("Điểm theo tiêu chí")}</div>
           {review.criteria.map((criterion) => (
             <label className="field" key={criterion.code}>
               <span>

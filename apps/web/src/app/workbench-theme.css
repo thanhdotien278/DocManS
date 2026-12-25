@@ -1,0 +1,79 @@
+/* Theme "Bản A mở rộng (Workbench)": biến thể của institutional, nguồn thiết kế design-workbench/.
+   Mọi quy tắc phải nằm trong khối này để hai theme còn lại không đổi. */
+:root[data-theme-variant="workbench"] {
+  --step-now: #2563c4;
+  --step-todo: #abcdf8;
+
+  /* Bảng, thẻ, nhãn trạng thái */
+  .status-badge { border: 1px solid transparent; font-weight: 700; }
+  .status-badge.success { border-color: #bfe4ce; }
+  .status-badge.warning { border-color: #f0d79d; }
+  .status-badge.danger { border-color: #f0baba; }
+  .status-badge.info { border-color: #bdd6eb; }
+  .status-badge.neutral { border-color: var(--border); }
+  .kpi-card { border-radius: 10px; padding: 15px 18px; }
+  /* Co theo bề ngang để số tiền hàng tỷ không rớt chữ "đ" xuống dòng. */
+  .kpi-value { font-size: clamp(20px, 1.55vw, 28px); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .filter-field input:not([type="checkbox"], [type="radio"]), .filter-field select, .field input:not([type="checkbox"], [type="radio"]), .field select { min-height: 40px; border-radius: 7px; }
+  .field textarea { border-radius: 7px; }
+
+  /* .button của institutional đè padding: 0 của .icon-button, bóp icon còn một nửa. */
+  .button.icon-button { padding: 0; }
+
+  /* Cột lưới co được dưới bề rộng nội dung để dashboard không tràn ngang trên điện thoại (design-workbench D1). */
+  .dash-tabs-container { grid-template-columns: minmax(0, 1fr); }
+
+  /* Chừa chỗ cho header dính khi nút "Tới phần xử lý" cuộn tới thanh tab. */
+  .inst-underline-tabs { scroll-margin-top: 80px; }
+  .dash-tabs-container > * { min-width: 0; }
+
+  .content > .section-card + .section-card { margin-top: 16px; }
+
+  /* Danh sách dòng (lời mời, hàng chờ, quyết định) */
+  .inst-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+  .inst-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--border); }
+  .inst-row:first-child { border-top: 0; }
+  .inst-row .record-title, .inst-row .record-meta { display: block; overflow-wrap: anywhere; }
+  .inst-row .status-badge { white-space: normal; }
+  .inst-rows-title { margin: 16px 0 4px; font-size: 15px; font-weight: 700; }
+
+  /* Thẻ tờ trình: thanh 4 bước và diễn biến dọc */
+  .inst-routing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 0; border-top: 1px solid var(--border); }
+  .inst-routing:first-of-type { border-top: 0; padding-top: 0; }
+  .inst-routing .record-title, .inst-routing .record-meta { display: block; overflow-wrap: anywhere; }
+  .inst-routing textarea { display: block; width: 100%; max-width: 640px; min-height: 88px; margin: 4px 0 10px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 7px; }
+  .inst-routing .button { margin: 0 8px 4px 0; }
+  .inst-stepper.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+  .inst-stepper.is-4 .inst-step-node { white-space: normal; }
+  .inst-timeline-steps { margin: 0; padding: 0 0 0 32px; list-style: none; display: grid; gap: 14px; }
+  .inst-timeline-steps li { position: relative; min-height: 24px; --line: var(--step-todo); }
+  .inst-timeline-steps li::before { content: ""; position: absolute; left: -32px; top: 0; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; background: var(--step-todo); }
+  .inst-timeline-steps li:not(:last-child)::after { content: ""; position: absolute; left: -23px; top: 24px; bottom: -10px; width: 2px; background: var(--line); }
+  .inst-timeline-steps .is-done { --line: var(--primary); }
+  .inst-timeline-steps .is-done::before { content: "✓"; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800; background: var(--primary); }
+  .inst-timeline-steps .is-current::before { border: 2px solid var(--step-now); background: var(--step-now); box-shadow: inset 0 0 0 3px #fff; }
+  .inst-timeline-steps .is-returned::before { content: "×"; display: grid; place-items: center; color: #fff; background: var(--danger); }
+  .inst-timeline-steps .is-todo .record-title { color: var(--text-muted); font-weight: 500; }
+
+  /* Tệp kèm: loại tệp · tên · tải về */
+  .inst-files { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 12px; }
+  .inst-files li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
+  .inst-files li + li { border-top: 1px solid var(--border); }
+  .inst-files .record-title, .inst-files .record-meta { display: block; overflow-wrap: anywhere; }
+  .inst-file-type { min-width: 52px; padding: 8px 6px; border-radius: 8px; background: var(--primary-soft); color: var(--primary-dark); font: 700 12px/1 var(--font-jetbrains-mono), ui-monospace, monospace; text-align: center; }
+
+  /* Biểu mẫu chia nhóm (chấm phiếu, quyết định) */
+  .inst-group { display: grid; gap: 12px; margin: 0; min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 7px; }
+  .inst-group legend { padding: 0 6px; font-weight: 700; }
+  .inst-fields-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; align-items: end; }
+
+  @media (max-width: 980px) {
+    .inst-stepper.is-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .inst-row { grid-template-columns: minmax(0, 1fr); }
+    .inst-row .button-row .button { flex: 1 1 140px; }
+    .inst-files li { grid-template-columns: auto minmax(0, 1fr); }
+    .inst-files .button-row { grid-column: 1 / -1; }
+  }
+}

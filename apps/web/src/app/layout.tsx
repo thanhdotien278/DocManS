@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import "./globals.css";
 import "./reports-documents.css";
+import "./workbench-theme.css";
 import { SessionProvider } from "@/components/auth/session-provider";
 import { AppShell } from "@/components/layout/app-shell";
 import { ConfirmProvider } from "@/components/ui/confirm-dialog";
@@ -25,12 +26,12 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap"
 });
 
-async function readUiTheme(): Promise<"institutional" | undefined> {
+async function readUiTheme(): Promise<"institutional" | "workbench" | undefined> {
   try {
     const apiBaseUrl = process.env.API_INTERNAL_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
     const response = await fetch(`${apiBaseUrl}/ui-theme`, { cache: "no-store", signal: AbortSignal.timeout(2000) });
     const theme = response.ok ? (await response.json()).theme : undefined;
-    return theme === "institutional" ? "institutional" : undefined;
+    return theme === "institutional" || theme === "workbench" ? theme : undefined;
   } catch {
     return undefined;
   }
@@ -53,11 +54,13 @@ export default async function RootLayout({
 }>) {
   await connection();
   const lang = (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "vi";
+  const theme = await readUiTheme();
   return (
     <html
       lang={lang}
       className={`${beVietnamPro.variable} ${jetbrainsMono.variable}`}
-      data-theme={await readUiTheme()}
+      data-theme={theme && "institutional"}
+      data-theme-variant={theme === "workbench" ? theme : undefined}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >

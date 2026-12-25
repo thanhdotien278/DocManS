@@ -21,12 +21,13 @@ const ALL_ROLES = [
 
 describe("institutional theme (Option A) integration", () => {
   it("registers institutional in API UI_THEMES and SSR layout with fonts", async () => {
-    assert.deepEqual([...UI_THEMES], ["classic", "institutional"]);
+    assert.deepEqual([...UI_THEMES], ["classic", "institutional", "workbench"]);
     const layout = await read("apps/web/src/app/layout.tsx");
     assert.match(layout, /theme === "institutional"/);
     assert.match(layout, /Be_Vietnam_Pro/);
     assert.match(layout, /JetBrains_Mono/);
-    assert.match(layout, /data-theme=\{await readUiTheme\(\)\}/);
+    assert.match(layout, /await readUiTheme\(\)/);
+    assert.match(layout, /data-theme=\{theme && "institutional"\}/);
   });
 
   it("defines grouped institutional navigation covering all 11 roles without dropping routes", async () => {
@@ -113,5 +114,27 @@ describe("institutional theme (Option A) integration", () => {
     assert.match(themeCss, /\.inst-underline-tabs[\s\S]*?overflow-y:\s*hidden/);
     assert.doesNotMatch(themeCss, /font-size:\s*(?:[0-9]|1[01])(?:\.[0-9]+)?px/);
     assert.doesNotMatch(themeCss, /\b(demo|mock|mô phỏng|giả lập|test data)\b/i);
+  });
+
+  it("workbench variant keeps the Option A shell and scopes all of its CSS", async () => {
+    const [css, layout, lib] = await Promise.all([
+      read("apps/web/src/app/workbench-theme.css"),
+      read("apps/web/src/app/layout.tsx"),
+      read("apps/web/src/lib/ui-theme.ts")
+    ]);
+    assert.match(lib, /value:\s*"workbench"/);
+    assert.match(lib, /themeVariant = "workbench"/);
+    assert.match(layout, /data-theme-variant=/);
+
+    // Không quy tắc nào được lọt ra ngoài khối biến thể, nếu không classic và Bản A bị đổi theo.
+    const body = css.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+    assert.ok(body.startsWith(':root[data-theme-variant="workbench"] {'));
+    let depth = 0;
+    let closedAt = -1;
+    for (let index = 0; index < body.length && closedAt < 0; index += 1) {
+      if (body[index] === "{") depth += 1;
+      if (body[index] === "}" && --depth === 0) closedAt = index;
+    }
+    assert.equal(closedAt, body.length - 1, "the variant block must wrap the whole file");
   });
 });

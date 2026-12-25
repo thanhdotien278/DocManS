@@ -23,7 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { account, isLoading } = useSession();
   const { t } = useI18n();
   const uiTheme = useUiTheme();
-  const isInstitutional = uiTheme === "institutional";
+  const isInstitutional = uiTheme !== "classic";
   const userMenuRef = useRef<HTMLDetailsElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
