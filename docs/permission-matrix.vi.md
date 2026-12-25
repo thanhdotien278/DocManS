@@ -275,7 +275,7 @@ bao giờ tạo ra vai trò hệ thống mới.
 | Ký thành lập hội đồng đánh giá, IRB, nghiệm thu; cấp giấy IRB; gia hạn, điều chỉnh | — | ✓ | ✓ | — | — | — | — | — | — | — |
 | Phê duyệt đề tài và kinh phí; phê duyệt thanh lý | — | ✓ | — | — | — | — | — | — | — | — |
 | **Đề tài đang thực hiện** | | | | | | | | | | |
-| Xem và theo dõi đề tài | — | ✓ | ✓ | Xem | Xem | Xem | Xem | Xem | ◐4 | ◐4 |
+| Xem và theo dõi đề tài | — | ✓ | ✓ | Xem | Xem | Xem | Xem | ◐3 | ◐4 | ◐4 |
 | Xem chi tiết kinh phí từng đề tài | — | ✓ | ✓ | — | ✓ | ◐4 | ✓ | ◐3 | ◐4 | ◐4 |
 | Quản lý kinh phí, giải ngân, quyết toán | — | ✓ | — | — | ✓ | — | ✓ | ◐3 | — | — |
 | Giao hoặc thu hồi chuyên viên phụ trách đề tài | — | — | — | — | ✓ | — | ✓ | — | — | — |
@@ -538,8 +538,8 @@ Chi tiết triển khai nghiệm thu/hội đồng nằm trong các story tươn
 | Thao tác | Chủ nhiệm | CV phụ trách | TP / TB | PP | GĐ / PGĐ-KH | PGĐ-TD | Trạng thái / bất biến |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tạo/xác nhận đề tài | Không | CV phụ trách hồ sơ tạo; CV phụ trách đề tài được giao độc lập xác nhận thiết lập | Giao CV phụ trách đề tài riêng | Không | Không | Không | Nguồn đã duyệt bất biến; không tự sao chép người phụ trách |
-| Giao/đổi/thu hồi CV phụ trách đề tài | Không | Không | Trong phạm vi, không xung đột | Không | Không | Không | Một người phụ trách hiện hành; giữ lịch sử |
-| Xem đề tài/mốc/lịch sử | Của mình | Xem tất cả; chỉ thao tác nếu được giao³ | Tất cả trong Học viện | Tất cả trong Học viện | Tất cả trong Học viện | Tất cả trong Học viện | Cùng bộ lọc cho danh sách/chi tiết/số đếm/file |
+| Giao/đổi/thu hồi CV phụ trách đề tài | Không | Không | Không xung đột | Không | Không | Không | Một người phụ trách hiện hành; giữ lịch sử |
+| Xem đề tài/mốc/lịch sử | Của mình | Chỉ xem và thao tác đề tài được giao³ | Tất cả trong Học viện | Tất cả trong Học viện | Tất cả trong Học viện | Tất cả trong Học viện | Cùng bộ lọc cho danh sách/chi tiết/số đếm/file |
 | Theo dõi hạn | Của mình | Được giao³ | Theo phạm vi | Theo phạm vi | Theo phạm vi | Theo phạm vi | Quá hạn/đến hạn báo cáo là cờ suy ra, không phải trạng thái workflow |
 | Xem kinh phí từng đề tài | Của mình⁴ | Được giao³ | Tất cả | Chỉ đề tài mình tham gia⁴ | Tất cả | Chỉ tổng hợp | — |
 | Quản lý kinh phí, giải ngân, quyết toán | Không | Được giao³ | Toàn Học viện | Không | Chỉ GĐ | Không | Có audit |
@@ -735,12 +735,12 @@ lịch sử.
 
 | Thao tác | QT / TP / CV | Tài khoản liên kết đang hoạt động (mọi vai trò trừ QT) | Tài khoản khác |
 | --- | --- | --- | --- |
-| Danh bạ/tạo/xem/sửa/trạng thái | Đúng phạm vi được cấp | Không có danh bạ; hồ sơ của mình qua My Profile | Từ chối |
-| Sửa công bố/quá trình tham gia | Đúng phạm vi được cấp | Chỉ hồ sơ của mình | Từ chối |
-| Tạo/liên kết/hủy liên kết tài khoản, gửi lại kích hoạt | Trong phạm vi, đúng tài khoản nhà nghiên cứu; email/ngữ cảnh/lý do theo yêu cầu | Từ chối | Từ chối |
+| Danh bạ/tạo/xem/sửa/trạng thái | Mọi hồ sơ | Không có danh bạ; hồ sơ của mình qua My Profile | Từ chối |
+| Sửa công bố/quá trình tham gia | Mọi hồ sơ | Chỉ hồ sơ của mình | Từ chối |
+| Tạo/liên kết/hủy liên kết tài khoản, gửi lại kích hoạt | Mọi hồ sơ, đúng tài khoản nhà nghiên cứu; email/ngữ cảnh/lý do theo yêu cầu | Từ chối | Từ chối |
 | Đổi username của mình | Từ chối trừ khi qua luồng hỗ trợ tường minh | Chỉ tài khoản liên kết đang hoạt động của mình | Từ chối |
 | Xem/sửa hồ sơ của mình | — | Hồ sơ liên kết đang hoạt động; danh sách trường cá nhân cho phép | Từ chối |
-| Lịch sử | Lịch sử hồ sơ lọc theo phạm vi | Chỉ thay đổi khoa học/hồ sơ của mình | Từ chối |
+| Lịch sử | Lịch sử hồ sơ | Chỉ thay đổi khoa học/hồ sơ của mình | Từ chối |
 | Tính năng thông thường trước khi kích hoạt | Từ chối | Từ chối | Từ chối |
 
 Các quyền về hồ sơ này không mở rộng bất kỳ quyền nào với bản ghi nghiệp vụ trong ma trận.

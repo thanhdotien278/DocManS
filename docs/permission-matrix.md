@@ -277,7 +277,7 @@ never creates a new system role.
 | Ký thành lập hội đồng đánh giá, IRB, nghiệm thu; cấp giấy IRB; gia hạn, điều chỉnh | — | ✓ | ✓ | — | — | — | — | — | — | — |
 | Phê duyệt đề tài và kinh phí; phê duyệt thanh lý | — | ✓ | — | — | — | — | — | — | — | — |
 | **Đề tài đang thực hiện** | | | | | | | | | | |
-| Xem và theo dõi đề tài | — | ✓ | ✓ | Xem | Xem | Xem | Xem | Xem | ◐4 | ◐4 |
+| Xem và theo dõi đề tài | — | ✓ | ✓ | Xem | Xem | Xem | Xem | ◐3 | ◐4 | ◐4 |
 | Xem chi tiết kinh phí từng đề tài | — | ✓ | ✓ | — | ✓ | ◐4 | ✓ | ◐3 | ◐4 | ◐4 |
 | Ghi số liệu giải ngân, quyết toán (không ghi trực tiếp kinh phí được cấp) | — | ✓ | — | — | ✓ | — | ✓ | ◐3 | — | — |
 | Lập đề nghị nâng kinh phí đề tài | — | — | — | — | — | — | ✓ | ◐3 | — | — |
@@ -559,7 +559,7 @@ details remain in their governing stories.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Create/confirm project | None | Current proposal officer creates; independently assigned project officer confirms setup | Assign project officer separately | None | None | None | Approved immutable source; no automatic officer copy |
 | Assign/reassign/revoke project officer | None | None | Conflict-free | None | None | None | One current officer; history preserved |
-| View project/milestones/history | Own | Read all; operate only if assigned³ | All in Academy | All in Academy | All in Academy | All in Academy | Same filters for list/detail/count/files |
+| View project/milestones/history | Own | Read and operate only if assigned³ | All in Academy | All in Academy | All in Academy | All in Academy | Same filters for list/detail/count/files |
 | Monitor deadlines | Own | Assigned³ | All | All | All | All | Overdue/report-due are derived flags, never workflow states |
 | View per-project funding | Own⁴ | Assigned³ | All | Own participation only⁴ | All | Aggregate only | — |
 | Record disbursement, settlement (no direct `GRANT` write) | None | Assigned³ | Academy-wide | None | GĐ only | None | Audited |

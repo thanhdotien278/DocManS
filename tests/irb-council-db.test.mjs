@@ -1079,6 +1079,7 @@ test("Story 22.4: đọc hồ sơ y đức chỉ đọc sau thành lập, nhận
   await f.files.downloadFile(comm, f.dossierFile.id);
   const conflictedCommView = await f.irb.getCouncil(comm, f.project.id);
   assert.equal(conflictedCommView.readsEthicsDossier, true);
+  assert.equal(conflictedCommView.readsReviewEvidence, true, "đọc bằng chứng nhận xét như mọi thành viên đọc hồ sơ");
   assert.equal(conflictedCommView.myReview, null, "không còn quyền của ghế ủy viên khi là thành viên đề tài");
   await assert.rejects(() => f.irb.saveReviewDraft(comm, f.project.id, { comment: "Xung đột" }), coded(403, "CONFLICT_DENIED"));
   await assert.rejects(() => f.irb.submitReview(comm, f.project.id, { recommendation: "approved", comment: "Xung đột" }), coded(403, "CONFLICT_DENIED"));

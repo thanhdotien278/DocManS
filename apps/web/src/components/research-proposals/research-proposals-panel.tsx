@@ -157,7 +157,6 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
     setForm((current) => ({ ...current, hostOrganizationUnitId: current.hostOrganizationUnitId || defaultId }));
   }, [piUnit, unitOptions]);
 
-  const selectedIntake = intakes.find((intake) => intake.id === form.intakePeriodId);
 
   const officerWorkloads = useMemo(() => {
     const workload = new Map<string, { displayName: string; count: number }>();
