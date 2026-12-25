@@ -6,7 +6,7 @@ import { projectMilestoneProgressPipe } from "../dist/apps/api/approved-projects
 import { ApprovedProjectsService } from "../dist/apps/api/approved-projects/approved-projects.service.js";
 import { ApprovalRoutingService } from "../dist/apps/api/approvals/approval-routing.service.js";
 
-// docs/permission-matrix.md §7: TB giao chuyên viên như TP; Phó phòng chỉ xem trong phạm vi đơn vị.
+// docs/permission-matrix.md §7: TB giao chuyên viên như TP; Phó phòng chỉ xem. Đơn vị không quyết định quyền nào.
 const now = new Date();
 const project = { id: "project-1", ownerId: "pi", hostOrganizationUnitId: "unit-1", status: "executing", updatedAt: now, aggregateVersion: 1, relationshipVersion: 1 };
 const view = (role, { scoped = true, member = false } = {}) => projectViewerAuthorizationV1({
@@ -15,21 +15,21 @@ const view = (role, { scoped = true, member = false } = {}) => projectViewerAuth
   ...(member ? { participant: { isParticipant: true, role: "TOPIC_MEMBER" } } : {})
 }).allowedActions;
 
-test("Trưởng ban assigns and revokes the project officer only in unit scope and outside own projects", () => {
+test("Trưởng ban assigns and revokes the project officer in any unit, but not on own projects", () => {
   for (const action of ["project.officer.assign", "project.officer.revoke"]) {
     assert(view("RESEARCH_BOARD_HEAD").includes(action), action);
-    assert(!view("RESEARCH_BOARD_HEAD", { scoped: false }).includes(action), action);
+    assert(view("RESEARCH_BOARD_HEAD", { scoped: false }).includes(action), action);
     assert(!view("RESEARCH_BOARD_HEAD", { member: true }).includes(action), action);
     for (const role of ["RESEARCH_MANAGEMENT_DEPUTY_HEAD", "RESEARCH_MANAGEMENT_STAFF", "LEADERSHIP_APPROVAL_AUTHORITY"]) assert(!view(role).includes(action), `${role} ${action}`);
   }
 });
 
-test("Phó phòng reads and monitors projects in unit scope and nothing else", () => {
+test("Phó phòng reads and monitors projects of any unit and nothing else", () => {
   const allowed = view("RESEARCH_MANAGEMENT_DEPUTY_HEAD");
   assert.deepEqual(allowed.filter((action) => !/\.(read|monitor)$/.test(action)), []);
   assert(allowed.includes("project.read") && allowed.includes("project.monitor"));
   assert(!allowed.includes("ethics-dossier.read"));
-  assert.deepEqual(view("RESEARCH_MANAGEMENT_DEPUTY_HEAD", { scoped: false }), []);
+  assert.deepEqual(view("RESEARCH_MANAGEMENT_DEPUTY_HEAD", { scoped: false }), allowed);
 });
 
 test("Phó phòng là chủ nhiệm đọc được hồ sơ đạo đức của đề tài mình", () => {
@@ -53,7 +53,7 @@ test("Trưởng ban assigns the proposal officer like Trưởng phòng; CV and P
   }).allowedActions.includes("proposal.management-officer.assign");
   assert(can("RESEARCH_MANAGEMENT_HEAD"));
   assert(can("RESEARCH_BOARD_HEAD"));
-  assert(!can("RESEARCH_BOARD_HEAD", "unit-2"));
+  assert(can("RESEARCH_BOARD_HEAD", "unit-2"));
   assert(!can("RESEARCH_MANAGEMENT_STAFF"));
   assert(!can("RESEARCH_MANAGEMENT_DEPUTY_HEAD"));
 });

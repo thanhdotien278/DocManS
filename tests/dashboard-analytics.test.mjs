@@ -597,18 +597,19 @@ test("3. Scoped Distribution & Out-of-Scope unitId: rmhead, director, CV1 and PI
   assert.equal(piOutUnit.body.totals.count, 0);
 });
 
-test("4. PGĐ-TD và Phó phòng Funding Masking: aggregate totals visible in distribution, per-row funding is null in drill-down and Excel", async () => {
+test("4. PGĐ-TD và Phó phòng (xem mọi đơn vị) Funding Masking: aggregate totals visible in distribution, per-row funding is null in drill-down and Excel", async () => {
   for (const who of ["oversight", "deputy"]) {
     const dist = await apiGet("/dashboard/distribution?subject=projects&year=2026", who);
     assert.equal(dist.status, 200);
     assert.equal(dist.body.fundingRestricted, true);
-    assert.equal(dist.body.totals.count, 1);
-    assert.equal(dist.body.totals.totalBudget, 250_000_000);
-    assert.equal(dist.body.totals.totalDisbursed, 100_000_000);
+    assert.equal(dist.body.totals.count, 2);
+    assert.equal(dist.body.totals.totalBudget, 650_000_000);
+    assert.equal(dist.body.totals.totalDisbursed, 450_000_000);
 
     const drill = await apiGet("/dashboard/drill-down?metric=projects", who);
     assert.equal(drill.status, 200);
-    assert.equal(drill.body.total, 1);
+    assert.equal(drill.body.total, 2);
+    assert.equal(drill.body.items.every((row) => row.totalBudget === null && row.totalDisbursed === null), true);
     assert.equal(drill.body.items[0].totalBudget, null);
     assert.equal(drill.body.items[0].totalDisbursed, null);
     assert.equal(drill.body.items[0].totalSettled, null);
@@ -842,8 +843,8 @@ test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes
   const oversightStats = await apiGet("/dashboard/stats?year=2026", "oversight");
   assert.equal(oversightStats.status, 200);
   assert.equal(oversightStats.body.fundingRestricted, true);
-  assert.equal(oversightStats.body.projects.total, 1);
-  assert.equal(oversightStats.body.funding.approvedBudget, 250_000_000);
+  assert.equal(oversightStats.body.projects.total, 2);
+  assert.equal(oversightStats.body.funding.approvedBudget, 650_000_000);
 
   const councilStats = await apiGet("/dashboard/stats", "councilExt");
   assert.equal(councilStats.status, 200);

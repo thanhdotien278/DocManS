@@ -26,7 +26,7 @@ NNB `EXTERNAL_RESEARCHER_USER` (renamed from the former `SCIENTIFIC_MANAGEMENT_H
 liquidation; GĐ or PGĐ-KH signs extension, adjustment (with or without funding change) and the
 acceptance council. PGĐ-TD and PP only monitor and sign or route nothing.
 
-The slice is GĐ-approved proposal → explicit project creation → TP¹/TB¹ project
+The slice is GĐ-approved proposal → explicit project creation → TP/TB project
 officer (CV) assignment → assigned CV activation → execution/milestones →
 reports/evidence and CV monitoring → adjustment/extension appraised by the assigned
 CV and routed by tờ trình (TB → TP → GĐ or PGĐ-KH signs) → continued execution.
@@ -46,10 +46,10 @@ return the existing authorized result or reject, never create a second project.
 Copy approved PI/team data into independent project relationships; never share
 mutable rows or copy proposal management authority. Initial state is “Chuẩn bị
 triển khai”; confirmed setup moves to “Đang thực hiện” by a named domain action.
-TP or TB, within unit scope, assigns/reassigns/revokes the project officer (a CV)
+TP or TB assigns/reassigns/revokes the project officer (a CV)
 explicitly. Unassigned is valid. At most one current primary officer; reassignment
-ends the predecessor and retains its history. Only an active, scoped, conflict-free
-CV is eligible.
+ends the predecessor and retains its history. Only an active, conflict-free
+CV is eligible; organization units do not matter.
 
 PI sees the approved scope, members, deadlines, milestones and permitted history.
 Members/secretaries receive only exact relationship/responsibility grants,
@@ -180,9 +180,9 @@ actor/time/object/action/result/request and correlation conventions with
 policy/context versions; preserve denial audit too.
 
 Project view: GĐ, PGĐ-KH, TP and TB see every project in the Academy, including
-unassigned records; PP and PGĐ-TD see unit-scope projects read-only; a CV reads
-unit-scope projects but operates only with the exact current project officer
-assignment. Per-project funding: GĐ, PGĐ-KH, TP, TB all; assigned CV; PI/members and
+unassigned records; PP and PGĐ-TD see every project read-only; a CV reads and
+operates only with the exact current project officer assignment. Organization
+units do not decide any of these (2026-12-25). Per-project funding: GĐ, PGĐ-KH, TP, TB all; assigned CV; PI/members and
 PP only on projects where they are PI/member; PGĐ-TD aggregate only. Funding
 management, disbursement and settlement: GĐ, TP and TB Academy-wide, assigned CV.
 Funding ledger invariants: ΣDISBURSEMENT ≤ ΣGRANT and ΣSETTLEMENT ≤ ΣDISBURSEMENT (error `FUNDING_INVALID`). GĐ signs liquidation only when ΣSETTLEMENT + recoveredAmount = ΣDISBURSEMENT (`LIQUIDATION_UNBALANCED`); signing freezes the figures and allocates `n/BBTL-<INSTITUTION_SHORT_NAME>/năm`.
@@ -208,20 +208,20 @@ and request-specific actions:
 
 | Action | Authority / state |
 | --- | --- |
-| `project.read`, `project.monitor`, `project.history.read` | Active PI/participant; assigned CV; GĐ, PGĐ-KH, TP, TB Academy-wide; PP, PGĐ-TD and unassigned CV in unit scope; the granted subset follows each role's disclosure |
-| `project.officer.assign`, `project.officer.revoke` | Scoped, conflict-free TP or TB |
-| `project.setup.configure`, `project.setup.confirm` | Assigned scoped CV; preparing project |
-| `project.plan.maintain` | Assigned scoped CV; executing or paused; ordinary milestones and open checkpoints not linked to an important milestone |
-| `project.milestone.update-progress` | Active PI, or active member responsible for that milestone, in unit scope, while executing; `0..99%` only, `100%` comes from accepting the linked report |
+| `project.read`, `project.monitor`, `project.history.read` | Active PI/participant; assigned CV; GĐ, PGĐ-KH, TP, TB Academy-wide; PP and PGĐ-TD Academy-wide (read-only); the granted subset follows each role's disclosure |
+| `project.officer.assign`, `project.officer.revoke` | Conflict-free TP or TB |
+| `project.setup.configure`, `project.setup.confirm` | Assigned CV; preparing project |
+| `project.plan.maintain` | Assigned CV; executing or paused; ordinary milestones and open checkpoints not linked to an important milestone |
+| `project.milestone.update-progress` | Active PI, or active member responsible for that milestone, while executing; `0..99%` only, `100%` comes from accepting the linked report |
 | `project.evidence.contribute` | Active PI, or active member/secretary responsible for an open milestone during execution |
 | `project.report.draft`, `project.report.submit` | Active PI; own draft revision during execution |
-| `project.report.review`, `project.report.request-supplement` | Assigned scoped CV; submitted/under_review |
-| `project.report.accept` | Assigned scoped CV; under_review |
+| `project.report.review`, `project.report.request-supplement` | Assigned CV; submitted/under_review |
+| `project.report.accept` | Assigned CV; under_review |
 | `project.adjustment.create`, `project.adjustment.edit-draft`, `project.adjustment.submit` | Active PI; own draft/returned revision during execution |
-| `project.adjustment.review`, `project.adjustment.request-supplement` | Assigned scoped CV (appraisal, tờ trình draft) |
+| `project.adjustment.review`, `project.adjustment.request-supplement` | Assigned CV (appraisal, tờ trình draft) |
 | `project.adjustment.approve`, `project.adjustment.reject` | GĐ or PGĐ-KH signer, after TB → TP routing |
 | `project.extension.create`, `project.extension.edit-draft`, `project.extension.submit` | Active PI; own draft/returned revision during execution |
-| `project.extension.validate`, `project.extension.prepare`, `project.extension.request-supplement` | Assigned scoped CV (appraisal, tờ trình draft) |
+| `project.extension.validate`, `project.extension.prepare`, `project.extension.request-supplement` | Assigned CV (appraisal, tờ trình draft) |
 | `project.extension.approve`, `project.extension.reject` | GĐ or PGĐ-KH signer, after TB → TP routing |
 | `project.adjustment.withdraw`, `project.extension.withdraw` | Active PI who is the requester; project executing/paused; request non-terminal; required reason → `withdrawn` |
 
@@ -243,7 +243,7 @@ Reuse `/projects`, `/my-projects` and `/projects/:id` patterns and current compo
 | Assigned CV | Monitoring list, approaching/overdue filters, reporting calendar, submitted evidence, report review/supplementation, adjustment/extension appraisal and tờ trình drafting |
 | TB / TP | Academy-wide and unassigned project views, officer management; TB tờ trình review queue, TP approval queue |
 | GĐ / PGĐ-KH | Academy-wide monitoring; signature queue for extension/adjustment (and, later, acceptance council); GĐ also liquidation |
-| PP / PGĐ-TD | Read-only unit-scope monitoring; PGĐ-TD aggregate funding only; no queues or decision actions |
+| PP / PGĐ-TD | Read-only monitoring; PGĐ-TD aggregate funding only; no queues or decision actions |
 
 Show loading, empty, error, denied and stale-context states. Consequential actions
 require accessible confirmation. Disabled actions explain backend denials. Use
@@ -252,7 +252,7 @@ inputs. React must not derive authority from a role or relationship string.
 
 ## Approved decisions and documentation gate
 
-- Current scoped proposal officer (CV) creates the preparing project from the approved
+- Current proposal officer (CV) creates the preparing project from the approved
   immutable source. Creation grants no project authority. TP or TB independently
   assigns the project officer (CV), who confirms setup/activation. No automatic
   officer copy.

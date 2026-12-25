@@ -35,8 +35,6 @@ const emptyForm = {
   description: "",
   startsAt: "",
   endsAt: "",
-  applicableOrganizationUnitId: "",
-  applicableOrganizationUnitIds: [] as string[],
   responsibleOfficerUserId: "",
   requiredPackage: defaultPackage
 };
@@ -44,13 +42,12 @@ const emptyForm = {
 export function ProposalIntakePeriodsPanel() {
   const { t, tf } = useI18n();
   const [showCreate, setShowCreate] = useState(false);
-  const [options, setOptions] = useState<IntakeOptions>({ canCreate: false, organizationUnits: [] });
+  const [options, setOptions] = useState<IntakeOptions>({ canCreate: false });
   const [state, setState] = useState<LoadState>("loading");
   const [periods, setPeriods] = useState<ProposalIntakePeriod[]>([]);
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [editingId, setEditingId] = useState("");
-  const [unitScoped, setUnitScoped] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState("");
   const [formError, setFormError] = useState("");
@@ -94,15 +91,12 @@ export function ProposalIntakePeriodsPanel() {
   function startEdit(period: ProposalIntakePeriod) {
     setFileInputVersion((value) => value + 1);
     setEditingId(period.id);
-    setUnitScoped(period.applicableOrganizationUnitIds.length > 0);
     setForm({
       code: period.code,
       title: period.title,
       description: period.description,
       startsAt: toDateInput(period.startsAt),
       endsAt: toDateInput(period.endsAt),
-      applicableOrganizationUnitId: period.applicableOrganizationUnitId,
-      applicableOrganizationUnitIds: period.applicableOrganizationUnitIds,
       responsibleOfficerUserId: period.responsibleOfficer?.userId ?? "",
       requiredPackage: period.requiredPackage.length ? period.requiredPackage : defaultPackage
     });
@@ -113,7 +107,6 @@ export function ProposalIntakePeriodsPanel() {
   function resetForm() {
     setFileInputVersion((value) => value + 1);
     setEditingId("");
-    setUnitScoped(false);
     setForm(emptyForm);
     setFormError("");
   }
@@ -126,10 +119,6 @@ export function ProposalIntakePeriodsPanel() {
 
     if (!form.code || !form.title || !form.startsAt || !form.endsAt || form.requiredPackage.some((item) => !item.file && !item.templateFileId && !item.label)) {
       setFormError(t("Vui lòng nhập mã, tên, ngày tiếp nhận và chọn tệp mẫu."));
-      return;
-    }
-    if (unitScoped && !form.applicableOrganizationUnitIds.length) {
-      setFormError(t("Chọn ít nhất một đơn vị hoặc chuyển sang Toàn Học viện."));
       return;
     }
     if (options.canChooseOfficer && !form.responsibleOfficerUserId) {
@@ -147,10 +136,10 @@ export function ProposalIntakePeriodsPanel() {
     setIsSubmitting(true);
     try {
       if (editingId) {
-        await updateProposalIntakePeriod(editingId, { ...input, requiredPackage, applicableOrganizationUnitId: undefined, startsAt: intakeDateToIso(form.startsAt), endsAt: intakeDateToIso(form.endsAt, true), contextVersion: periods.find((p) => p.id === editingId)?.contextVersion }, files);
+        await updateProposalIntakePeriod(editingId, { ...input, requiredPackage, startsAt: intakeDateToIso(form.startsAt), endsAt: intakeDateToIso(form.endsAt, true), contextVersion: periods.find((p) => p.id === editingId)?.contextVersion }, files);
         setMessage(t("Đã cập nhật đợt tiếp nhận."));
       } else {
-        await createProposalIntakePeriod({ ...input, requiredPackage, applicableOrganizationUnitId: undefined, startsAt: intakeDateToIso(form.startsAt), endsAt: intakeDateToIso(form.endsAt, true) }, files);
+        await createProposalIntakePeriod({ ...input, requiredPackage, startsAt: intakeDateToIso(form.startsAt), endsAt: intakeDateToIso(form.endsAt, true) }, files);
         setMessage(t("Đã tạo đợt tiếp nhận."));
       }
       setShowCreate(false);
@@ -171,8 +160,7 @@ export function ProposalIntakePeriodsPanel() {
     const openPrompt = !period.responsibleOfficer && !options.canChooseOfficer
       ? t("Đợt chưa có chuyên viên phụ trách. Khi mở, bạn sẽ trở thành chuyên viên phụ trách của đợt này. Tiếp tục?")
       : t("Mở đợt tiếp nhận?");
-    const scope = period.applicableOrganizationUnitIds?.map((id) => options.organizationUnits.find((u) => u.id === id)?.name ?? id).join(", ") || t("Toàn Học viện");
-    const summary = `\n\n${tf("Thời gian nhận: {range}", { range: `${formatDate(period.startsAt)} - ${formatDate(period.endsAt)}` })}\n${tf("Phạm vi: {scope}", { scope })}\n${tf("Chuyên viên phụ trách: {name}", { name: period.responsibleOfficer?.displayName || t("Chưa chọn") })}\n${t("Tệp bắt buộc:")}\n${period.requiredPackage.map((item, index) => `  ${index + 1}. ${item.fileName || item.label}`).join("\n")}`;
+    const summary = `\n\n${tf("Thời gian nhận: {range}", { range: `${formatDate(period.startsAt)} - ${formatDate(period.endsAt)}` })}\n${tf("Chuyên viên phụ trách: {name}", { name: period.responsibleOfficer?.displayName || t("Chưa chọn") })}\n${t("Tệp bắt buộc:")}\n${period.requiredPackage.map((item, index) => `  ${index + 1}. ${item.fileName || item.label}`).join("\n")}`;
     if (isSubmitting || !window.confirm(action === "close" ? t("Đóng đợt tiếp nhận? Các hồ sơ đã nộp vẫn tiếp tục được xử lý.") : `${openPrompt}${summary}`)) return;
     setIsSubmitting(true);
     setMessage("");
@@ -224,7 +212,6 @@ export function ProposalIntakePeriodsPanel() {
                   <tr>
                     <th>{t("Đợt tiếp nhận")}</th>
                     <th>{t("Hiệu lực")}</th>
-                    <th>{t("Phạm vi")}</th>
                     <th>{t("Tệp bắt buộc")}</th>
                     <th>{t("CV phụ trách")}</th>
                     <th>{t("Trạng thái")}</th>
@@ -241,7 +228,6 @@ export function ProposalIntakePeriodsPanel() {
                       <td>
                         {formatDate(period.startsAt)} - {formatDate(period.endsAt)}
                       </td>
-                      <td>{period.applicableOrganizationUnitIds?.map((id) => options.organizationUnits.find((u) => u.id === id)?.name ?? id).join(", ") || t("Toàn Học viện")}</td>
                       <td>{period.requiredPackage.map((item, index) => <span key={item.code}>{index > 0 ? ", " : ""}{item.templateFileId ? <a href={intakeTemplateUrl(period.id, item.templateFileId)} title={item.description}>{item.fileName || item.label}</a> : item.label}</span>)}</td>
                       <td>{period.responsibleOfficer?.displayName || t("Chưa chọn")}</td>
                       <td>
@@ -337,14 +323,6 @@ export function ProposalIntakePeriodsPanel() {
               <input type="date" lang="vi" required min={form.startsAt} value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} />
             </label>
           </div>
-          <fieldset className="field" style={{ border: 0, padding: 0, minWidth: 0 }}>
-            <legend>{t("Phạm vi đơn vị áp dụng")}</legend>
-            <label><input type="radio" name="intake-scope" checked={!unitScoped} onChange={() => { setUnitScoped(false); setForm({ ...form, applicableOrganizationUnitIds: [] }); }} /> {t("Toàn Học viện")}</label>
-            <label><input type="radio" name="intake-scope" checked={unitScoped} onChange={() => setUnitScoped(true)} /> {t("Chọn đơn vị")}</label>
-            {unitScoped ? <select multiple aria-label={t("Đơn vị áp dụng")} value={form.applicableOrganizationUnitIds} onChange={(event) => setForm({ ...form, applicableOrganizationUnitIds: Array.from(event.target.selectedOptions, (option) => option.value) })}>
-              {options.organizationUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-            </select> : null}
-          </fieldset>
           {options.canChooseOfficer ? (
             <label className="field">
               <span>{t("Chuyên viên phụ trách")}</span>

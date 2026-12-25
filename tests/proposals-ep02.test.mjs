@@ -654,9 +654,8 @@ describe("EP-02 proposal intake and submission behavior", () => {
     await assert.rejects(() => service.updatePeriod(adminUser, intake.id, { contextVersion: intake.contextVersion, title: "Không được phép" }), ForbiddenException);
     await assert.rejects(() => service.openPeriod(adminUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
     await assert.rejects(() => service.closePeriod(adminUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
-    await assert.rejects(() => service.updatePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion, title: "Ngoài phạm vi" }), ForbiddenException);
-    await assert.rejects(() => service.openPeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
-    await assert.rejects(() => service.closePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
+    const updated = await service.updatePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion, title: "Chuyên viên đơn vị khác" });
+    assert.equal(updated.title, "Chuyên viên đơn vị khác", "đơn vị không chặn chuyên viên");
   });
 
   it("PI can create and update only their editable proposal draft in an eligible intake period", async () => {

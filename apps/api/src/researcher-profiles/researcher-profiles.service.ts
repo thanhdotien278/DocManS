@@ -9,7 +9,7 @@ import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { positionDisplay } from "../organization/unit-positions.js";
 import { formatResearcherDisplayName } from "./researcher-display-name.js";
 import { propagateScientistTitles } from "./title-propagation.js";
-import { assertResearcherProfileAction, canEditOwnResearcherProfile, canManageResearcherProfiles, deniesElevatedLinkedWrite, hasResearcherProfileScope, linkableAccountRoles, projectResearcherProfileAuthorization } from "./researcher-profile-access.js";
+import { assertResearcherProfileAction, canEditOwnResearcherProfile, canManageResearcherProfiles, deniesElevatedLinkedWrite, linkableAccountRoles, projectResearcherProfileAuthorization } from "./researcher-profile-access.js";
 import { AVATAR_DATA_URL, normalizeResearcherKey, type CreateResearcherProfileDto, type ResearcherProfileParticipationInput, type ResearcherProfilePublicationInput, type UpdateResearcherProfileDto, type ResearcherAccountInput } from "./researcher-profiles.dto.js";
 import { MailService } from "../notifications/mail.service.js";
 
@@ -75,10 +75,6 @@ function normalizePhone(value?: string | null) {
   return value?.replace(/[^0-9+]/g, "");
 }
 
-function activeScopeIds(actor: SafeUserContext) {
-  return actor.organizationScopes.map((scope) => scope.id);
-}
-
 @Injectable()
 export class ResearcherProfilesService {
   constructor(
@@ -95,32 +91,30 @@ export class ResearcherProfilesService {
     }
     if (query.profileType && !["INTERNAL", "EXTERNAL"].includes(query.profileType)) throw new BadRequestException();
     if (query.status && !["ACTIVE", "INACTIVE"].includes(query.status)) throw new BadRequestException();
-    const organizationIds = activeScopeIds(actor);
     const requestedOrganizationId = query.organizationUnitId?.trim();
-    if (requestedOrganizationId && !hasResearcherProfileScope(actor, requestedOrganizationId)) {
-      throw new ForbiddenException({ message: "Bạn không có quyền xem hồ sơ trong phạm vi này." });
-    }
     const page = Math.max(Number.parseInt(query.page ?? "1", 10) || 1, 1);
     const pageSize = Math.min(Math.max(Number.parseInt(query.pageSize ?? "20", 10) || 20, 1), 100);
     const keyword = query.keyword?.trim() ? normalizeResearcherKey(query.keyword) : undefined;
     const where = {
-      managementOrganizationUnitId: requestedOrganizationId ? requestedOrganizationId : { in: organizationIds },
+      ...(requestedOrganizationId ? { managementOrganizationUnitId: requestedOrganizationId } : {}),
       ...(query.profileType ? { profileType: query.profileType } : {}),
       ...(query.researchFieldId ? { researchFields: { some: { catalogItemId: query.researchFieldId } } } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(keyword ? { OR: [{ fullNameKey: { contains: keyword } }, { contactEmailKey: { contains: keyword } }, { expertiseKeywords: { some: { keywordKey: { contains: keyword } } } }] } : {})
     } as never;
+    // Gồm cả đơn vị EXT: hồ sơ nhà nghiên cứu ngoài được gắn vào đó.
+    const organizationOptions = await this.prisma.organizationUnit.findMany({ where: { status: "active" }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
     const [profiles, total] = await Promise.all([
       this.prisma.researcherProfile.findMany({ where, select: { id: true, fullName: true, profileType: true, status: true, managementOrganizationUnitId: true, linkedUserId: true, aggregateVersion: true, managementOrganizationUnit: profileInclude.managementOrganizationUnit, linkedUser: profileInclude.linkedUser }, orderBy: [{ fullNameKey: "asc" }, { id: "asc" }], skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.researcherProfile.count({ where })
     ]);
     return {
       profiles: profiles.map((profile) => ({ id: profile.id, fullName: profile.fullName, profileType: profile.profileType, status: profile.status, managementOrganization: profile.managementOrganizationUnit, account: profile.linkedUser ? this.safeAccount(profile.linkedUser) : null, viewerAuthorization: projectResearcherProfileAuthorization(actor, profile) })),
-      organizationOptions: actor.organizationScopes,
+      organizationOptions,
       page,
       pageSize,
       total,
-      canCreate: organizationIds.length > 0
+      canCreate: organizationOptions.length > 0
     };
   }
 
@@ -139,19 +133,19 @@ export class ResearcherProfilesService {
 
   async getProfile(actor: SafeUserContext, id: string) {
     const profile = await this.findProfile(id);
-    assertResearcherProfileAction(actor, "researcher-profile.read", profile.managementOrganizationUnitId);
+    assertResearcherProfileAction(actor, "researcher-profile.read");
     return this.toResponse(actor, profile);
   }
 
   async createProfile(actor: SafeUserContext, input: CreateResearcherProfileDto) {
-    assertResearcherProfileAction(actor, "researcher-profile.create", input.managementOrganizationUnitId);
+    assertResearcherProfileAction(actor, "researcher-profile.create");
     const provisionAccount = this.shouldProvisionAccount(input);
     const email = normalizeEmail(input.contactEmail);
     if (provisionAccount && !email) throw new BadRequestException({ message: "Email là bắt buộc khi tạo tài khoản truy cập." });
     if (provisionAccount) this.mailService.configuration();
     const correlationId = randomUUID();
     const result = await this.accountTransaction(async (tx) => {
-      await this.assertCurrentManager(tx, actor, input.managementOrganizationUnitId, "researcher-profile.create");
+      await this.assertCurrentManager(tx, actor, "researcher-profile.create");
       const organization = await tx.organizationUnit.findFirst({ where: { id: input.managementOrganizationUnitId, status: "active" } });
       if (!organization) throw new BadRequestException({ message: "Đơn vị quản lý không hợp lệ." });
       await this.validateCatalogs(tx, input);
@@ -203,16 +197,16 @@ export class ResearcherProfilesService {
 
   async updateProfile(actor: SafeUserContext, id: string, input: UpdateResearcherProfileDto) {
     const current = await this.findProfile(id);
-    assertResearcherProfileAction(actor, "researcher-profile.update", current.managementOrganizationUnitId);
-    if (input.curriculumVitae !== undefined) assertResearcherProfileAction(actor, "researcher-profile.cv.update", current.managementOrganizationUnitId);
+    assertResearcherProfileAction(actor, "researcher-profile.update");
+    if (input.curriculumVitae !== undefined) assertResearcherProfileAction(actor, "researcher-profile.cv.update");
     if (deniesElevatedLinkedWrite(actor, "researcher-profile.update", current)) throw new ForbiddenException({ message: "Chỉ quản trị hệ thống được sửa hồ sơ liên kết với tài khoản quản lý khoa học." });
     this.assertProfileVersion(input.contextVersion, current);
     const correlationId = randomUUID();
     const updated = await this.prisma.$transaction(async (tx) => {
       const profile = await this.lockedProfile(tx, actor, id, "researcher-profile.update");
       if (!profile) throw new NotFoundException({ message: "Không tìm thấy hồ sơ nhà khoa học." });
-      assertResearcherProfileAction(actor, "researcher-profile.update", profile.managementOrganizationUnitId);
-      if (input.curriculumVitae !== undefined) assertResearcherProfileAction(actor, "researcher-profile.cv.update", profile.managementOrganizationUnitId);
+      assertResearcherProfileAction(actor, "researcher-profile.update");
+      if (input.curriculumVitae !== undefined) assertResearcherProfileAction(actor, "researcher-profile.cv.update");
       if (deniesElevatedLinkedWrite(actor, "researcher-profile.update", profile)) throw new ForbiddenException({ message: "Chỉ quản trị hệ thống được sửa hồ sơ liên kết với tài khoản quản lý khoa học." });
       this.assertProfileVersion(input.contextVersion, profile);
       if (input.profileType !== undefined && input.profileType !== profile.profileType && profile.linkedUserId) {
@@ -251,7 +245,7 @@ export class ResearcherProfilesService {
   async setStatus(actor: SafeUserContext, id: string, status: "ACTIVE" | "INACTIVE", contextVersion: ContextVersionTokenV1) {
     const current = await this.findProfile(id);
     const action = status === "ACTIVE" ? "researcher-profile.activate" : "researcher-profile.deactivate";
-    assertResearcherProfileAction(actor, action, current.managementOrganizationUnitId);
+    assertResearcherProfileAction(actor, action);
     if (current.linkedUserId === actor.id) throw new ForbiddenException({ message: "Không thể tự thay đổi trạng thái hồ sơ của chính mình." });
     if (deniesElevatedLinkedWrite(actor, action, current)) throw new ForbiddenException({ message: "Chỉ quản trị hệ thống được sửa hồ sơ liên kết với tài khoản quản lý khoa học." });
     this.assertProfileVersion(contextVersion, current);
@@ -259,7 +253,7 @@ export class ResearcherProfilesService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const profile = await this.lockedProfile(tx, actor, id, action);
       if (!profile) throw new NotFoundException({ message: "Không tìm thấy hồ sơ nhà khoa học." });
-      assertResearcherProfileAction(actor, action, profile.managementOrganizationUnitId);
+      assertResearcherProfileAction(actor, action);
       if (profile.linkedUserId === actor.id) throw new ForbiddenException({ message: "Không thể tự thay đổi trạng thái hồ sơ của chính mình." });
       if (deniesElevatedLinkedWrite(actor, action, profile)) throw new ForbiddenException({ message: "Chỉ quản trị hệ thống được sửa hồ sơ liên kết với tài khoản quản lý khoa học." });
       this.assertProfileVersion(contextVersion, profile);
@@ -275,7 +269,7 @@ export class ResearcherProfilesService {
 
   async listHistory(actor: SafeUserContext, id: string) {
     const profile = await this.findProfile(id);
-    if (!canEditOwnResearcherProfile(actor, profile)) assertResearcherProfileAction(actor, "researcher-profile.history.read", profile.managementOrganizationUnitId);
+    if (!canEditOwnResearcherProfile(actor, profile)) assertResearcherProfileAction(actor, "researcher-profile.history.read");
     const manager = canManageResearcherProfiles(actor);
     const records = await this.prisma.researcherProfileHistory.findMany({ where: { researcherProfileId: id, ...(!manager ? { researcherProfile: { linkedUserId: actor.id, status: "ACTIVE" }, action: { in: ["CREATE", "UPDATE", "SELF_UPDATE"] } } : {}) }, orderBy: { createdAt: "desc" }, take: 100 });
     const personalFacts = (facts: unknown) => facts && typeof facts === "object" ? Object.fromEntries(Object.entries(facts).filter(([key]) => ["fullName", "externalAffiliation", "academicRankCatalogItemId", "academicDegreeCatalogItemId", "title", "position", "militaryRank", "contactEmail", "contactPhone", "contactNote", "researchFieldIds", "expertiseKeywordKeys", "publications", "participations", "curriculumVitae", "cvChanges"].includes(key))) : null;
@@ -348,17 +342,16 @@ export class ResearcherProfilesService {
     await tx.$queryRaw`SELECT id FROM researcher_profiles WHERE id = ${id} FOR UPDATE`;
     const profile = await tx.researcherProfile.findUnique({ where: { id }, include: profileInclude }) as unknown as ProfileWithRelations | null;
     if (!profile) throw new NotFoundException({ message: "Không tìm thấy hồ sơ nhà khoa học." });
-    await this.assertCurrentManager(tx, actor, profile.managementOrganizationUnitId, action);
+    await this.assertCurrentManager(tx, actor, action);
     if (expected) this.assertProfileVersion(expected, profile);
     return profile;
   }
 
-  private async assertCurrentManager(tx: Prisma.TransactionClient, actor: SafeUserContext, organizationId: string, action: Parameters<typeof assertResearcherProfileAction>[1]) {
+  private async assertCurrentManager(tx: Prisma.TransactionClient, actor: SafeUserContext, action: Parameters<typeof assertResearcherProfileAction>[1]) {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
-    await tx.$queryRaw`SELECT s.user_id FROM user_organization_scopes s JOIN organization_units o ON o.id = s.organization_unit_id WHERE s.user_id = ${actor.id} AND o.id = ${organizationId} FOR SHARE OF s, o`;
-    const current = await tx.user.findUnique({ where: { id: actor.id }, include: { organizationScopes: { include: { organizationUnit: true } } } });
-    if (!current || current.status !== "active" || current.mustChangePassword || current.systemRole !== actor.systemRole || !current.organizationScopes.some((scope) => scope.organizationUnitId === organizationId && scope.organizationUnit.status === "active")) throw new ForbiddenException({ message: "Quyền hoặc phạm vi đã thay đổi. Vui lòng đăng nhập lại." });
-    assertResearcherProfileAction(actor, action, organizationId);
+    const current = await tx.user.findUnique({ where: { id: actor.id } });
+    if (!current || current.status !== "active" || current.mustChangePassword || current.systemRole !== actor.systemRole) throw new ForbiddenException({ message: "Quyền đã thay đổi. Vui lòng đăng nhập lại." });
+    assertResearcherProfileAction(actor, action);
   }
 
   private shouldProvisionAccount(input: CreateResearcherProfileDto) {
@@ -381,11 +374,10 @@ export class ResearcherProfilesService {
   async accountCandidates(actor: SafeUserContext, profileId: string, keyword = "") {
     if (typeof keyword !== "string") throw new BadRequestException();
     const profile = await this.findProfile(profileId);
-    assertResearcherProfileAction(actor, "researcher-profile.account.link", profile.managementOrganizationUnitId);
+    assertResearcherProfileAction(actor, "researcher-profile.account.link");
     if (profile.status !== "ACTIVE" || profile.linkedUserId) throw new ConflictException({ message: "Hồ sơ phải đang hoạt động và chưa liên kết tài khoản." });
     const accounts = await this.prisma.user.findMany({ where: { id: { not: actor.id }, status: "active", researcherProfile: null,
       systemRole: { in: linkableAccountRoles(actor, profile.profileType) },
-      organizationScopes: { some: { organizationUnitId: profile.managementOrganizationUnitId, organizationUnit: { status: "active" } } },
       ...(keyword.trim() ? { OR: [{ username: { contains: keyword.trim().slice(0, 120), mode: "insensitive" as const } }, { displayName: { contains: keyword.trim().slice(0, 120), mode: "insensitive" as const } }] } : {}) },
       select: { id: true, username: true, displayName: true }, orderBy: { displayName: "asc" }, take: 50 });
     return { accounts };
@@ -425,8 +417,8 @@ export class ResearcherProfilesService {
       const profile = await this.lockedProfile(tx, actor, profileId, "researcher-profile.account.link", input.contextVersion);
       if (profile.status !== "ACTIVE" || profile.linkedUserId) throw new ConflictException({ message: "Hồ sơ phải đang hoạt động và chưa liên kết tài khoản." });
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.userId} FOR UPDATE`;
-      const user = await tx.user.findUnique({ where: { id: input.userId }, include: { organizationScopes: { include: { organizationUnit: true } }, researcherProfile: true } });
-      if (!user || user.id === actor.id || user.status !== "active" || !linkableAccountRoles(actor, profile.profileType).includes(user.systemRole ?? "") || user.researcherProfile || !user.organizationScopes.some((scope) => scope.organizationUnitId === profile.managementOrganizationUnitId && scope.organizationUnit.status === "active")) throw new ConflictException({ message: "Tài khoản đã liên kết hoặc không phù hợp loại/phạm vi hồ sơ." });
+      const user = await tx.user.findUnique({ where: { id: input.userId }, include: { researcherProfile: true } });
+      if (!user || user.id === actor.id || user.status !== "active" || !linkableAccountRoles(actor, profile.profileType).includes(user.systemRole ?? "") || user.researcherProfile) throw new ConflictException({ message: "Tài khoản đã liên kết hoặc không phù hợp loại hồ sơ." });
       await tx.researcherProfile.update({ where: { id: profileId }, data: { linkedUserId: user.id, aggregateVersion: { increment: 1 }, updatedById: actor.id } });
       await tx.researcherProfileAccountLink.create({ data: { researcherProfileId: profileId, userId: user.id, effectiveFrom: new Date(), reason: input.reason, createdById: actor.id } });
       await this.auditLog.record({ action: "link-researcher-account", result: "success", actorId: actor.id, targetEntity: "researcher-profile", targetEntityId: profileId, correlationId, afterFacts: { userId: user.id } }, tx);
@@ -460,8 +452,8 @@ export class ResearcherProfilesService {
       const profile = await this.lockedProfile(tx, actor, profileId, "researcher-profile.account.reset", input.contextVersion);
       if (!profile.linkedUserId || profile.linkedUserId === actor.id || profile.status !== "ACTIVE") throw new ForbiddenException();
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${profile.linkedUserId} FOR UPDATE`;
-      const user = await tx.user.findUnique({ where: { id: profile.linkedUserId }, include: { organizationScopes: { include: { organizationUnit: true } } } });
-      if (!user || user.status !== "pending_activation" || user.systemRole !== (profile.profileType === "EXTERNAL" ? "EXTERNAL_RESEARCHER_USER" : "RESEARCHER_INTERNAL_USER") || user.credentialEmail !== email || !user.organizationScopes.some((scope) => scope.organizationUnitId === profile.managementOrganizationUnitId && scope.organizationUnit.status === "active")) throw new ForbiddenException();
+      const user = await tx.user.findUnique({ where: { id: profile.linkedUserId } });
+      if (!user || user.status !== "pending_activation" || user.systemRole !== (profile.profileType === "EXTERNAL" ? "EXTERNAL_RESEARCHER_USER" : "RESEARCHER_INTERNAL_USER") || user.credentialEmail !== email) throw new ForbiddenException();
       const activation = await this.issueActivationToken(tx, user, actor.id);
       await tx.researcherProfile.update({ where: { id: profileId }, data: { aggregateVersion: { increment: 1 }, updatedById: actor.id } });
       const delivery = await tx.accountCredentialDelivery.create({ data: { researcherProfileId: profileId, userId: user.id, recipientEmail: email, templateKey: "researcher_account_activation", status: "PENDING", expiresAt: activation.expiresAt } });
@@ -474,7 +466,7 @@ export class ResearcherProfilesService {
 
   private async checkMailConfiguration(actor: SafeUserContext, profileId: string, action: "researcher-profile.account.create" | "researcher-profile.account.reset") {
     const profile = await this.findProfile(profileId);
-    assertResearcherProfileAction(actor, action, profile.managementOrganizationUnitId);
+    assertResearcherProfileAction(actor, action);
     try { this.mailService.configuration(); } catch (error) {
       await this.auditLog.record({ action: "issue-researcher-activation", result: "failure", actorId: actor.id, targetEntity: "researcher-profile", targetEntityId: profileId, reason: "MAIL_NOT_CONFIGURED" });
       throw error;
@@ -560,7 +552,7 @@ export class ResearcherProfilesService {
     const fullNameKey = normalizeResearcherKey(input.fullName);
     const contactEmailKey = normalizeEmail(input.contactEmail);
     const contactPhoneKey = normalizePhone(input.contactPhone);
-    const candidates = await tx.researcherProfile.findMany({ where: { managementOrganizationUnitId: { in: activeScopeIds(actor) }, OR: [{ fullNameKey }, ...(contactEmailKey ? [{ contactEmailKey }] : []), ...(contactPhoneKey ? [{ contactPhoneKey }] : [])] }, include: { managementOrganizationUnit: { select: { id: true, code: true, name: true } } }, take: 10 });
+    const candidates = await tx.researcherProfile.findMany({ where: { OR: [{ fullNameKey }, ...(contactEmailKey ? [{ contactEmailKey }] : []), ...(contactPhoneKey ? [{ contactPhoneKey }] : [])] }, include: { managementOrganizationUnit: { select: { id: true, code: true, name: true } } }, take: 10 });
     return candidates.map((candidate) => ({ id: candidate.id, fullName: candidate.fullName, managementOrganization: candidate.managementOrganizationUnit }));
   }
 

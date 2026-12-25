@@ -89,7 +89,7 @@ export function ConferenceReportPanel() {
   const { stats, error } = useConferenceStats(filters);
   if (error) return <p role="alert">{t(error)}</p>;
   if (!stats) return <p>{t("Đang tải…")}</p>;
-  if (!stats.visible) return <p>{t("Không có hội nghị nào trong phạm vi của bạn.")}</p>;
+  if (!stats.visible) return <p>{t("Không có hội nghị nào bạn được xem.")}</p>;
   const set = (key: keyof ConferenceStatsFilters) => (event: { target: { value: string } }) => setFilters({ ...filters, [key]: event.target.value || undefined });
   return <div className="form-section-inline">
     <div className="form-grid two no-print">

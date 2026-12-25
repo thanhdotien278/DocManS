@@ -122,20 +122,17 @@ test("Epic 23: single historical import, permissions, validation and null propos
     );
   }
 
-  await assert.rejects(
-    () =>
-      historical.createSingle(
-        f.cv1,
-        createHistoricalProjectPipe.transform({
-          code: "OUT-SCOPE-1",
-          title: "Đề tài ngoài phạm vi đơn vị",
-          historicalYear: 2021,
-          hostOrganizationUnitId: f.unit2.id,
-          piName: "Nguyễn Văn B"
-        })
-      ),
-    (err) => err?.getStatus?.() === 403 && err?.response?.code === "ORG_SCOPE_DENIED"
+  const otherUnit = await historical.createSingle(
+    f.cv1,
+    createHistoricalProjectPipe.transform({
+      code: "OTHER-UNIT-1",
+      title: "Đề tài thuộc đơn vị khác",
+      historicalYear: 2021,
+      hostOrganizationUnitId: f.unit2.id,
+      piName: "Nguyễn Văn B"
+    })
   );
+  assert.ok(otherUnit.id);
 
   assert.throws(
     () =>
@@ -239,11 +236,11 @@ test("Epic 23: single historical import, permissions, validation and null propos
 
   const officerCandidates = await projects.listOfficerCandidates(f.head, created.id);
   assert.ok(officerCandidates.some((u) => u.id === f.cv1.id));
-  assert.ok(!officerCandidates.some((u) => u.id === f.cv2.id));
+  assert.ok(officerCandidates.some((u) => u.id === f.cv2.id), "chuyên viên đơn vị khác cũng là ứng viên");
 
   const filtered = await projects.listProjects(f.cv1, { origin: "historical_import", year: 2021 });
-  assert.equal(filtered.length, 1);
-  assert.equal(filtered[0].id, created.id);
+  assert.equal(filtered.length, 2);
+  assert.ok(filtered.some((item) => item.id === created.id));
 
   const conflict = await hasProjectLeadershipConflict(db, f.director, { subjectType: "project", subjectId: created.id });
   assert.equal(conflict, false);
@@ -306,7 +303,7 @@ test("Epic 23: single historical import, permissions, validation and null propos
   const meta = await historical.getImportMeta(f.cv1);
   assert.equal(meta.canImport, true);
   assert.ok(meta.recentProjects.some((item) => item.id === created.id));
-  assert.ok(meta.organizationUnits.every((u) => u.id === f.unit1.id));
+  assert.ok([f.unit1.id, f.unit2.id].every((id) => meta.organizationUnits.some((u) => u.id === id)));
   const searched = await historical.searchResearchers(f.cv1, "pi");
   assert.ok(searched.some((u) => u.id === f.pi.id));
   assert.ok(!searched.some((u) => u.id === f.admin.id));
@@ -323,10 +320,8 @@ test("Epic 23: single historical import, permissions, validation and null propos
       unit: "Khoa"
     }
   });
-  await assert.rejects(
-    () => historical.getImportMeta({ id: emptyScopeCv.id, username: emptyScopeCv.username, displayName: emptyScopeCv.displayName, systemRole: "RESEARCH_MANAGEMENT_STAFF", unit: "Khoa", organizationScopes: [] }),
-    (err) => err?.getStatus?.() === 403 && err?.response?.code === "ORG_SCOPE_DENIED"
-  );
+  const noUnitMeta = await historical.getImportMeta({ id: emptyScopeCv.id, username: emptyScopeCv.username, displayName: emptyScopeCv.displayName, systemRole: "RESEARCH_MANAGEMENT_STAFF", unit: "Khoa", organizationScopes: [] });
+  assert.equal(noUnitMeta.canImport, true, "chuyên viên chưa gắn đơn vị vẫn nhập được");
 
   const selfConflict = await historical.createSingle(
     f.cv1,
@@ -394,7 +389,7 @@ test("Epic 23: Excel template, preview validation and commit modes (all_or_nothi
   const sheet = wb.addWorksheet("DeTaiNamTruoc");
   sheet.addRow(["Mã đề tài (*)", "Tên đề tài (*)", "Năm (*)", "Đơn vị (*)", "Trạng thái", "Chủ nhiệm (*)", "Tài khoản CN", "Thành viên", "Loại", "Lĩnh vực", "Tính chất", "Bắt đầu", "Kết thúc", "QĐ", "Duyệt", "Giải ngân", "Quyết toán", "Ghi chú"]);
   sheet.addRow(["EX-2020-01", "Đề tài Excel hợp lệ số 1", 2020, f.unit1.code, "closed", "TS. Nguyễn A", f.pi.username, "ThS. B", "CAP_excel", "", "", "2020-01-15", "2020-12-20", "10/QĐ", 50000000, 50000000, 48000000, "Tốt"]);
-  sheet.addRow(["EX-2019-02", "Đề tài Excel ngoài phạm vi", 2019, f.unit2.code, "closed", "TS. Ngoài Phạm Vi", "", "", "", "", "", "", "", "", "", "", "", ""]);
+  sheet.addRow(["EX-2019-02", "Đề tài Excel đơn vị khác", 2019, f.unit2.code, "closed", "TS. Ngoài Phạm Vi", "", "", "", "", "", "", "", "", "", "", "", ""]);
   sheet.addRow(["EX-2020-01", "Đề tài trùng mã trong cùng tệp", 2019, f.unit1.code, "accepted", "TS. Trùng Mã", "", "", "", "", "", "", "", "", "", "", "", ""]);
   sheet.addRow(["EX-2019-03", "Đề tài Excel hợp lệ số 2", 2019, f.unit1.code, "accepted", "PGS. Lê C", "", "", "", "", "", "", "", "", 30000000, 25000000, 20000000, ""]);
   const buffer = Buffer.from(await wb.xlsx.writeBuffer());
@@ -402,8 +397,8 @@ test("Epic 23: Excel template, preview validation and commit modes (all_or_nothi
 
   const preview = await historical.previewExcelImport(f.cv1, file);
   assert.equal(preview.totalRows, 4);
-  assert.equal(preview.validCount, 2);
-  assert.equal(preview.errorCount, 2);
+  assert.equal(preview.validCount, 3);
+  assert.equal(preview.errorCount, 1);
   assert.equal(await db.approvedProject.count({ where: { code: "EX-2020-01" } }), 0);
 
   await assert.rejects(
@@ -412,11 +407,11 @@ test("Epic 23: Excel template, preview validation and commit modes (all_or_nothi
   );
 
   const committed = await historical.commitExcelImport(f.cv1, file, "skip_errors");
-  assert.equal(committed.importedCount, 2);
-  assert.equal(committed.skippedCount, 2);
+  assert.equal(committed.importedCount, 3);
+  assert.equal(committed.skippedCount, 1);
   assert.ok(committed.importBatchId);
   const storedBatch = await db.approvedProject.findMany({ where: { importBatchId: committed.importBatchId } });
-  assert.equal(storedBatch.length, 2);
+  assert.equal(storedBatch.length, 3);
 });
 
 test("Epic 23: HISTORICAL_ARCHIVE file upload, read, download and soft-delete permissions", async () => {

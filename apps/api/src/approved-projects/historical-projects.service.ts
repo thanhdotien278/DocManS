@@ -10,7 +10,7 @@ import { assertValidUpload, defaultFileConfig, readMaxUploadBytes } from "../mod
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import { recordParticipantWaiver } from "../proposal-evaluations/proposal-evaluation-support.js";
 import { participantPolicyFor, readParticipantPolicy } from "../proposals-shared/participant-policy.js";
-import { getOrganizationScopeIds, isResearchManagementStaff } from "../proposals-shared/proposal-access.js";
+import { isResearchManagementStaff } from "../proposals-shared/proposal-access.js";
 import { isSerializationFailure } from "../proposals-shared/proposal-mutation.js";
 import {
   HISTORICAL_MAX_EXCEL_ROWS,
@@ -167,12 +167,6 @@ export class HistoricalProjectsService {
         message: "Chỉ Chuyên viên Phòng KHQS mới được nhập đề tài các năm trước."
       });
     }
-    if (context.organizationScopes.length === 0) {
-      throw new ForbiddenException({
-        code: "ORG_SCOPE_DENIED",
-        message: "Tài khoản chuyên viên chưa được phân công phạm vi đơn vị quản lý."
-      });
-    }
     return context;
   }
 
@@ -200,16 +194,18 @@ export class HistoricalProjectsService {
     };
   }
 
+  private hostUnits(tx: PrismaDbClient) {
+    return tx.organizationUnit.findMany({ where: { status: "active", code: { not: "EXT" } }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
+  }
+
   async getImportMeta(actor: SafeUserContext) {
     const currentActor = await this.loadStaffActor(this.prisma, actor.id);
-    const scopeIds = getOrganizationScopeIds(currentActor);
-    const [catalogs, recentProjects] = await Promise.all([
+    const [catalogs, organizationUnits, recentProjects] = await Promise.all([
       this.loadCatalogs(this.prisma),
-      scopeIds.length
-        ? this.prisma.approvedProject.findMany({
+      this.hostUnits(this.prisma),
+      this.prisma.approvedProject.findMany({
             where: {
-              origin: HISTORICAL_PROJECT_ORIGIN,
-              hostOrganizationUnitId: { in: scopeIds }
+              origin: HISTORICAL_PROJECT_ORIGIN
             },
             select: {
               id: true,
@@ -224,7 +220,6 @@ export class HistoricalProjectsService {
             orderBy: { createdAt: "desc" },
             take: 20
           })
-        : Promise.resolve([])
     ]);
 
     return {
@@ -232,7 +227,7 @@ export class HistoricalProjectsService {
       currentYear: new Date().getUTCFullYear(),
       minYear: HISTORICAL_MIN_YEAR,
       allowedStatuses: HISTORICAL_PROJECT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
-      organizationUnits: currentActor.organizationScopes,
+      organizationUnits,
       catalogs,
       recentProjects: recentProjects.map((item) => ({
         ...item,
@@ -488,13 +483,6 @@ export class HistoricalProjectsService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
       const currentActor = await this.loadStaffActor(tx, actor.id);
-      const scopeIds = getOrganizationScopeIds(currentActor);
-      if (!scopeIds.includes(dto.hostOrganizationUnitId)) {
-        throw new ForbiddenException({
-          code: "ORG_SCOPE_DENIED",
-          message: "Bạn không có quyền nhập đề tài cho đơn vị ngoài phạm vi quản lý."
-        });
-      }
       const unit = await tx.organizationUnit.findUnique({
         where: { id: dto.hostOrganizationUnitId },
         select: { id: true, name: true, status: true }
@@ -626,7 +614,7 @@ export class HistoricalProjectsService {
       ["Hướng dẫn", "Thành viên", "Định dạng: Họ tên hoặc Họ tên|username|TOPIC_SECRETARY; ngăn cách bằng dấu ;"],
       ["Ví dụ mẫu", "DT-2023-001", "Nghiên cứu ứng dụng AI chẩn đoán hình ảnh | Năm: 2023 | Trạng thái: closed"],
       ...HISTORICAL_PROJECT_STATUSES.map((code): [string, string, string] => ["Trạng thái hợp lệ", code, STATUS_LABELS[code]]),
-      ...currentActor.organizationScopes.map((unit): [string, string, string] => ["Đơn vị trong phạm vi", unit.code, unit.name]),
+      ...(await this.hostUnits(this.prisma)).map((unit): [string, string, string] => ["Đơn vị chủ trì", unit.code, unit.name]),
       ...catalogs.proposalTypes.map((item): [string, string, string] => ["Cấp/loại đề tài", item.code, item.name]),
       ...catalogs.researchFields.map((item): [string, string, string] => ["Lĩnh vực", item.code, item.name]),
       ...catalogs.proposalNatures.map((item): [string, string, string] => ["Tính chất", item.code, item.name])
@@ -768,7 +756,8 @@ export class HistoricalProjectsService {
     return undefined;
   }
 
-  private async validateExcelCandidates(tx: PrismaDbClient, currentActor: SafeUserContext, candidates: ParsedExcelCandidate[]) {
+  private async validateExcelCandidates(tx: PrismaDbClient, candidates: ParsedExcelCandidate[]) {
+    const hostUnits = await this.hostUnits(tx);
     const catalogs = await this.loadCatalogs(tx);
     const maxYear = new Date().getUTCFullYear();
     const codes = [...new Set(candidates.map((item) => item.rawCode).filter(Boolean))];
@@ -831,13 +820,13 @@ export class HistoricalProjectsService {
         errors.push(`Năm thực hiện phải từ ${HISTORICAL_MIN_YEAR} đến ${maxYear}.`);
       }
 
-      const unit = currentActor.organizationScopes.find(
+      const unit = hostUnits.find(
         (scope) =>
           scope.code.toLowerCase() === row.rawUnit.toLowerCase() ||
           scope.name.toLowerCase() === row.rawUnit.toLowerCase()
       );
       if (!row.rawUnit) errors.push("Thiếu mã đơn vị chủ trì.");
-      else if (!unit) errors.push(`Đơn vị "${row.rawUnit}" không nằm trong phạm vi quản lý của bạn.`);
+      else if (!unit) errors.push(`Không có đơn vị "${row.rawUnit}" đang hoạt động.`);
 
       const statusKey = (row.rawStatus || "closed").toLowerCase();
       const mappedStatus = EXCEL_STATUS_MAP[statusKey];
@@ -981,9 +970,9 @@ export class HistoricalProjectsService {
   }
 
   async previewExcelImport(actor: SafeUserContext, file: UploadedExcelFile) {
-    const currentActor = await this.loadStaffActor(this.prisma, actor.id);
+    await this.loadStaffActor(this.prisma, actor.id);
     const candidates = await this.extractExcelRows(file);
-    const evaluated = await this.validateExcelCandidates(this.prisma, currentActor, candidates);
+    const evaluated = await this.validateExcelCandidates(this.prisma, candidates);
     const rows = evaluated.map((item) => item.preview);
     const validCount = rows.filter((row) => row.status === "valid").length;
     return {
@@ -1008,7 +997,7 @@ export class HistoricalProjectsService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.id} FOR SHARE`;
       const currentActor = await this.loadStaffActor(tx, actor.id);
-      const evaluated = await this.validateExcelCandidates(tx, currentActor, candidates);
+      const evaluated = await this.validateExcelCandidates(tx, candidates);
       const errorRows = evaluated.filter((item) => item.preview.status === "error").map((item) => item.preview);
       const validRows = evaluated.filter((item) => item.preview.status === "valid" && item.dto);
 

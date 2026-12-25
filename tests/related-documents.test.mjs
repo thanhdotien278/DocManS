@@ -543,7 +543,10 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       await assert.rejects(() => filesService.deleteFile(guest, uploaded.id), (e) => e.status === 403);
     }
 
-    for (const unauthorized of [outsiderUser, headB, otherStaff]) {
+    const otherUnitList = await filesService.listFiles(headB, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id });
+    assert.equal(otherUnitList.length, 1, "Trưởng phòng đơn vị khác vẫn xem được tệp hội nghị");
+
+    for (const unauthorized of [outsiderUser, otherStaff]) {
       await assert.rejects(() => filesService.listFiles(unauthorized, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id }), (e) => e.status === 404);
       await assert.rejects(() => filesService.downloadFile(unauthorized, uploaded.id), (e) => e.status === 404);
       await assert.rejects(() => filesService.updateFile(unauthorized, uploaded.id, { description: "x" }), (e) => e.status === 404);
