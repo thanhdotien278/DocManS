@@ -6,7 +6,7 @@ import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import { APPROVAL_SIGNERS, APPROVAL_STAGE_LABELS, cancelPendingApprovals, canSignApproval, closeApprovalSubmission, openApprovalSubmission, type ApprovalKind } from "../proposals-shared/approval-routing.js";
-import { getOrganizationScopeIds, isLeadership, isResearchBoardHead, isResearchOversightAuthority, isResearchManagementHead, isResearchManagementStaff, isScienceDeputyDirector } from "../proposals-shared/proposal-access.js";
+import { getOrganizationScopeIds, isLeadership, isResearchBoardHead, isResearchOversightAuthority, isResearchManagementDeputyHead, isResearchManagementHead, isResearchManagementStaff, isScienceDeputyDirector } from "../proposals-shared/proposal-access.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { PARTICIPANT_POLICY_ROLE_LABELS, participantPolicyFor, readParticipantPolicy } from "../proposals-shared/participant-policy.js";
 import { ProposalReviewAccessService } from "../proposals-shared/proposal-review-access.service.js";
@@ -370,7 +370,7 @@ export class ApprovedProjectsService {
   }
 
   async listMonitoring(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; origin?: string; year?: number } = {}) {
-    if (!(isResearchManagementStaff(actor) || isResearchManagementHead(actor) || isLeadership(actor) || isResearchOversightAuthority(actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền theo dõi đề tài." });
+    if (!(isResearchManagementStaff(actor) || isResearchManagementHead(actor) || isLeadership(actor) || isResearchOversightAuthority(actor) || isResearchManagementDeputyHead(actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền theo dõi đề tài." });
     return this.listProjects(actor, options);
   }
 
@@ -415,13 +415,13 @@ export class ApprovedProjectsService {
       source: { proposalId: project.proposalId, submissionEventId: project.sourceSubmissionEventId, decisionId: project.sourceDecisionId },
       startDate: project.startDate?.toISOString?.() ?? null,
       endDate: project.endDate?.toISOString?.() ?? null,
-      scope: actor && isResearchOversightAuthority(actor) ? omitBudget(project.scopeSnapshot) : project.scopeSnapshot,
+      scope: actor && (isResearchOversightAuthority(actor) || isResearchManagementDeputyHead(actor)) && !this.canViewFunding(actor, project, officer) ? omitBudget(project.scopeSnapshot) : project.scopeSnapshot,
       plan: project.planSnapshot,
       progress,
       fundingSummary,
       members: (project.members ?? []).map((member: any) => ({ ...member, effectiveFrom: member.effectiveFrom?.toISOString?.() ?? null, effectiveUntil: member.effectiveUntil?.toISOString?.() ?? null })),
       officer: officer ? { id: officer.id, officerUserId: officer.officerUserId, displayName: (project.managementOfficers ?? []).find((row: AnyRecord) => row.id === officer.id)?.officer?.displayName ?? null, status: officer.status, effectiveFrom: officer.effectiveFrom?.toISOString?.() ?? null, effectiveUntil: officer.effectiveUntil?.toISOString?.() ?? null } : null,
-      milestones: (project.milestones ?? []).map((item: AnyRecord) => ({ ...item, ...deadlineFlags(item.dueDate, active && item.status !== "completed", now) })),
+      milestones: (project.milestones ?? []).map((item: AnyRecord) => ({ ...item, ...(item.status === "completed" ? { progressPercent: 100 } : {}), ...deadlineFlags(item.dueDate, active && item.status !== "completed", now), canUpdateProgress: item.status !== "completed" && (isPi || (!!member && item.responsibleMemberId === member.id)) && Boolean(capability.allowedActions?.includes("project.milestone.update-progress")) })),
       checkpoints: (project.checkpoints ?? []).map((item: AnyRecord) => ({ ...item, ...deadlineFlags(item.dueDate, active && item.status !== "completed" && !reported.has(item.id), now) })),
       reports: (project.reports ?? []).map((report: AnyRecord) => detailedCases ? ({
         id: report.id, projectId: report.projectId, checkpointId: report.checkpointId, revision: report.revision, status: report.status,
@@ -561,6 +561,26 @@ export class ApprovedProjectsService {
       await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "project.setup.configure", reason: "Thiết lập mốc thực hiện", afterFacts: { milestones: input.milestones, checkpoints: input.checkpoints } } });
       await new AuditLogService(tx).record({ action: "configure-approved-project", result: "success", actorId: currentActor.id, targetEntity: "approved-project", targetEntityId: project.id, username: currentActor.username, afterFacts: { milestones: input.milestones, checkpoints: input.checkpoints } });
       return { milestones, checkpoints: await tx.projectCheckpoint.findMany({ where: { projectId: project.id } }) };
+    });
+  }
+
+  async updateMilestoneProgress(actor: SafeUserContext, projectId: string, milestoneId: string, input: AnyRecord) {
+    return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
+      this.assertScope(currentActor, project);
+      if (project.status !== EXECUTING) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ cập nhật tiến độ mốc khi đề tài đang thực hiện." });
+      const now = await readTransactionClockV1(tx);
+      const member = (project.members ?? []).find((row: AnyRecord) => row.userId === currentActor.id && isRelationshipActiveAt(row, now));
+      const milestone = project.milestones.find((row: AnyRecord) => row.id === milestoneId);
+      if (!milestone) throw new NotFoundException({ message: "Không tìm thấy mốc của đề tài." });
+      if (!member || (member.participationRole !== "TOPIC_PI" && milestone.responsibleMemberId !== member.id)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ chủ nhiệm hoặc thành viên phụ trách mốc được cập nhật tiến độ." });
+      if (milestone.status === "completed") throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Mốc đã hoàn thành." });
+      const updated = await tx.projectMilestone.update({ where: { id: milestone.id }, data: { progressPercent: input.progressPercent, progressUpdatedById: currentActor.id, progressUpdatedAt: now } });
+      await tx.approvedProject.update({ where: { id: project.id }, data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: now } });
+      const beforeFacts = { id: milestone.id, progressPercent: milestone.progressPercent ?? 0 };
+      const afterFacts = { id: milestone.id, progressPercent: input.progressPercent };
+      await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "project.milestone.progress", beforeFacts, afterFacts } });
+      await new AuditLogService(tx).record({ action: "update-project-milestone-progress", result: "success", actorId: currentActor.id, targetEntity: "approved-project", targetEntityId: project.id, username: currentActor.username, beforeFacts, afterFacts });
+      return updated;
     });
   }
 
@@ -792,7 +812,7 @@ export class ApprovedProjectsService {
         const checkpoint = await tx.projectCheckpoint.findUnique({ where: { id: report.checkpointId } });
         if (checkpoint?.milestoneId) {
           const remaining = await tx.projectCheckpoint.count({ where: { projectId: project.id, milestoneId: checkpoint.milestoneId, status: { not: "completed" } } });
-          if (remaining === 0) await tx.projectMilestone.update({ where: { id: checkpoint.milestoneId }, data: { status: "completed" } });
+          if (remaining === 0) await tx.projectMilestone.update({ where: { id: checkpoint.milestoneId }, data: { status: "completed", progressPercent: 100 } });
         }
         await tx.approvedProject.update({ where: { id: project.id }, data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: await readTransactionClockV1(tx) } });
       }
@@ -1064,8 +1084,10 @@ export class ApprovedProjectsService {
     const latest = (project.liquidations ?? [])[0] ?? null;
     const member = this.activeMember(project, actor.id);
     const money = (value: unknown) => value === null || value === undefined || !this.canViewFunding(actor, project, officer) ? null : String(value);
+    // Phó phòng không xem kinh phí: biên bản và ghi chú là chữ tự do, có thể ghi số tiền.
+    const hideText = isResearchManagementDeputyHead(actor) && !this.canViewFunding(actor, project, officer);
     return {
-      current: latest ? { id: latest.id, status: latest.status, outcome: latest.outcome, report: latest.report, decisionNote: latest.decisionNote, decidedAt: latest.decidedAt?.toISOString?.() ?? null, recoveredAmount: money(latest.recoveredAmount ?? 0), approvedBudget: money(latest.approvedBudget), totalDisbursed: money(latest.totalDisbursed), totalSettled: money(latest.totalSettled), liquidationNumber: latest.liquidationNumber ?? null, fileRecordIds: latest.fileRecordIds ?? [] } : null,
+      current: latest ? { id: latest.id, status: latest.status, outcome: latest.outcome, report: hideText ? null : latest.report, decisionNote: hideText ? null : latest.decisionNote, decidedAt: latest.decidedAt?.toISOString?.() ?? null, recoveredAmount: money(latest.recoveredAmount ?? 0), approvedBudget: money(latest.approvedBudget), totalDisbursed: money(latest.totalDisbursed), totalSettled: money(latest.totalSettled), liquidationNumber: latest.liquidationNumber ?? null, fileRecordIds: latest.fileRecordIds ?? [] } : null,
       eligible: LIQUIDATABLE.includes(project.status),
       canSubmit: isResearchManagementStaff(actor) && officer?.officerUserId === actor.id && LIQUIDATABLE.includes(project.status) && (!latest || ["DRAFT", "REJECTED"].includes(latest.status)),
       canSign: isLeadership(actor) && !member && latest?.status === "SUBMITTED" && (project.pendingApprovals ?? []).some((row: AnyRecord) => row.kind === "LIQUIDATION" && row.stage === "LEADERSHIP"),
@@ -1263,7 +1285,7 @@ export class ApprovedProjectsService {
 
   private async assertHead(tx: any, actor: SafeUserContext, project: AnyRecord, operation?: string) {
     this.assertScope(actor, project);
-    if (!isResearchManagementHead(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
+    if (!isResearchManagementHead(actor) && !isResearchBoardHead(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
     if (this.activeMember(project, actor.id) && !(await this.participantManage(tx, actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
     if (this.activeMember(project, actor.id) && operation) await recordParticipantWaiver(tx, actor, { entity: "approved-project", id: project.id }, operation);
   }

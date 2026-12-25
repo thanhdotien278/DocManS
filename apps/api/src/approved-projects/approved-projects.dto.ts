@@ -49,6 +49,12 @@ export const ethicsSupplementPipe: PipeTransform<unknown, EthicsSupplementDto> =
   else if (rawDeadline !== undefined) deadline = readCalendarOrIsoDate(rawDeadline, "Hạn bổ sung");
   return { reason: readOptionalText(rawReason, "reason", 2000), deadline, responseDeadline: deadline, contextVersion: context(input) };
 } };
+export const projectMilestoneProgressPipe: PipeTransform<unknown, ProjectMutationDto & { progressPercent: number }> = { transform(value) {
+  const input = record(value);
+  const percent = input.progressPercent;
+  if (typeof percent !== "number" || !Number.isInteger(percent) || percent < 0 || percent > 99) throw new BadRequestException({ message: "Phần trăm hoàn thành phải là số nguyên từ 0 đến 99; mốc chỉ đạt 100% khi báo cáo gắn mốc được chấp nhận." });
+  return { progressPercent: percent, contextVersion: context(input) };
+} };
 export const projectMutationPipe: PipeTransform<unknown, ProjectMutationDto> = { transform(value) { const input = record(value ?? {}); return { contextVersion: context(input) }; } };
 export const projectPlanItemPipe: PipeTransform<unknown, { changes: Record<string, unknown>; reason?: string; contextVersion: ProjectMutationDto["contextVersion"] }> = { transform(value) { const input = record(value); return { changes: record(input.changes), reason: readOptionalText(input.reason, "reason", 1000), contextVersion: context(input) }; } };
 export const assignProjectOfficerPipe: PipeTransform<unknown, AssignProjectOfficerDto> = { transform(value) { const input = record(value); return { officerUserId: readText(input.officerUserId, "officerUserId", 80), reason: readOptionalText(input.reason, "reason", 1000), contextVersion: context(input) }; } };

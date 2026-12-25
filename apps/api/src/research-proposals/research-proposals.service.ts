@@ -22,7 +22,8 @@ import {
   isScienceDeputyDirector,
   intakeAppliesToUser,
   isIntakeOpenForSubmission,
-  isSystemAdmin
+  isSystemAdmin,
+  mayManageProposalOfficer
 } from "../proposals-shared/proposal-access.js";
 import {
   evaluateProposalConflict,
@@ -1042,8 +1043,8 @@ export class ResearchProposalsService {
   }
 
   private assertManagementOfficerAuthority(actor: SafeUserContext, proposal: ResearchProposalRecord) {
-    if (!isResearchManagementHead(actor)) {
-      throw new ForbiddenException({ message: "Chỉ Trưởng phòng quản lý khoa học được phân công hoặc thu hồi cán bộ phụ trách hồ sơ." });
+    if (!mayManageProposalOfficer(actor, proposal)) {
+      throw new ForbiddenException({ message: "Chỉ Trưởng phòng hoặc Trưởng ban trong phạm vi đơn vị được phân công hoặc thu hồi cán bộ phụ trách hồ sơ." });
     }
   }
 

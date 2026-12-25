@@ -291,7 +291,8 @@ export class RelatedDocumentsService {
         if (isPi) {
           canWrite = true;
         } else {
-          const isHeadAllowed = allowedActions.includes("project.officer.assign");
+          // Trưởng ban cũng giao được chuyên viên nhưng không vì thế mà được ghi tài liệu.
+          const isHeadAllowed = isResearchManagementHead(actor) && allowedActions.includes("project.officer.assign");
           const isParticipant = relationships.some((relationship: { type: string }) =>
             ["TOPIC_SECRETARY", "TOPIC_MEMBER"].includes(relationship.type)
           );

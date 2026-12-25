@@ -296,6 +296,10 @@ bao giờ tạo ra vai trò hệ thống mới.
 3. Chỉ hồ sơ hoặc đề tài mà chuyên viên đang được phân công phụ trách.
 4. Chỉ hồ sơ hoặc đề tài mà người đó là chủ nhiệm hoặc thành viên. Phó phòng chỉ xem kinh
    phí đề tài mình tham gia.
+   Với đề tài khác, Phó phòng không xem lịch sử tờ trình nâng kinh phí và thanh lý, cũng không
+   xem biên bản và ghi chú thanh lý.
+   Tiến độ mốc: `0..99%`, do chủ nhiệm hoặc thành viên phụ trách mốc đó ghi, khi đề tài đang thực
+   hiện và trong phạm vi đơn vị; `100%` chỉ khi báo cáo gắn mốc được chấp nhận.
 5. Chỉ khi được phân công phản biện, thành viên hội đồng hoặc IRB; đọc được hồ sơ ngoài
    đơn vị. Phản biện/thành viên hội đồng đánh giá và thành viên IRB được mời từ mọi tài
    khoản có lý lịch khoa học (mọi vai trò trừ QT); ai được mời vào hội đồng đánh giá đều

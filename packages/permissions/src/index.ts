@@ -55,6 +55,7 @@ export const PERMISSION_ACTION_IDS_V1 = [
   "project.report.request-supplement",
   "project.report.accept",
   "project.evidence.contribute",
+  "project.milestone.update-progress",
   "project.adjustment.create",
   "project.adjustment.edit-draft",
   "project.adjustment.submit",

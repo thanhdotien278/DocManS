@@ -301,6 +301,10 @@ never creates a new system role.
 3. Only proposals/projects to which the CV is currently assigned as responsible officer.
 4. Only proposals/projects where the user is PI or member. PP sees per-project funding
    only for projects PP participates in.
+   For other projects PP does not see the `FUNDING_INCREASE` and `LIQUIDATION` tờ trình history, nor the
+   liquidation report and decision note.
+   Milestone progress: `0..99%`, by the PI or the member responsible for that milestone, while the
+   project is executing and within unit scope; `100%` only when the linked report is accepted.
 5. Only when assigned as reviewer, council member or IRB member; may read records
    outside own unit. Evaluation reviewers/council members and IRB members are invited
    from every account with a scientific CV (every role except QT); anyone invited to the

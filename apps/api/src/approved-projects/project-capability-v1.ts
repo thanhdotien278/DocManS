@@ -5,7 +5,7 @@ import { publicAuthorizationReasonV1 } from "../permissions/authorization-v1.ser
 export const PROJECT_ACTIONS: PermissionActionV1[] = [
   "project.read", "project.monitor", "project.setup.configure", "project.setup.confirm", "project.plan.maintain", "project.officer.assign", "project.officer.revoke",
   "project.report.draft", "project.report.submit", "project.report.review", "project.report.request-supplement", "project.report.accept",
-  "project.evidence.contribute",
+  "project.evidence.contribute", "project.milestone.update-progress",
   "project.adjustment.create", "project.adjustment.edit-draft", "project.adjustment.submit", "project.adjustment.review", "project.adjustment.request-supplement", "project.adjustment.approve", "project.adjustment.reject", "project.adjustment.withdraw",
   "project.extension.create", "project.extension.edit-draft", "project.extension.submit", "project.extension.validate", "project.extension.prepare", "project.extension.request-supplement", "project.extension.approve", "project.extension.reject", "project.extension.withdraw",
   "project.history.read",
@@ -92,12 +92,14 @@ export function projectViewerAuthorizationV1(input: ProjectCapabilityInput): Vie
   const participant = input.participant?.isParticipant === true;
   const isPi = input.project.ownerId === input.actor.id && scoped;
   const wide = academyWide(input.actor);
-  const canRead = wide || (scoped && (isPi || participant || isOversight(input.actor) || (isStaff(input.actor) && hasOfficer)));
-  const canMonitor = wide || (scoped && (isOversight(input.actor) || hasOfficer || isPi || participant));
+  // PGĐ theo dõi và Phó phòng: chỉ xem, trong phạm vi đơn vị (permission-matrix §7).
+  const observer = isOversight(input.actor) || input.actor.systemRole === "RESEARCH_MANAGEMENT_DEPUTY_HEAD";
+  const canRead = wide || (scoped && (isPi || participant || observer || (isStaff(input.actor) && hasOfficer)));
+  const canMonitor = wide || (scoped && (observer || hasOfficer || isPi || participant));
   const canSign = isSignerRole(input.actor) && !participant && !isPi;
   const notInProject = input.participantManage === true || (!participant && !isPi);
   const canOperate = scoped && isStaff(input.actor) && hasOfficer && notInProject;
-  const canHeadDecide = scoped && isHead(input.actor) && notInProject;
+  const canHeadDecide = scoped && (isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD") && notInProject;
   const canPi = isPi && input.project.status === PROJECT_STATUSES.executing;
   const statusesForExecution = [PROJECT_STATUSES.executing, PROJECT_STATUSES.paused];
   const inExecution = statusesForExecution.includes(input.project.status as typeof PROJECT_STATUSES.executing | typeof PROJECT_STATUSES.paused);
@@ -151,6 +153,7 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
     if (!(input.canPi && input.isPi)) return blocked(input.inExecution ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");
     return input.report ? piItemDenial(input.report.authorId, input.report.status, action === "project.report.submit", input) : null;
   }
+  if (action === "project.milestone.update-progress") return input.project.status === PROJECT_STATUSES.executing && input.scoped && (input.isPi || (input.participantActive && input.responsibleMember)) ? null : blocked("ACTION_NOT_GRANTED");
   if (action === "project.evidence.contribute") return input.project.status === PROJECT_STATUSES.executing && input.scoped && (input.isPi || (input.participantActive && input.responsibleMember)) ? null : blocked(input.inExecution ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");
   if (action === "project.report.review") return input.canOperate && (!input.report || input.report.status === "submitted") ? null : blocked(input.report && input.report.status !== "submitted" ? "WORKFLOW_STATE_DENIED" : "ACTION_NOT_GRANTED");
   if (action === "project.report.request-supplement") return input.canOperate && (!input.report || ["submitted", "under_review"].includes(input.report.status)) ? null : blocked(input.report && !["submitted", "under_review"].includes(input.report.status) ? "WORKFLOW_STATE_DENIED" : "ACTION_NOT_GRANTED");

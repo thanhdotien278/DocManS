@@ -212,6 +212,7 @@ and request-specific actions:
 | `project.officer.assign`, `project.officer.revoke` | Scoped, conflict-free TP or TB |
 | `project.setup.configure`, `project.setup.confirm` | Assigned scoped CV; preparing project |
 | `project.plan.maintain` | Assigned scoped CV; executing or paused; ordinary milestones and open checkpoints not linked to an important milestone |
+| `project.milestone.update-progress` | Active PI, or active member responsible for that milestone, in unit scope, while executing; `0..99%` only, `100%` comes from accepting the linked report |
 | `project.evidence.contribute` | Active PI, or active member/secretary responsible for an open milestone during execution |
 | `project.report.draft`, `project.report.submit` | Active PI; own draft revision during execution |
 | `project.report.review`, `project.report.request-supplement` | Assigned scoped CV; submitted/under_review |

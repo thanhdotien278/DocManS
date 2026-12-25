@@ -5,7 +5,7 @@ import { requireRoles } from "../auth/roles.guard.js";
 import { SessionAuthGuard } from "../auth/session-auth.guard.js";
 import { uploadInterceptorOptions } from "../modules/files/upload-limits.js";
 import type { RequestWithCurrentUser } from "../proposals-shared/proposal-types.js";
-import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, ethicsSupplementPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type EthicsSupplementDto, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
+import { acceptanceCouncilInvitePipe, acceptanceCouncilRespondPipe, acceptanceResultPipe, assignProjectOfficerPipe, createProjectPipe, ethicsSectionPipe, ethicsSupplementPipe, irbConclusionPipe, irbCouncilDraftPipe, irbCouncilInvitePipe, irbCouncilRespondPipe, irbReviewPipe, projectDecisionPipe, projectFundingIncreasePipe, projectFundingPipe, projectLiquidationPipe, projectMilestoneProgressPipe, projectMutationPipe, projectPlanItemPipe, projectReportPipe, projectReportReviewPipe, projectReportSubmissionPipe, projectRequestPipe, projectWithdrawPipe, readRequestType, revokeProjectOfficerPipe, type EthicsSupplementDto, type IrbConclusionDto, type IrbCouncilDraftDto, type IrbCouncilInviteDto, type IrbCouncilRespondDto, type IrbReviewDto, type ProjectDecisionDto } from "./approved-projects.dto.js";
 import { createHistoricalProjectPipe, type CreateHistoricalProjectDto } from "./historical-projects.dto.js";
 import { HistoricalProjectsService } from "./historical-projects.service.js";
 import { ApprovedProjectsService } from "./approved-projects.service.js";
@@ -110,6 +110,9 @@ export class ApprovedProjectsController {
 
   @Patch(":id/milestones/:itemId")
   async editMilestone(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("itemId") itemId: string, @Body(projectPlanItemPipe) body: any) { return { milestone: await this.projects.editPlanItem(req.currentUser!, id, "milestone", itemId, body) }; }
+
+  @Patch(":id/milestones/:itemId/progress")
+  async milestoneProgress(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("itemId") itemId: string, @Body(projectMilestoneProgressPipe) body: any) { return { milestone: await this.projects.updateMilestoneProgress(req.currentUser!, id, itemId, body) }; }
 
   @Patch(":id/checkpoints/:itemId")
   async editCheckpoint(@Req() req: RequestWithCurrentUser, @Param("id") id: string, @Param("itemId") itemId: string, @Body(projectPlanItemPipe) body: any) { return { checkpoint: await this.projects.editPlanItem(req.currentUser!, id, "checkpoint", itemId, body) }; }

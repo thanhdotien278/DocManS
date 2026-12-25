@@ -83,6 +83,16 @@ export function assertCanCreateProposalDraft(user?: SafeUserContext) {
   return user as SafeUserContext;
 }
 
+// Ghi chú ✓¹ của ma trận: Trưởng ban giao/thu hồi trong phạm vi đơn vị; Trưởng phòng giữ hành vi sẵn có.
+export function mayManageProposalOfficer(user: SafeUserContext, proposal: { hostOrganizationUnitId: string }) {
+  return isResearchManagementHead(user) || (isResearchBoardHead(user) && getOrganizationScopeIds(user).includes(proposal.hostOrganizationUnitId));
+}
+
+// PGĐ theo dõi và Phó phòng chỉ xem kinh phí tổng hợp (ma trận quyền, mục /reports).
+export function seesAggregateFundingOnly(user?: SafeUserContext) {
+  return isResearchOversightAuthority(user) || isResearchManagementDeputyHead(user);
+}
+
 export function getOrganizationScopeIds(user?: SafeUserContext) {
   return user?.organizationScopes?.map((scope) => scope.id).filter(Boolean) ?? [];
 }

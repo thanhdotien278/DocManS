@@ -16,6 +16,7 @@ import {
   canReadProposal,
   isResearchManagementDeputyHead,
   isResearchOversightAuthority,
+  seesAggregateFundingOnly,
   isSystemAdmin,
   readableProposalCandidatesWhere
 } from "../proposals-shared/proposal-access.js";
@@ -326,7 +327,7 @@ export class DashboardService {
         submittedAt: proposal.submittedAt?.toISOString() ?? null,
         createdAt: proposal.createdAt.toISOString(),
         rawBudget,
-        aggregateBudget: oversight || canViewRowFunding ? rawBudget : 0,
+        aggregateBudget: seesAggregateFundingOnly(actor) || canViewRowFunding ? rawBudget : 0,
         canViewRowFunding
       });
     }
@@ -343,7 +344,7 @@ export class DashboardService {
 
     if (!rawProjects.length) return [];
 
-    const oversight = isResearchOversightAuthority(actor);
+    const oversight = seesAggregateFundingOnly(actor);
     const oversightFundingMap = new Map<string, ProjectFundingSummary>();
 
     if (oversight) {
@@ -710,7 +711,7 @@ export class DashboardService {
 
     return {
       generatedAt: now.toISOString(),
-      fundingRestricted: isResearchOversightAuthority(actor),
+      fundingRestricted: seesAggregateFundingOnly(actor),
       irb: ethicsRestricted && !hasOwnIrbTasks
         ? null
         : {
