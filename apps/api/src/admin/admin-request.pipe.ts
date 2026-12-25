@@ -3,6 +3,7 @@ import { BadRequestException, type PipeTransform } from "@nestjs/common";
 type FieldRule = {
   maxLength?: number;
   optional?: boolean;
+  allowEmpty?: boolean;
 };
 
 const ADMIN_VALIDATION_MESSAGE = "Dữ liệu quản trị không hợp lệ.";
@@ -24,6 +25,10 @@ export function adminRequestPipe(fields: Record<string, FieldRule>): PipeTransfo
             continue;
           }
           throw new BadRequestException({ message: ADMIN_VALIDATION_MESSAGE });
+        }
+
+        if (rule.allowEmpty && fieldValue === "") {
+          continue;
         }
 
         if (typeof fieldValue !== "string" || !fieldValue.trim()) {

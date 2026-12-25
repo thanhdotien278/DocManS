@@ -9,14 +9,14 @@ const createCatalogPipe = adminRequestPipe({
   type: { maxLength: 80 },
   code: { maxLength: 80 },
   name: { maxLength: 160 },
-  description: { maxLength: 240, optional: true },
+  description: { maxLength: 240, optional: true, allowEmpty: true },
   status: { maxLength: 40, optional: true }
 });
 const updateCatalogPipe = adminRequestPipe({
   type: { maxLength: 80, optional: true },
   code: { maxLength: 80, optional: true },
   name: { maxLength: 160, optional: true },
-  description: { maxLength: 240, optional: true },
+  description: { maxLength: 240, optional: true, allowEmpty: true },
   status: { maxLength: 40, optional: true }
 });
 

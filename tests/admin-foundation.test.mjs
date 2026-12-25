@@ -655,6 +655,15 @@ describe("admin foundation API behavior", () => {
     ]);
   });
 
+  it("catalog items can be created without a description and have it cleared", async () => {
+    const catalogController = new AdminCatalogsController(new AdminCatalogsService(createAdminPrisma(), createAuditLog()));
+    const created = await catalogController.createCatalogItem({ currentUser: adminUser }, { type: "research-field", code: "NODESC", name: "Không mô tả", description: "" });
+    assert.ok(!created.item.description);
+    await catalogController.updateCatalogItem({ currentUser: adminUser }, created.item.id, { description: "Có mô tả" });
+    const cleared = await catalogController.updateCatalogItem({ currentUser: adminUser }, created.item.id, { name: "Không mô tả", description: "" });
+    assert.equal(cleared.item.description, null, "gửi mô tả rỗng thì xoá mô tả");
+  });
+
   it("Story 1.6: catalog APIs require admin, validate supported changes, soft-delete, and audit successes", async () => {
     const prisma = createAdminPrisma();
     const auditLog = createAuditLog();
@@ -977,6 +986,13 @@ describe("admin foundation API behavior", () => {
       allowed: false,
       reason: "Invalid system role context."
     });
+  });
+
+  it("admin DTO validation accepts a blank value only for fields that allow it", () => {
+    const pipe = adminRequestPipe({ name: { maxLength: 160 }, description: { maxLength: 240, optional: true, allowEmpty: true } });
+    assert.deepEqual(pipe.transform({ name: "A", description: "" }), { name: "A", description: "" });
+    assert.throws(() => pipe.transform({ name: "", description: "" }), { name: "BadRequestException" });
+    assert.throws(() => pipe.transform({ name: "A", description: "   " }), { name: "BadRequestException" });
   });
 
   it("admin DTO validation rejects malformed request bodies before service handling", () => {

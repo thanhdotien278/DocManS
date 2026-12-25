@@ -33,7 +33,8 @@ const createOrganizationUnitPipe = adminRequestPipe({
 const updateOrganizationUnitPipe = adminRequestPipe({
   code: { maxLength: 80, optional: true },
   name: { maxLength: 160, optional: true },
-  parentId: { maxLength: 80, optional: true },
+  // Form sửa gửi "" khi chọn "Không có (cấp cao nhất)".
+  parentId: { maxLength: 80, optional: true, allowEmpty: true },
   status: { maxLength: 40, optional: true },
   unitType: { maxLength: 40, optional: true }
 });

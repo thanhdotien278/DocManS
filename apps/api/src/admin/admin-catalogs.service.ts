@@ -66,7 +66,7 @@ export class AdminCatalogsService {
 
     const data: {
       name?: string;
-      description?: string;
+      description?: string | null;
       status?: string;
     } = {};
 
@@ -74,7 +74,8 @@ export class AdminCatalogsService {
       data.name = readText(input.name, "name");
     }
     if (input.description !== undefined) {
-      data.description = readOptionalText(input.description, "description");
+      // "" nghĩa là xoá mô tả; readOptionalText trả undefined thì Prisma sẽ giữ nguyên giá trị cũ.
+      data.description = input.description === "" ? null : readOptionalText(input.description, "description");
     }
     if (input.status !== undefined) {
       data.status = this.readStatus(input.status);
