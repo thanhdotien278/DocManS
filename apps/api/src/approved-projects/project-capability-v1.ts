@@ -1,6 +1,7 @@
 import type { AuthorizationDecisionCodeV1, PermissionActionV1, ViewerAuthorizationV1, ViewerRelationshipV1 } from "@rtms/permissions";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { publicAuthorizationReasonV1 } from "../permissions/authorization-v1.service.js";
+import { TERMINAL_PROJECT_STATUSES } from "./project-progress.js";
 
 export const PROJECT_ACTIONS: PermissionActionV1[] = [
   "project.read", "project.monitor", "project.setup.configure", "project.setup.confirm", "project.plan.maintain", "project.officer.assign", "project.officer.revoke",
@@ -210,17 +211,19 @@ function irbForming(input: ProjectCapabilityInput) {
 function irbCouncilDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; officer: boolean; canRead: boolean; canSign: boolean; notInProject: boolean }) {
   const council = input.irbCouncil;
   const seat = council?.seat ?? null;
+  // Thu hồi và trả lời lời mời vẫn được trên đề tài đã kết thúc, để lời mời đang chờ không kẹt.
+  const ended = TERMINAL_PROJECT_STATUSES.has(input.project.status);
   if (action === "irb-council.read") return input.canRead || !!seat ? null : blocked("ACTION_NOT_GRANTED");
   if (action === "irb-council.invite" || action === "irb-council.revoke") {
     if (!council?.canForm) return blocked("ACTION_NOT_GRANTED");
     if (!input.participantManage && (council.projectMember || !input.notInProject)) return blocked("CONFLICT_DENIED");
-    return irbForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
+    return irbForming(input) && !(ended && action === "irb-council.invite") ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (action === "irb-council.submit") {
     const canManage = isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD" || (input.scoped && isStaff(input.actor) && input.officer);
     if (!canManage) return blocked("ACTION_NOT_GRANTED");
     if ((!input.participantManage && council?.projectMember) || !input.notInProject || !!seat) return blocked("CONFLICT_DENIED");
-    return irbForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
+    return irbForming(input) && !ended ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (action === "irb-council.sign") {
     if (!isSignerRole(input.actor)) return blocked("ACTION_NOT_GRANTED");

@@ -946,6 +946,37 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
   });
 });
 
+test("Đề tài đã kết thúc: chặn mời/trình/ký hội đồng IRB; vẫn trả lời, thu hồi lời mời và trả lại được tờ trình đang chờ", async () => {
+  const f = await seedIrbFixture("irb-terminal");
+  const { people } = f;
+  const setStatus = (status) => db.approvedProject.update({ where: { id: f.project.id }, data: { status } });
+  const roster = await f.formFullCouncil(people.head, { committee_member: people.science });
+  const extra = await f.candidate("TS Ủy viên dự bị");
+  await f.revoke(people.head, roster.committee_member.memberId, "Để trống một ghế");
+  const invitedId = await f.invite(people.head, extra, "committee_member");
+  const late = await f.candidate("TS Mời muộn");
+
+  for (const status of ["accepted", "failed", "closed"]) {
+    await setStatus(status);
+    await assert.rejects(() => f.invite(people.head, late, "committee_member"), coded(400, "WORKFLOW_STATE_DENIED"), status);
+    await assert.rejects(() => f.saveDraft(people.head, new Date("2026-12-29T00:00:00.000Z")), coded(400, "WORKFLOW_STATE_DENIED"), status);
+    await assert.rejects(() => f.submit(people.head), coded(400, "WORKFLOW_STATE_DENIED"), status);
+  }
+
+  // Dọn lời mời đang chờ vẫn được.
+  await f.respond(extra, invitedId, "accept");
+  await f.revoke(people.head, invitedId, "Đề tài đã đóng");
+
+  await setStatus("executing");
+  await f.respond(extra, await f.invite(people.head, extra, "committee_member"), "accept");
+  await f.submit(people.head, "Kính trình");
+  await f.advance(people.board);
+  await setStatus("closed");
+  await assert.rejects(() => f.decide(people.director, "approve"), coded(400, "WORKFLOW_STATE_DENIED"));
+  assert.equal((await f.irb.getCouncil(people.head, f.project.id)).status, "in_approval");
+  assert.equal((await f.decide(people.director, "return", "Đề tài đã đóng")).status, "draft");
+});
+
 test("Story 22.4: pipes validate irbReviewPipe và irbConclusionPipe", () => {
   assert.equal(irbReviewPipe.transform({ recommendation: "approved", comment: "Đạt" }).recommendation, "approved");
   assert.equal(irbReviewPipe.transform({ recommendation: null, comment: "" }).recommendation, null);

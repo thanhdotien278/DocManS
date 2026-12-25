@@ -22,6 +22,7 @@ import { isRelationshipActiveAt } from "../proposals-shared/proposal-participati
 import { ApprovedProjectsService, SKIP_CONTEXT } from "./approved-projects.service.js";
 import { ETHICS_DOSSIER_SUBMITTED, ETHICS_DOSSIER_SUPPLEMENT, ethicsCapabilityError as capabilityError, isSupplementDeadlineInFuture, vietnamIsoDate } from "./ethics-dossiers.service.js";
 import { projectContextVersion } from "./project-capability-v1.js";
+import { TERMINAL_PROJECT_STATUSES } from "./project-progress.js";
 
 type IrbResearcherProfileSummary = {
   fullName?: string | null;
@@ -634,6 +635,10 @@ export class IrbCouncilService {
       }
       if (decision !== "approve") {
         throw new BadRequestException({ message: "Quyết định không hợp lệ." });
+      }
+      // Trả lại/từ chối ở trên vẫn được, để tờ trình đang chờ không kẹt.
+      if (TERMINAL_PROJECT_STATUSES.has(project.status)) {
+        throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề tài đã kết thúc, không thể ký thành lập hội đồng IRB." });
       }
 
       const config = await readCouncilFormationConfig(tx, "IRB");

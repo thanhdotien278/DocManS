@@ -31,7 +31,7 @@ export type ProjectFundingSummary = {
 const DAY_MS = 86_400_000;
 const REPORTED_CHECKPOINT_STATUSES = new Set(["submitted", "under_review", "accepted"]);
 const COMPLETED_PROJECT_STATUSES = new Set(["accepted", "closed"]);
-const TERMINAL_PROJECT_STATUSES = new Set(["accepted", "closed", "failed"]);
+export const TERMINAL_PROJECT_STATUSES = new Set(["accepted", "closed", "failed"]);
 const ACTIVE_TRACKING_STATUSES = new Set(["preparing", "executing", "paused"]);
 
 function toTime(value: Date | string | null | undefined): number {
