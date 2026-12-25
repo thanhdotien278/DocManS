@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { ProjectMutationDto } from "./approved-projects.dto.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { AuditLogService } from "../auth/audit-log.service.js";
@@ -559,7 +560,7 @@ export class ApprovedProjectsService {
     });
   }
 
-  async updateMilestoneProgress(actor: SafeUserContext, projectId: string, milestoneId: string, input: AnyRecord) {
+  async updateMilestoneProgress(actor: SafeUserContext, projectId: string, milestoneId: string, input: ProjectMutationDto & { progressPercent: number }) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       if (project.status !== EXECUTING) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ cập nhật tiến độ mốc khi đề tài đang thực hiện." });
       const now = await readTransactionClockV1(tx);
