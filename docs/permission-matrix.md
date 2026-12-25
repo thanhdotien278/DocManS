@@ -204,7 +204,7 @@ never grants an action by itself.
 
 ## 5. Scope Rules
 
-**Organization units do not decide permissions (decided 2026-12-25).** A unit only records where someone works and feeds filtering and statistics; it never blocks or grants any permission or decision. Permission depends on role, record relationship, assignment, state, tờ trình step and conflict of interest. "Scope" in the tables below means scope by role, relationship and assignment.
+**Organization units do not decide permissions (decided 2026-12-25).** A unit only records where someone works and feeds filtering and statistics; it never blocks or grants any permission or decision, sign-in included (to block someone, lock the account). Permission depends on role, record relationship, assignment, state, tờ trình step and conflict of interest. "Scope" in the tables below means scope by role, relationship and assignment.
 
 | Scope Rule | Definition |
 | --- | --- |

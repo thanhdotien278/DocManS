@@ -202,7 +202,7 @@ không bao giờ dùng ủy quyền. Dữ liệu capability trên UI tự nó kh
 
 ## 5. Quy tắc phạm vi
 
-**Đơn vị không quyết định quyền (chốt 2026-12-25).** Đơn vị tổ chức chỉ ghi nơi làm việc và phục vụ lọc, thống kê; không chặn hay mở bất kỳ quyền hoặc quyết định nào. Quyền xét theo vai trò, quan hệ trên bản ghi, phân công, trạng thái, bước tờ trình và xung đột lợi ích. Chữ "phạm vi" trong các bảng bên dưới là phạm vi theo vai trò, quan hệ và phân công.
+**Đơn vị không quyết định quyền (chốt 2026-12-25).** Đơn vị tổ chức chỉ ghi nơi làm việc và phục vụ lọc, thống kê; không chặn hay mở bất kỳ quyền hoặc quyết định nào, kể cả đăng nhập (muốn chặn một người thì khoá tài khoản). Quyền xét theo vai trò, quan hệ trên bản ghi, phân công, trạng thái, bước tờ trình và xung đột lợi ích. Chữ "phạm vi" trong các bảng bên dưới là phạm vi theo vai trò, quan hệ và phân công.
 
 | Quy tắc phạm vi | Định nghĩa |
 | --- | --- |
