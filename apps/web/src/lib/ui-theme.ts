@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export const UI_THEME_PARAMETER_KEY = "ui_theme";
 export const UI_THEME_CHANGED_EVENT = "docmans-ui-theme-changed";
-export type UiThemeValue = "classic" | "institutional";
+export type UiThemeValue = "classic" | "institutional" | "workbench";
 
 export const UI_THEME_OPTIONS: ReadonlyArray<{
   value: UiThemeValue;
@@ -31,25 +31,39 @@ export const UI_THEME_OPTIONS: ReadonlyArray<{
       "Chi tiết hồ sơ có Stepper 6 bước, phân mục tab & cột phải sticky"
     ],
     swatches: ["#0E442A", "#0B3822", "#F0C64E", "#F5F7F5"]
+  },
+  {
+    value: "workbench",
+    title: "Bản A mở rộng (Workbench)",
+    subtitle: "Khung Bản A + màn hành động theo vai trò",
+    note: "Giữ header và sidebar của Bản A, áp bộ thiết kế Workbench cho lời mời, chấm phiếu, tờ trình, quyết định, bảng, biểu mẫu và tệp đính kèm.",
+    highlights: [
+      "Hàng chờ phản biện và phê duyệt dạng danh sách dòng",
+      "Tờ trình có thanh bước, diễn biến dọc và hỏi xác nhận trước khi chuyển",
+      "Quyết định của Giám đốc nằm ngay tab mặc định của hồ sơ"
+    ],
+    swatches: ["#0E442A", "#145A37", "#2563C4", "#F0C64E"]
   }
 ];
 
 export function parseUiTheme(value?: string | null): UiThemeValue {
-  return value === "institutional" ? "institutional" : "classic";
+  return value === "institutional" || value === "workbench" ? value : "classic";
 }
 
 export function readDomUiTheme(): UiThemeValue {
   if (typeof document === "undefined") return "classic";
-  return parseUiTheme(document.documentElement.dataset.theme);
+  const { theme, themeVariant } = document.documentElement.dataset;
+  return parseUiTheme(theme === "institutional" && themeVariant ? themeVariant : theme);
 }
 
 export function applyDomUiTheme(value: UiThemeValue) {
   if (typeof document === "undefined") return;
-  if (value === "institutional") {
-    document.documentElement.dataset.theme = "institutional";
-  } else {
-    delete document.documentElement.dataset.theme;
-  }
+  // "workbench" là biến thể của Bản A: giữ data-theme để dùng lại toàn bộ CSS và khung của Bản A.
+  const { dataset } = document.documentElement;
+  if (value === "classic") delete dataset.theme;
+  else dataset.theme = "institutional";
+  if (value === "workbench") dataset.themeVariant = "workbench";
+  else delete dataset.themeVariant;
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(UI_THEME_CHANGED_EVENT));
   }
@@ -63,7 +77,7 @@ export function useUiTheme(): UiThemeValue {
     sync();
     window.addEventListener(UI_THEME_CHANGED_EVENT, sync);
     const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-theme-variant"] });
     return () => {
       window.removeEventListener(UI_THEME_CHANGED_EVENT, sync);
       observer.disconnect();

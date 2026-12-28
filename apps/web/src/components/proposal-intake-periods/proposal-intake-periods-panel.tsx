@@ -2,7 +2,7 @@
 
 import { Dialog } from "@/components/ui/dialog";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Edit3, Lock, Plus, Save, Search, Unlock } from "lucide-react";
+import { CalendarClock, Edit3, FileText, Lock, Paperclip, Plus, Save, Search, Trash2, Unlock, Upload, UserRound, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -111,6 +111,12 @@ export function ProposalIntakePeriodsPanel() {
     setFormError("");
   }
 
+  function closeForm() {
+    setShowCreate(false);
+    resetForm();
+  }
+
+  const editingPeriod = periods.find((period) => period.id === editingId);
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
@@ -294,78 +300,101 @@ export function ProposalIntakePeriodsPanel() {
         ) : null}
       </SectionCard>
 
-      {showCreate || editingId ? <Dialog className="form-dialog" label={editingId ? t("Cập nhật đợt tiếp nhận") : t("Tạo đợt tiếp nhận")} onClose={() => { setShowCreate(false); resetForm(); }}>
-      <SectionCard action={<button className="button" type="button" onClick={() => { setShowCreate(false); resetForm(); }}>{t("Đóng")}</button>}
+      {showCreate || editingId ? <Dialog className="form-dialog intake-dialog" label={editingId ? t("Cập nhật đợt tiếp nhận") : t("Tạo đợt tiếp nhận")} onClose={closeForm}>
+      <SectionCard action={<div className="intake-head-actions">{editingPeriod ? <StatusBadge status={editingPeriod.status} /> : null}<button className="button icon-button" type="button" aria-label={t("Đóng")} onClick={closeForm}><X size={18} aria-hidden="true" /></button></div>}
         title={editingId ? t("Cập nhật đợt tiếp nhận") : t("Tạo đợt tiếp nhận")}
-        subtitle={t("Thiết lập thời gian, phạm vi áp dụng và danh sách tệp bắt buộc")}
+        subtitle={t("Thiết lập thời gian và danh sách tệp bắt buộc")}
       >
         <form className="admin-form" onSubmit={(event) => void handleSubmit(event)}>
-          <fieldset disabled={!options.canCreate || isSubmitting} style={{ border: 0, padding: 0, minWidth: 0 }}>
-          <label className="field">
-            <span>{t("Mã đợt")}</span>
-            <input value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="INTAKE-2026" />
-          </label>
-          <label className="field">
-            <span>{t("Tên đợt")}</span>
-            <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
-          </label>
-          <label className="field">
-            <span>{t("Mô tả")}</span>
-            <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-          </label>
-          <div className="form-grid two">
-            <label className="field">
-              <span>{t("Ngày bắt đầu")}</span>
-              <input type="date" lang="vi" required value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>{t("Ngày kết thúc")}</span>
-              <input type="date" lang="vi" required min={form.startsAt} value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} />
-            </label>
-          </div>
-          {options.canChooseOfficer ? (
-            <label className="field">
-              <span>{t("Chuyên viên phụ trách")}</span>
-              <select value={form.responsibleOfficerUserId} onChange={(event) => setForm({ ...form, responsibleOfficerUserId: event.target.value })}>
-                {!form.responsibleOfficerUserId ? <option value="" disabled hidden>{t("Chọn chuyên viên phụ trách")}</option> : null}
-                {form.responsibleOfficerUserId && !officerCandidates.some((user) => user.id === form.responsibleOfficerUserId) ? <option value={form.responsibleOfficerUserId}>{periods.find((p) => p.id === editingId)?.responsibleOfficer?.displayName || form.responsibleOfficerUserId}</option> : null}
-                {officerCandidates.map((user) => <option key={user.id} value={user.id}>{user.displayName}</option>)}
-              </select>
-              <span>{t("Bắt buộc trước khi trưởng phòng mở đợt. Đổi chuyên viên sẽ chuyển các hồ sơ đã nộp đang do chuyên viên cũ phụ trách hoặc chưa có người phụ trách.")}</span>
-            </label>
-          ) : null}
-          <div className="form-section-inline">
-            <div className="section-mini-heading">
-              <CalendarClock size={16} aria-hidden="true" />
-              {t("Tệp bắt buộc")}
+          <fieldset className="intake-fields" disabled={!options.canCreate || isSubmitting}>
+          <section className="intake-group">
+            <h3><FileText size={18} aria-hidden="true" />{t("Thông tin đợt")}</h3>
+            <div className="intake-code-title">
+              <label className="field">
+                <span>{t("Mã đợt")}</span>
+                <input value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="INTAKE-2026" />
+              </label>
+              <label className="field">
+                <span>{t("Tên đợt")}</span>
+                <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+              </label>
             </div>
-            {form.requiredPackage.map((item, index) => (
-              <div className="document-box" key={`${fileInputVersion}-${item.code}`}>
-                <label className="field">
-                  <span>{tf("Tệp mẫu số {n}", { n: index + 1 })}</span>
-                  <input type="file" accept=".docx,.pdf" required={!item.templateFileId && !item.label} onChange={(event) => updateTemplate(index, { file: event.target.files?.[0] })} />
-                </label>
-                {item.templateFileId && editingId ? <a href={intakeTemplateUrl(editingId, item.templateFileId)}>{item.fileName || item.label}</a> : item.label && !item.file ? <span>{item.label} — {t("chưa có tệp mẫu")}</span> : null}
-                <label className="field">
-                  <span>{t("Miêu tả")}</span>
-                  <textarea rows={2} maxLength={500} value={item.description ?? ""} onChange={(event) => updateTemplate(index, { description: event.target.value })} />
-                </label>
-                <button className="button" type="button" disabled={form.requiredPackage.length === 1} onClick={() => setForm({ ...form, requiredPackage: form.requiredPackage.filter((_, i) => i !== index) })}>{tf("Bỏ tệp mẫu số {n}", { n: index + 1 })}</button>
-              </div>
-            ))}
-            <button className="button" type="button" onClick={() => setForm({ ...form, requiredPackage: [...form.requiredPackage, { ...defaultPackage[0], code: `template-${crypto.randomUUID()}` }] })}>{t("Thêm tệp mẫu")}</button>
-          </div>
-          {formError ? <p className="form-error">{formError}</p> : null}
-          <div className="button-row">
-            <button className="button primary" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Save size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-              {isSubmitting ? t("Đang lưu") : editingId ? t("Lưu thay đổi") : t("Tạo đợt")}
-            </button>
+            <label className="field">
+              <span>{t("Mô tả")}</span>
+              <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+            </label>
+          </section>
+          <section className="intake-group">
+            <h3><CalendarClock size={18} aria-hidden="true" />{t("Thời gian")}</h3>
+            <div className="form-grid two">
+              <label className="field">
+                <span>{t("Ngày bắt đầu")}</span>
+                <input type="date" lang="vi" required value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} />
+              </label>
+              <label className="field">
+                <span>{t("Ngày kết thúc")}</span>
+                <input type="date" lang="vi" required min={form.startsAt} value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} />
+              </label>
+            </div>
+          </section>
+          {options.canChooseOfficer ? (
+            <section className="intake-group">
+              <h3><UserRound size={18} aria-hidden="true" />{t("Người phụ trách")}</h3>
+              <label className="field">
+                <span>{t("Chuyên viên phụ trách")}</span>
+                <select value={form.responsibleOfficerUserId} onChange={(event) => setForm({ ...form, responsibleOfficerUserId: event.target.value })}>
+                  {!form.responsibleOfficerUserId ? <option value="" disabled hidden>{t("Chọn chuyên viên phụ trách")}</option> : null}
+                  {form.responsibleOfficerUserId && !officerCandidates.some((user) => user.id === form.responsibleOfficerUserId) ? <option value={form.responsibleOfficerUserId}>{editingPeriod?.responsibleOfficer?.displayName || form.responsibleOfficerUserId}</option> : null}
+                  {officerCandidates.map((user) => <option key={user.id} value={user.id}>{user.displayName}</option>)}
+                </select>
+                <small className="field-hint">{t("Bắt buộc trước khi trưởng phòng mở đợt. Đổi chuyên viên sẽ chuyển các hồ sơ đã nộp đang do chuyên viên cũ phụ trách hoặc chưa có người phụ trách.")}</small>
+              </label>
+            </section>
+          ) : null}
+          <section className="intake-group">
+            <h3><Paperclip size={18} aria-hidden="true" />{t("Tệp bắt buộc")}<span className="intake-count">{form.requiredPackage.length}</span></h3>
+            <ul className="intake-files">
+              {form.requiredPackage.map((item, index) => {
+                const fileName = item.file?.name || item.fileName || item.label;
+                const extension = fileName.match(/\.(pdf|docx)$/i)?.[1].toLowerCase();
+                const hasFile = Boolean(item.file || item.templateFileId);
+                return (
+                  <li key={`${fileInputVersion}-${item.code}`}>
+                    <span className={`intake-file-type ${extension ?? ""}`} aria-hidden="true">{extension?.toUpperCase() ?? index + 1}</span>
+                    <div className="intake-file-name">
+                      <small>{tf("Tệp mẫu số {n}", { n: index + 1 })}</small>
+                      {item.file ? <strong>{item.file.name} <em>{t("Tệp mới, chưa lưu")}</em></strong>
+                        : item.templateFileId && editingId ? <a href={intakeTemplateUrl(editingId, item.templateFileId)}>{fileName}</a>
+                        : <span>{item.label ? `${item.label} — ${t("chưa có tệp mẫu")}` : t("Chưa chọn tệp")}</span>}
+                    </div>
+                    <div className="intake-file-actions">
+                      <label className="button intake-pick">
+                        <Upload size={16} aria-hidden="true" />{hasFile ? t("Thay tệp") : t("Chọn tệp")}
+                        <input type="file" accept=".docx,.pdf" aria-label={tf("Tệp mẫu số {n}", { n: index + 1 })} required={!item.templateFileId && !item.label} onChange={(event) => updateTemplate(index, { file: event.target.files?.[0] })} />
+                      </label>
+                      <button className="button icon-button" type="button" aria-label={tf("Bỏ tệp mẫu số {n}", { n: index + 1 })} disabled={form.requiredPackage.length === 1} onClick={() => setForm({ ...form, requiredPackage: form.requiredPackage.filter((_, i) => i !== index) })}><Trash2 size={16} aria-hidden="true" /></button>
+                    </div>
+                    <label className="field">
+                      <span>{t("Miêu tả")}</span>
+                      <textarea rows={2} maxLength={500} value={item.description ?? ""} onChange={(event) => updateTemplate(index, { description: event.target.value })} />
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <button className="button intake-add" type="button" onClick={() => setForm({ ...form, requiredPackage: [...form.requiredPackage, { ...defaultPackage[0], code: `template-${crypto.randomUUID()}` }] })}><Plus size={16} aria-hidden="true" />{t("Thêm tệp mẫu")}</button>
+          </section>
+          <div className="intake-footer">
+            {formError ? <p className="form-error" role="alert">{formError}</p> : null}
             {editingId ? (
               <button className="button" type="button" onClick={resetForm}>
                 {t("Hủy sửa")}
               </button>
             ) : null}
+            <button className="button primary" type="submit" disabled={isSubmitting}>
+              {editingId || isSubmitting ? <Save size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+              {isSubmitting ? t("Đang lưu") : editingId ? t("Lưu thay đổi") : t("Tạo đợt")}
+            </button>
           </div>
           </fieldset>
         </form>

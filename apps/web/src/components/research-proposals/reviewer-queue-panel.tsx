@@ -8,6 +8,7 @@ import { ReasonDialog } from "@/components/research-proposals/proposal-council-p
 import { SectionCard } from "@/components/ui/section-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useI18n } from "@/lib/i18n";
+import { useUiTheme } from "@/lib/ui-theme";
 import { loadMyReviewAssignments, respondToReviewInvitation, type ReviewInvitationPreview, type ReviewerGrantedItem, type ReviewerQueueItem } from "@/lib/proposal-evaluations-api";
 
 function formatDate(value: string, none: string) {
@@ -26,6 +27,7 @@ function getDueMeta(t: (vi: string) => string, tf: (vi: string, vars: Record<str
 
 export function ReviewerQueuePanel() {
   const { t, tf } = useI18n();
+  const isWorkbench = useUiTheme() === "workbench";
   const noDue = t("Không đặt hạn");
   const [assignments, setAssignments] = useState<ReviewerQueueItem[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -161,7 +163,23 @@ export function ReviewerQueuePanel() {
         </div>
       ) : null}
 
-      {visibleInvitations.length ? (
+      {isWorkbench && visibleInvitations.length ? (
+        <>
+          <h3 className="inst-rows-title">{t("Lời mời")}</h3>
+          <ul className="inst-rows">
+            {visibleInvitations.map((invitation) => (
+              <li className="inst-row" key={invitation.id}>
+                <div>
+                  <span className="record-title">{invitation.proposal.title}</span>
+                  <span className="record-meta">{[invitation.assignmentRoleLabel, invitation.dueDate ? tf("Hạn {date}", { date: formatDate(invitation.dueDate, noDue) }) : noDue, tf("Người mời: {name}", { name: invitation.assignedByDisplayName })].join(" · ")}</span>
+                </div>
+                <div className="button-row">{replyCell(invitation)}</div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {!isWorkbench && visibleInvitations.length ? (
         <>
         <div className="section-mini-heading">{t("Lời mời")}</div>
         <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Lời mời đánh giá")}>
@@ -205,7 +223,34 @@ export function ReviewerQueuePanel() {
               : t("Đổi bộ lọc hoặc từ khóa tìm kiếm để xem các nhiệm vụ khác.")
           }
         />
-      ) : visibleGranted.length === 0 ? null : (
+      ) : visibleGranted.length === 0 ? null : isWorkbench ? (
+        <>
+          <h3 className="inst-rows-title">{t("Hồ sơ đã được mở quyền")}</h3>
+          <ul className="inst-rows">
+            {visibleGranted.map((assignment) => {
+              const submitted = assignment.myReviewStatus === "submitted";
+              const reviewText = submitted
+                ? tf("Đã gửi phiếu {date}", { date: formatDate(assignment.myReviewSubmittedAt, noDue) })
+                : isSecretary(assignment) ? t("Thư ký: không chấm phiếu") : t("Chưa gửi phiếu");
+              const dueText = assignment.dueDate
+                ? `${tf("Hạn {date}", { date: formatDate(assignment.dueDate, noDue) })}${submitted ? "" : ` (${getDueMeta(t, tf, assignment.dueDate).label})`}`
+                : noDue;
+              return (
+                <li className="inst-row" key={assignment.id}>
+                  <div>
+                    <Link className="record-title" href={`/proposals/${assignment.proposal.id}`}>{assignment.proposal.title}</Link>
+                    <span className="record-meta">{[assignment.proposal.code || t("Chưa cấp mã"), assignment.assignmentRoleLabel, dueText, reviewText].join(" · ")}</span>
+                  </div>
+                  <div className="button-row">
+                    <StatusBadge status={assignment.proposal.status} />
+                    <Link className={`button${submitted || isSecretary(assignment) ? "" : " primary"}`} href={`/proposals/${assignment.proposal.id}`}>{actionLabel(assignment)}</Link>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
         <>
           <div className="table-wrap" tabIndex={0} role="region" aria-label={t("Danh sách phân công đánh giá")}>
             <table className="data-table">

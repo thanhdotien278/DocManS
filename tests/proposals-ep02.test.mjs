@@ -628,6 +628,16 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.deepEqual(await service.listPeriods(piUser), []);
   });
 
+  it("a stored unit limit on an intake period no longer hides it from anyone", async () => {
+    const prisma = createEp02Prisma();
+    const service = new ProposalIntakePeriodsService(prisma, createAuditLog());
+    const intake = await service.createPeriod(staffUser, { code: "OLD-LIMIT", title: "Đợt từng giới hạn đơn vị", startsAt: futureDate(-1), endsAt: futureDate(15), requiredPackage: [{ code: "proposal-form", label: "Thuyết minh đề tài" }] });
+    await service.openPeriod(staffUser, intake.id, { contextVersion: intake.contextVersion });
+    prisma.store.intakePeriods[0].applicableOrganizationUnitIds = ["org-other"];
+
+    for (const actor of [piUser, outOfScopeStaffUser]) assert.equal((await service.listPeriods(actor)).length, 1);
+  });
+
   it("SYSTEM_ADMIN cannot list or mutate proposal intake periods", async () => {
     const prisma = createEp02Prisma();
     const service = new ProposalIntakePeriodsService(prisma, createAuditLog());

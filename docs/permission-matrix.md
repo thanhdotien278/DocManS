@@ -225,7 +225,7 @@ never grants an action by itself.
 | --- | --- |
 | Draft | Proposal draft content may be created or updated only by its current PI (any role except QT/NNB); no team member, secretary, delegate or manager edits or submits it. |
 | Open intake | Intake periods created/opened/closed by TP or CV; visible to every role except QT and NNB. TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó làm CV phụ trách của đợt (D-038). |
-| Closed intake | New submissions are blocked; read access remains scope-controlled. |
+| Closed intake | New submissions are blocked; read access is unchanged. |
 | Submitted | Locked from draft edits; hệ thống áp dụng CV phụ trách của đợt tiếp nhận cho hồ sơ (D-038); "Chưa có người phụ trách" chỉ còn khi TP/TB thu hồi CV mà chưa giao lại. |
 | Needs supplement | PI may revise only the requested content or files allowed by workflow. |
 | Resubmitted | Returns to the responsible CV's workflow. |
@@ -824,7 +824,7 @@ infer expenditure or add ledgers, payments, banking, invoices or ERP integration
 - Login for a `pending_approval` account reveals the pending state only after the correct password.
 
 - **Giao diện hệ thống (`ui_theme`).** Chỉ QT (`SYSTEM_ADMIN`) đổi qua `PUT /api/v1/config/system-parameters`
-  (giá trị `classic` | `institutional`, có audit `update-system-parameter`). `GET /api/v1/ui-theme` đọc công khai,
+  (giá trị `classic` | `institutional` | `workbench`, có audit `update-system-parameter`). `GET /api/v1/ui-theme` đọc công khai,
   không cần phiên; thiếu hoặc sai giá trị thì trả `classic`.
 
 ## Văn bản & Biểu mẫu (`/documents`, `api/v1/scientific-documents`)

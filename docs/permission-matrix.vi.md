@@ -223,7 +223,7 @@ không bao giờ dùng ủy quyền. Dữ liệu capability trên UI tự nó kh
 | --- | --- |
 | Nháp | Nội dung nháp chỉ do chủ nhiệm hiện hành tạo/sửa (mọi vai trò trừ QT/NNB); thành viên, thư ký, người được ủy quyền hay người quản lý không sửa hoặc nộp thay. |
 | Đợt đang mở | Đợt do TP hoặc CV tạo/mở/đóng; mọi vai trò trừ QT và NNB đều xem được. TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó làm CV phụ trách của đợt (D-038). |
-| Đợt đã đóng | Chặn nộp mới; quyền đọc vẫn theo phạm vi. |
+| Đợt đã đóng | Chặn nộp mới; quyền đọc không đổi. |
 | Đã nộp | Khóa sửa nháp; hệ thống áp dụng CV phụ trách của đợt tiếp nhận cho hồ sơ (D-038); "Chưa có người phụ trách" chỉ còn khi TP/TB thu hồi CV mà chưa giao lại. |
 | Cần bổ sung | Chủ nhiệm chỉ sửa nội dung hoặc file được yêu cầu theo workflow. |
 | Đã nộp lại | Quay về luồng xử lý của CV phụ trách. |

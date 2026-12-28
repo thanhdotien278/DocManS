@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { Client as MinioClient } from "minio";
 import pg from "pg";
+import { sanitizeObjects, sanitizeSnapshot } from "./snapshot-sanitize.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = join(__dirname, "schema.prisma");
@@ -192,7 +193,7 @@ function getMinioConfig() {
   };
 }
 
-function packMinioObjects(items) {
+export function packMinioObjects(items) {
   const meta = items.map((item) => ({ key: item.key, contentType: item.contentType, size: item.buffer.length }));
   const metaBuf = Buffer.from(JSON.stringify(meta), "utf8");
   const header = Buffer.allocUnsafe(4);
@@ -200,7 +201,7 @@ function packMinioObjects(items) {
   return gzipSync(Buffer.concat([header, metaBuf, ...items.map((item) => item.buffer)]), { level: 9 });
 }
 
-function unpackMinioObjects(compressedBuffer) {
+export function unpackMinioObjects(compressedBuffer) {
   const raw = gunzipSync(compressedBuffer);
   const metaLen = raw.readUInt32BE(0);
   const meta = JSON.parse(raw.subarray(4, 4 + metaLen).toString("utf8"));
@@ -253,7 +254,8 @@ export async function exportSnapshot({ databaseUrl, databaseSchema = "public" })
     }
 
     const payload = { version: 1, exportedAt: new Date().toISOString(), tables };
-    writeFileSync(DATA_SNAPSHOT_PATH, gzipSync(Buffer.from(JSON.stringify(payload), "utf8"), { level: 9 }));
+    const rawPayload = structuredClone(payload);
+    writeFileSync(DATA_SNAPSHOT_PATH, gzipSync(Buffer.from(JSON.stringify(sanitizeSnapshot(payload)), "utf8"), { level: 9 }));
 
     let minioCount = 0;
     const minioCfg = getMinioConfig();
@@ -274,7 +276,7 @@ export async function exportSnapshot({ databaseUrl, databaseSchema = "public" })
         items.sort((a, b) => a.key.localeCompare(b.key));
       }
       minioCount = items.length;
-      writeFileSync(MINIO_SNAPSHOT_PATH, packMinioObjects(items));
+      writeFileSync(MINIO_SNAPSHOT_PATH, packMinioObjects(sanitizeObjects(items, rawPayload)));
     }
 
     console.log(

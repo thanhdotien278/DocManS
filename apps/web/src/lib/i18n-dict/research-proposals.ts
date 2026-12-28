@@ -640,6 +640,7 @@ export const EN: Record<string, string> = {
   "Trình hồ sơ": "Submit proposal",
   "Phân công chuyên viên phụ trách": "Assign a responsible specialist",
   "Không có việc đang chờ bạn": "Nothing awaiting you",
+  "Chưa tải được tờ trình. Hãy tải lại hồ sơ.": "Could not load the submission. Please reload the proposal.",
   "Chủ tịch hội đồng": "Council chair",
   "Phản biện": "Reviewer",
   "Ủy viên": "Member",
