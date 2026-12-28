@@ -90,12 +90,15 @@ export function projectViewerAuthorizationV1(input: ProjectCapabilityInput): Vie
   const officerFact = input.projectOfficer && activeOfficer(input.projectOfficer, input.actor.id) ? input.projectOfficer : null;
   const hasOfficer = officerFact !== null;
   const participant = input.participant?.isParticipant === true;
-  const isPi = input.project.ownerId === input.actor.id && scoped;
+  // Quan hệ trên chính đề tài (chủ nhiệm, thành viên) không phụ thuộc phạm vi đơn vị; phạm vi chỉ giới hạn quyền quản lý và theo dõi.
+  const isPi = input.project.ownerId === input.actor.id;
   const wide = academyWide(input.actor);
   // PGĐ theo dõi và Phó phòng: chỉ xem, trong phạm vi đơn vị (permission-matrix §7).
   const observer = isOversight(input.actor) || input.actor.systemRole === "RESEARCH_MANAGEMENT_DEPUTY_HEAD";
-  const canRead = wide || (scoped && (isPi || participant || observer || (isStaff(input.actor) && hasOfficer)));
-  const canMonitor = wide || (scoped && (observer || hasOfficer || isPi || participant));
+  // Thành viên đang giữ ghế hội đồng IRB của chính đề tài (xung đột) không được mở thêm quyền đọc ngoài phạm vi đơn vị.
+  const teamAccess = participant && (scoped || !["invited", "accepted"].includes(input.irbCouncil?.seat?.invitationStatus ?? ""));
+  const canRead = wide || isPi || teamAccess || (scoped && (observer || (isStaff(input.actor) && hasOfficer)));
+  const canMonitor = wide || isPi || teamAccess || (scoped && (observer || hasOfficer));
   const canSign = isSignerRole(input.actor) && !participant && !isPi;
   const notInProject = input.participantManage === true || (!participant && !isPi);
   const canOperate = scoped && isStaff(input.actor) && hasOfficer && notInProject;
@@ -153,8 +156,8 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
     if (!(input.canPi && input.isPi)) return blocked(input.inExecution ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");
     return input.report ? piItemDenial(input.report.authorId, input.report.status, action === "project.report.submit", input) : null;
   }
-  if (action === "project.milestone.update-progress") return input.project.status === PROJECT_STATUSES.executing && input.scoped && (input.isPi || (input.participantActive && input.responsibleMember)) ? null : blocked("ACTION_NOT_GRANTED");
-  if (action === "project.evidence.contribute") return input.project.status === PROJECT_STATUSES.executing && input.scoped && (input.isPi || (input.participantActive && input.responsibleMember)) ? null : blocked(input.inExecution ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");
+  if (action === "project.milestone.update-progress") return input.project.status === PROJECT_STATUSES.executing && (input.isPi || (input.participantActive && input.responsibleMember)) ? null : blocked("ACTION_NOT_GRANTED");
+  if (action === "project.evidence.contribute") return input.project.status === PROJECT_STATUSES.executing && (input.isPi || (input.participantActive && input.responsibleMember)) ? null : blocked(input.inExecution ? "ACTION_NOT_GRANTED" : "WORKFLOW_STATE_DENIED");
   if (action === "project.report.review") return input.canOperate && (!input.report || input.report.status === "submitted") ? null : blocked(input.report && input.report.status !== "submitted" ? "WORKFLOW_STATE_DENIED" : "ACTION_NOT_GRANTED");
   if (action === "project.report.request-supplement") return input.canOperate && (!input.report || ["submitted", "under_review"].includes(input.report.status)) ? null : blocked(input.report && !["submitted", "under_review"].includes(input.report.status) ? "WORKFLOW_STATE_DENIED" : "ACTION_NOT_GRANTED");
   if (action === "project.report.accept") return input.canOperate && (!input.report || input.report.status === "under_review") ? null : blocked(input.report && input.report.status !== "under_review" ? "WORKFLOW_STATE_DENIED" : "ACTION_NOT_GRANTED");
@@ -192,7 +195,7 @@ function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilit
     const forming = input.project.ethicsDossier?.status === "submitted" && !input.irbCouncil?.established && !input.irbCouncil?.pendingStage;
     return forming ? null : blocked("WORKFLOW_STATE_DENIED");
   }
-  const secretary = input.scoped && input.participantActive && input.participant?.role === "TOPIC_SECRETARY";
+  const secretary = input.participantActive && input.participant?.role === "TOPIC_SECRETARY";
   const granted = input.isPi || input.canOperate || (action === "ethics-dossier.edit" && secretary);
   if (!granted) return blocked("ACTION_NOT_GRANTED");
   if (!ETHICS_DOSSIER_PROJECT_STATUSES.includes(input.project.status)) return blocked("WORKFLOW_STATE_DENIED");
@@ -279,7 +282,7 @@ function acceptanceDossierDenial(action: PermissionActionV1, input: ProjectCapab
     if (!acceptanceManager(input)) return blocked("ACTION_NOT_GRANTED");
     return acceptanceForming(input) ? null : blocked("WORKFLOW_STATE_DENIED");
   }
-  const granted = input.isPi || (action === "acceptance-dossier.contribute" && input.scoped && input.participantActive && (input.participant?.role === "TOPIC_SECRETARY" || input.responsibleMember === true));
+  const granted = input.isPi || (action === "acceptance-dossier.contribute" && input.participantActive && (input.participant?.role === "TOPIC_SECRETARY" || input.responsibleMember === true));
   if (!granted) return blocked("ACTION_NOT_GRANTED");
   if (input.project.status !== PROJECT_STATUSES.executing) return blocked("WORKFLOW_STATE_DENIED");
   const dossier = input.project.acceptanceDossier;

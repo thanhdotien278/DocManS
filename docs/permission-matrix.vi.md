@@ -299,7 +299,7 @@ bao giờ tạo ra vai trò hệ thống mới.
    Với đề tài khác, Phó phòng không xem lịch sử tờ trình nâng kinh phí và thanh lý, cũng không
    xem biên bản và ghi chú thanh lý.
    Tiến độ mốc: `0..99%`, do chủ nhiệm hoặc thành viên phụ trách mốc đó ghi, khi đề tài đang thực
-   hiện và trong phạm vi đơn vị; `100%` chỉ khi báo cáo gắn mốc được chấp nhận.
+   hiện (việc của chính họ không kèm điều kiện đơn vị); `100%` chỉ khi báo cáo gắn mốc được chấp nhận.
 5. Chỉ khi được phân công phản biện, thành viên hội đồng hoặc IRB; đọc được hồ sơ ngoài
    đơn vị. Phản biện/thành viên hội đồng đánh giá và thành viên IRB được mời từ mọi tài
    khoản có lý lịch khoa học (mọi vai trò trừ QT); ai được mời vào hội đồng đánh giá đều
@@ -360,7 +360,10 @@ bao giờ tạo ra vai trò hệ thống mới.
   người ký không xung đột, chủ nhiệm rút yêu cầu để gỡ chặn đề tài.
 - **Phạm vi xem đề tài.** BGĐ, TP và TB xem mọi đề tài trong Học viện; TP và TB quản lý
   kinh phí toàn Học viện; các thao tác khác với đề tài chỉ trong đơn vị. Hồ sơ đề xuất
-  luôn theo phạm vi đơn vị.
+  luôn theo phạm vi đơn vị. Ngoại lệ (quyết định sản phẩm 25/12/2026): chủ nhiệm và
+  thành viên đang hiệu lực của đề tài được xem và làm phần việc của mình trên đề tài dù đơn
+  vị chủ trì nằm ngoài phạm vi đơn vị của họ; phạm vi chỉ giới hạn quyền quản lý và theo dõi.
+  Thành viên đang giữ ghế hội đồng IRB của chính đề tài không được mở thêm quyền đọc ngoài phạm vi.
 - **PP** chỉ theo dõi, không có bước nào trong luồng tờ trình.
 - **NNB** không tạo đề xuất, không xem đợt tiếp nhận; tham gia với tư cách phản biện,
   thành viên IRB hoặc thành viên đề tài.

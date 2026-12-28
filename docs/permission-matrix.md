@@ -304,7 +304,7 @@ never creates a new system role.
    For other projects PP does not see the `FUNDING_INCREASE` and `LIQUIDATION` tờ trình history, nor the
    liquidation report and decision note.
    Milestone progress: `0..99%`, by the PI or the member responsible for that milestone, while the
-   project is executing and within unit scope; `100%` only when the linked report is accepted.
+   project is executing (no unit-scope condition on their own work); `100%` only when the linked report is accepted.
 5. Only when assigned as reviewer, council member or IRB member; may read records
    outside own unit. Evaluation reviewers/council members and IRB members are invited
    from every account with a scientific CV (every role except QT); anyone invited to the
@@ -375,7 +375,10 @@ never creates a new system role.
   signer exists, the PI withdraws the request to unblock the project.
 - **Project view scope.** BGĐ, TP and TB see every project in the Academy; TP and TB
   manage funding Academy-wide; other project operations stay within unit scope.
-  Proposals always follow unit scope.
+  Proposals always follow unit scope. Exception (product decision 25/12/2026): the PI and
+  active members of a project read it and do their own work on it even when its host unit
+  is outside their unit scope; unit scope limits management and monitoring only. A member
+  holding an IRB seat on that same project gets no extra out-of-scope read.
 - **PP** only monitors and has no step in the tờ trình flow.
 - **NNB** creates no proposal and sees no intake period; participates as reviewer,
   IRB member or project member.

@@ -215,6 +215,11 @@ invoices or ERP integration.
   thay thế assignment.
 - Đề tài: GĐ, PGĐ-KH, TP, TB xem mọi đề tài toàn Học viện; TP và TB quản lý kinh phí toàn
   Học viện; PP và PGĐ-TD theo dõi trong scope¹; thao tác đề tài khác vẫn theo scope đơn vị.
+- Ngoại lệ (quyết định 25/12/2026): chủ nhiệm và thành viên đang hiệu lực xem đề tài của
+  mình và làm phần việc của mình (báo cáo, điều chỉnh, gia hạn, mốc, minh chứng, hồ sơ
+  nghiệm thu, hồ sơ đạo đức) dù đơn vị chủ trì nằm ngoài scope của họ. Scope chỉ giới hạn
+  quyền quản lý và theo dõi. Thành viên đang giữ ghế hội đồng IRB của chính đề tài không
+  được mở thêm quyền đọc ngoài scope.
 - Reviewer/hội đồng/IRB được đọc bản ghi ngoài đơn vị mình khi có assignment⁵.
 - TP¹/CV¹ chỉ thao tác hồ sơ nhà khoa học trong đơn vị có scope. Quyền hồ sơ nhà khoa
   học không biến thành system role mới.

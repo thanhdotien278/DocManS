@@ -566,7 +566,6 @@ export class ApprovedProjectsService {
 
   async updateMilestoneProgress(actor: SafeUserContext, projectId: string, milestoneId: string, input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
-      this.assertScope(currentActor, project);
       if (project.status !== EXECUTING) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ cập nhật tiến độ mốc khi đề tài đang thực hiện." });
       const now = await readTransactionClockV1(tx);
       const member = (project.members ?? []).find((row: AnyRecord) => row.userId === currentActor.id && isRelationshipActiveAt(row, now));
@@ -674,7 +673,6 @@ export class ApprovedProjectsService {
   }
 
   private assertProjectPi(actor: SafeUserContext, project: AnyRecord, requireExecution = true) {
-    this.assertScope(actor, project);
     const member = (project.members ?? []).find((item: AnyRecord) => item.userId === actor.id && item.participationRole === "TOPIC_PI" && isRelationshipActiveAt(item, new Date()));
     if (!member) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ PI hiện hành của đề tài được thực hiện thao tác này." });
     if (requireExecution && project.status !== EXECUTING) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề tài chưa ở trạng thái thực hiện." });
