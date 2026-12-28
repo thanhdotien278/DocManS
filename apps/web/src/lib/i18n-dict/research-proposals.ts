@@ -101,6 +101,7 @@ export const EN: Record<string, string> = {
   "Theo dõi đánh giá": "Review monitoring",
   "Đủ phiếu, sẵn sàng tổng hợp": "All forms in, ready to consolidate",
   "Còn {count} phiếu chưa nộp": "{count} forms not yet submitted",
+  "{count} người chấm chưa nhận lời hoặc đã từ chối": "{count} scorers have not accepted or have declined",
   "{submitted} phiếu đã nộp, {pending} phiếu chưa nộp, trong đó {overdue} quá hạn": "{submitted} forms submitted, {pending} not yet submitted, of which {overdue} overdue",
   "Đã nộp {submitted}/{total} phiếu chấm điểm": "{submitted}/{total} scoring forms submitted",
   "Không có hồ sơ nào đang chờ phiếu đánh giá.": "No proposals are waiting for review forms.",

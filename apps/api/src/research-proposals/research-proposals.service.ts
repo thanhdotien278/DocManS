@@ -1531,6 +1531,7 @@ export class ResearchProposalsService {
         assignmentCount: reviewReadiness?.scoringMemberCount ?? 0,
         pendingCount: reviewReadiness?.pendingCount ?? 0,
         overdueCount: reviewReadiness?.overdueCount ?? 0,
+        unacceptedCount: reviewReadiness?.unacceptedCount ?? 0,
         readyForSynthesis: reviewReadiness?.allReviewsSubmitted ?? false
       } } : {}),
       ...(canExposeEvaluationSummaryStatus && !hidesAsParticipant && !reviewAccess?.hasReviewConflict && !reviewAccess?.isAssignedReviewer ? { evaluationSummaryStatus: evaluationSummaryStatus ?? "" } : {})

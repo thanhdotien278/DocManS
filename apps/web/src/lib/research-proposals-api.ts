@@ -151,7 +151,7 @@ export type ProposalSupplementRequest = {
 };
 
 export type ResearchProposal = {
-  reviewWorkflow?: { completenessChecked: boolean; submittedCount: number; assignmentCount: number; pendingCount: number; overdueCount: number; readyForSynthesis: boolean };
+  reviewWorkflow?: { completenessChecked: boolean; submittedCount: number; assignmentCount: number; pendingCount: number; overdueCount: number; unacceptedCount?: number; readyForSynthesis: boolean };
   versions?: Array<{ id: string; version: number; submittedAt: string; content: { title: string; objectives: string; summary: string; attachments: ProposalAttachment[] } }>;
   id: string;
   code: string;

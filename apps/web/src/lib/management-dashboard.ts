@@ -12,7 +12,7 @@ export const PROPOSAL_PHASES = [
   { key: "rejected", label: "Không duyệt", statuses: ["rejected"] }
 ] as const;
 
-export type ReviewProgressRow = { id: string; title: string; submitted: number; pending: number; overdue: number; readyForSynthesis: boolean };
+export type ReviewProgressRow = { id: string; title: string; submitted: number; pending: number; overdue: number; unaccepted: number; readyForSynthesis: boolean };
 export type ProjectTaskRow = { key: string; projectId: string; title: string; waiting: string; due: string | null; overdue: boolean; href?: string; action?: string };
 export type IntakeRow = { id: string; title: string; status: ProposalIntakePeriod["status"]; startsAt: string; endsAt: string; elapsed: number; daysLeft: number; proposals: number; canOpen: boolean };
 
@@ -52,6 +52,7 @@ export function summarizeManagement(input: {
       submitted: proposal.reviewWorkflow!.submittedCount,
       pending: proposal.reviewWorkflow!.pendingCount,
       overdue: proposal.reviewWorkflow!.overdueCount,
+      unaccepted: proposal.reviewWorkflow!.unacceptedCount ?? 0,
       readyForSynthesis: proposal.reviewWorkflow!.readyForSynthesis
     }));
 

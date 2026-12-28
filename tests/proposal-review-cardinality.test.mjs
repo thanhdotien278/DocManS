@@ -117,6 +117,7 @@ test('phiếu chỉ tính người chấm đã nhận lời; người từ chố
   const progress = new ProposalEvaluationSummaryService().summarizeProgress(roster, []);
   assert.equal(progress.scoringMemberCount, roster.filter((a, i) => i > 1 && a.assignmentRole !== 'council_secretary').length);
   assert.equal(progress.declinedCount, 1);
+  assert.equal(progress.unacceptedCount, 2);
   assert.equal(progress.allReviewsSubmitted, false);
 });
 

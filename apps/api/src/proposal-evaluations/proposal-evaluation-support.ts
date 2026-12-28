@@ -417,6 +417,11 @@ export function councilRosterBlockers(roster: ReviewAssignmentRecord[], memberCo
   return blockers;
 }
 
+// Người được mời nhưng chưa nhận lời (hoặc đã từ chối) chưa có phiếu.
+export function hasAcceptedInvitation(assignment: { invitationStatus?: string }) {
+  return (assignment.invitationStatus ?? "accepted") === "accepted";
+}
+
 // Sự kiện trong vòng đánh giá giấu người thực hiện để không lộ người chấm hay thư ký. Chốt tổng hợp chỉ cán bộ quản lý làm được nên hiện tên.
 export function hidesHistoryActor(event: { fromStatus: string; toStatus: string; snapshot?: unknown }) {
   const kind = (event.snapshot as { kind?: string } | null | undefined)?.kind;
@@ -428,7 +433,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
   const active = assignments.filter((assignment) => assignment.status === REVIEW_ASSIGNMENT_STATUS.assigned || assignment.status === REVIEW_ASSIGNMENT_STATUS.completed);
   const invitedToScore = active.filter((assignment) => isScoringRole(assignment.assignmentRole));
   // Chỉ người đã nhận lời mới có phiếu; người chưa trả lời hoặc từ chối vẫn chặn việc chốt ở bên dưới.
-  const scoring = invitedToScore.filter((assignment) => (assignment.invitationStatus ?? "accepted") === "accepted");
+  const scoring = invitedToScore.filter(hasAcceptedInvitation);
   const unacceptedCount = invitedToScore.length - scoring.length;
   const countRole = (role: string) => new Set(active.filter((assignment) => assignment.assignmentRole === role).map((assignment) => assignment.reviewerUserId)).size;
   const reviewerCount = countRole("reviewer");
@@ -444,6 +449,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
   return {
     activeAssignmentCount: active.length,
     scoringMemberCount: scoring.length,
+    unacceptedCount,
     declinedCount: active.filter((assignment) => assignment.invitationStatus === "declined").length,
     secretaryAssigned: active.some((assignment) => !isScoringRole(assignment.assignmentRole)),
     reviewerCount,
