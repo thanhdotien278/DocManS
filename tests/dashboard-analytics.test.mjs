@@ -582,6 +582,9 @@ test("3. Scoped Distribution & Out-of-Scope unitId: rmhead, director, CV1 and PI
     assert.equal(res.body.byUnitHealth.length, 2);
   }
 
+  const drill = await apiGet("/dashboard/drill-down?metric=projects", "rmhead");
+  assert.deepEqual(drill.body.items.map((row) => row.piName).sort(), ["CB piA", "CB piB"]);
+
   const directorProps = await apiGet("/dashboard/distribution?subject=proposals&year=2026", "director");
   assert.equal(directorProps.body.totals.count, 2);
   const rmheadProps = await apiGet("/dashboard/distribution?subject=proposals&year=2026", "rmhead");
