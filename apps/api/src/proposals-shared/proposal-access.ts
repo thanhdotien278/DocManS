@@ -6,8 +6,6 @@ import type { ProposalManagementOfficerResolution } from "./proposal-management-
 import { isWorkflowVisibleStatus, WORKFLOW_VISIBLE_STATUSES } from "./proposal-workflow.js";
 
 type IntakeLike = {
-  applicableOrganizationUnitIds?: string[];
-  applicableOrganizationUnitId?: string | null;
   status: string;
   startsAt: Date;
   endsAt: Date;
@@ -83,27 +81,18 @@ export function assertCanCreateProposalDraft(user?: SafeUserContext) {
   return user as SafeUserContext;
 }
 
-export function getOrganizationScopeIds(user?: SafeUserContext) {
-  return user?.organizationScopes?.map((scope) => scope.id).filter(Boolean) ?? [];
+// Trưởng phòng và Trưởng ban giao/thu hồi chuyên viên phụ trách; đơn vị không quyết định quyền nào.
+export function mayManageProposalOfficer(user: SafeUserContext) {
+  return isResearchManagementHead(user) || isResearchBoardHead(user);
 }
 
-export function assertHasOrganizationScope(user: SafeUserContext, organizationUnitId: string) {
-  if (!getOrganizationScopeIds(user).includes(organizationUnitId)) {
-    throw new ForbiddenException({ message: "Không có quyền thao tác trong phạm vi đơn vị này." });
-  }
+// PGĐ theo dõi và Phó phòng chỉ xem kinh phí tổng hợp (ma trận quyền, mục /reports).
+export function seesAggregateFundingOnly(user?: SafeUserContext) {
+  return isResearchOversightAuthority(user) || isResearchManagementDeputyHead(user);
 }
 
 export function isIntakeOpenForSubmission(intake: IntakeLike, now = new Date()) {
   return intake.status === "open" && intake.startsAt.getTime() <= now.getTime() && intake.endsAt.getTime() >= now.getTime();
-}
-
-export function intakeAppliesToUser(intake: IntakeLike, user: SafeUserContext) {
-  if (intake.applicableOrganizationUnitIds?.length) return intake.applicableOrganizationUnitIds.some((id) => getOrganizationScopeIds(user).includes(id));
-  if (!intake.applicableOrganizationUnitId) {
-    return true;
-  }
-
-  return getOrganizationScopeIds(user).includes(intake.applicableOrganizationUnitId);
 }
 
 export function canReadProposal(

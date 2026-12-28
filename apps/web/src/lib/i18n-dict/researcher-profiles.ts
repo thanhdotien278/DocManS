@@ -280,7 +280,7 @@ export const EN: Record<string, string> = {
   "Tham gia nhiệm vụ trong hồ sơ": "Project participation in profile",
   "Tham gia nhiệm vụ đã khai trong hồ sơ": "Project participation declared in the profile",
   "Thao tác": "Actions",
-  "Thay đổi bộ lọc hoặc tạo hồ sơ trong phạm vi được cấp.": "Change the filters or create a profile within your assigned scope.",
+  "Thay đổi bộ lọc hoặc tạo hồ sơ mới.": "Change the filters or create a new profile.",
   "Thành viên": "Member",
   "Thành viên chính": "Key member",
   "Thêm công bố": "Add publication",

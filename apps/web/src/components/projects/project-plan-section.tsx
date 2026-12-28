@@ -23,6 +23,7 @@ export function ProjectPlanSection({ project, busy, canSetup, canMaintain, run }
   const [milestones, setMilestones] = useState<MilestoneRow[]>([emptyMilestone]);
   const [checkpoints, setCheckpoints] = useState<CheckpointRow[]>([]);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [percent, setPercent] = useState<Record<string, string>>({});
   const activeMembers = project.members.filter((item) => item.status === "ACTIVE");
   const memberName = (memberId?: string | null) => project.members.find((item) => item.id === memberId)?.name ?? t("Chưa phân công");
   const importantIds = new Set(project.milestones.filter((item) => item.isImportant).map((item) => item.id));
@@ -86,7 +87,8 @@ export function ProjectPlanSection({ project, busy, canSetup, canMaintain, run }
     <SectionCard title="Mốc và lịch báo cáo" subtitle={canMaintain ? "Mốc thường và điểm báo cáo mở được cập nhật trực tiếp; mốc quan trọng cần yêu cầu điều chỉnh." : undefined}>
       {!project.milestones.length && !project.checkpoints.length ? <p>{t("Chưa thiết lập mốc.")}</p> : null}
       {project.milestones.length ? <><h3>{t("Mốc thực hiện")}</h3><ul>{project.milestones.map((item) => <li key={item.id}>
-        {item.title} · {date(item.dueDate)} · {t(milestoneStatusLabel(item.status))}{item.isImportant ? t(" · Mốc quan trọng") : ""} · {tf("Phụ trách: {name}", { name: memberName(item.responsibleMemberId) })}{flag(item)}
+        {item.title} · {date(item.dueDate)} · {t(milestoneStatusLabel(item.status))}{item.isImportant ? t(" · Mốc quan trọng") : ""} · {tf("Phụ trách: {name}", { name: memberName(item.responsibleMemberId) })} · {tf("Hoàn thành {percent}%", { percent: item.status === "completed" ? 100 : item.progressPercent ?? 0 })}{flag(item)}
+        {item.canUpdateProgress ? <div className="button-row"><label className="field"><span>{t("Phần trăm hoàn thành (0–99)")}</span><input type="number" min={0} max={99} step={1} value={percent[item.id] ?? String(item.progressPercent ?? 0)} onChange={(event) => setPercent({ ...percent, [item.id]: event.target.value })} /></label><button className="button" type="button" disabled={busy || !/^\d{1,2}$/.test(percent[item.id] ?? "")} onClick={() => void run(`milestones/${item.id}/progress`, { progressPercent: Number(percent[item.id]) }, undefined, "PATCH")}>{t("Cập nhật tiến độ")}</button></div> : null}
         {editable("milestone", item) && editing?.id !== item.id ? <> <button className="button" type="button" disabled={busy} onClick={() => setEditing({ kind: "milestone", id: item.id, title: item.title, dueDate: day(item.dueDate), description: item.description ?? "", responsibleMemberId: item.responsibleMemberId ?? "" })}>{t("Sửa")}</button></> : null}
         {editing?.id === item.id ? editForm(true) : null}
       </li>)}</ul></> : null}

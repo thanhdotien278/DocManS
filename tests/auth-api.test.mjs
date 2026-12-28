@@ -415,33 +415,22 @@ describe("auth API behavior", () => {
     assert.equal(authStore.toSafeUser(user).unit, "Khoa Toán - Tin học");
   });
 
-  it("TEST-ST-1.3-AUTH-04 current-user context fails closed without role or scope assignments", async () => {
-    for (const incompleteUser of [
-      { ...activeUser, roleAssignments: [], organizationScopes: [] },
-      {
-        ...activeUser,
-        roleAssignments: [
-          {
-            isPrimary: true,
-            role: {
-              code: "system-admin",
-              label: "Quản trị hệ thống",
-              status: "active"
-            }
-          }
-        ],
-        organizationScopes: []
-      }
-    ]) {
+  it("TEST-ST-1.3-AUTH-04 an account without an active organization unit still resolves; units never gate sign-in", async () => {
+    const inactive = { isPrimary: true, organizationUnit: { id: "org-old", code: "OLD", name: "Đơn vị đã ngừng", status: "inactive" } };
+    for (const organizationScopes of [[], [inactive]]) {
       const authStore = new AuthStore({
         user: {
           async findUnique() {
-            return incompleteUser;
+            return { ...activeUser, organizationScopes };
           }
         }
       });
 
-      assert.equal(await authStore.findUserById("user-1"), null);
+      const user = await authStore.findUserById("user-1");
+
+      assert.equal(user.status, "active");
+      assert.deepEqual(user.organizationScopes, []);
+      assert.equal(user.unit, activeUser.unit, "giữ tên đơn vị đã ghi trên tài khoản");
     }
   });
 
@@ -584,6 +573,14 @@ describe("auth API behavior", () => {
     assert.equal(store.resetTokens[0].tokenHash, "hashed-reset-token");
     assert.equal(JSON.stringify(auditLog.records.at(-1)).includes("raw-reset-token"), false);
     assert.ok(new Date(store.resetTokens[0].expiresAt).getTime() - Date.now() <= 30 * 60 * 1000);
+  });
+
+  it("admin reset initiation refuses an account that is not active", async () => {
+    const store = createAuthStore();
+    store.findUserById = async () => ({ id: "user-1", status: "disabled" });
+    const { service } = createService({ store });
+    await assert.rejects(() => service.initiatePasswordReset({ id: "admin-1", username: "admin" }, "user-1", {}), { name: "BadRequestException" });
+    assert.equal(store.resetTokens.length, 0);
   });
 
   it("auth store consumes a valid reset token only once before changing credentials", async () => {

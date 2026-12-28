@@ -23,7 +23,6 @@ export class CreateProposalIntakePeriodDto {
   description?: string;
   startsAt!: string;
   endsAt!: string;
-  applicableOrganizationUnitId?: string;
   responsibleOfficerUserId?: string | null;
   requiredPackage!: unknown[];
 }
@@ -36,7 +35,6 @@ export class UpdateProposalIntakePeriodDto {
   description?: string;
   startsAt?: string;
   endsAt?: string;
-  applicableOrganizationUnitId?: string;
   responsibleOfficerUserId?: string | null;
   requiredPackage?: unknown[];
 }
@@ -72,7 +70,6 @@ export const createProposalIntakePeriodPipe: PipeTransform<unknown, CreatePropos
     readOptionalText(input.description, "description", 1000);
     readDate(input.startsAt, "startsAt");
     readDate(input.endsAt, "endsAt");
-    readOptionalText(input.applicableOrganizationUnitId, "applicableOrganizationUnitId", 80);
     readOptionalText(input.responsibleOfficerUserId, "responsibleOfficerUserId", 120);
     readRequiredPackage(input.requiredPackage);
 
@@ -97,9 +94,6 @@ export const updateProposalIntakePeriodPipe: PipeTransform<unknown, UpdatePropos
     }
     if (input.endsAt !== undefined) {
       readDate(input.endsAt, "endsAt");
-    }
-    if (input.applicableOrganizationUnitId !== undefined) {
-      readOptionalText(input.applicableOrganizationUnitId, "applicableOrganizationUnitId", 80);
     }
     if (input.requiredPackage !== undefined) {
       readRequiredPackage(input.requiredPackage);

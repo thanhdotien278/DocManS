@@ -62,8 +62,8 @@ export class AuthService {
     if (!this.rateLimit.isTrusted(rateLimitKey)) this.rateLimit.assertCanAttempt(accountRateLimitKey, Date.now(), undefined, MAX_FAILED_LOGINS_PER_ACCOUNT);
 
     const user = username ? await this.authStore.findUserByUsername(username) : null;
-    const pendingHash = username && !user ? await this.authStore.findPendingApprovalPasswordHash(username) : null;
-    const passwordHash = user?.passwordHash ?? pendingHash ?? DUMMY_PASSWORD_HASH;
+    const pendingHash = username && user?.status !== "active" ? await this.authStore.findPendingApprovalPasswordHash(username) : null;
+    const passwordHash = pendingHash ?? user?.passwordHash ?? DUMMY_PASSWORD_HASH;
     const passwordIsValid = await this.passwordService.verifyPassword(password, passwordHash);
 
     if (pendingHash && passwordIsValid) {
@@ -276,7 +276,7 @@ export class AuthService {
 
   async initiatePasswordReset(actor: { id: string; username: string }, userId: string, context: RequestContext) {
     const user = await this.authStore.findUserById(userId);
-    if (!user) {
+    if (user?.status !== "active") {
       await this.auditLog.record({ action: "initiate-password-reset", result: "failure", actorId: actor.id, targetEntity: "user", targetEntityId: userId, username: actor.username, ip: context.ip, userAgent: context.userAgent, reason: "target_not_found_or_unavailable" });
       throw new BadRequestException({ message: "Không tìm thấy người dùng cần đặt lại mật khẩu." });
     }

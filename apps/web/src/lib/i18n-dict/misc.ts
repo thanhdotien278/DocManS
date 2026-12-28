@@ -237,7 +237,7 @@ export const EN: Record<string, string> = {
   "Quản lý lĩnh vực nghiên cứu, loại hồ sơ, mức ưu tiên, loại báo cáo và tiêu chí chấm điểm.": "Manage research fields, record types, priority levels, report types and scoring criteria.",
   "Tiếp nhận": "Intake",
   "Đợt tiếp nhận hồ sơ": "Proposal intake periods",
-  "Quản lý khung thời gian, phạm vi áp dụng và danh sách tài liệu bắt buộc cho quy trình nộp hồ sơ đề tài.": "Manage the timeframe, scope and list of required documents for the project proposal submission process.",
+  "Quản lý khung thời gian và danh sách tài liệu bắt buộc cho quy trình nộp hồ sơ đề tài.": "Manage the timeframe and the list of required documents for the proposal submission process.",
   "Phạm vi dữ liệu": "Data scope",
   "Đơn vị tổ chức": "Organizational units",
   "Theo dõi đơn vị dùng để gán phạm vi dữ liệu cho tài khoản và kiểm soát truy cập theo tổ chức.": "Review the units used to assign data scope to accounts and control access by organization.",

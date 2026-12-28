@@ -14,8 +14,7 @@ import {
   closeApprovalSubmission,
   openApprovalSubmission,
   readApprovalNote,
-  type ApprovalKey
-} from "../proposals-shared/approval-routing.js";
+  type ApprovalKey, actorConflicted, hasProjectLeadershipConflict } from "../proposals-shared/approval-routing.js";
 import { canFormCouncil, IRB_COUNCIL_STRUCTURE, readCouncilFormationConfig } from "../proposals-shared/council-formation.js";
 import { allocateIrbCertificateNumber, formatAcademicTitleFromProfile, resolveDecisionNumber, vietnamYear } from "../proposals-shared/document-number.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
@@ -390,6 +389,27 @@ export class IrbCouncilService {
     });
   }
 
+  /** Bước tờ trình IRB mà chỉ còn đúng người này (không xung đột) xử lý được; null nếu còn người khác. */
+  private async soleRoutingStep(tx: Prisma.TransactionClient, projectId: string, userId: string) {
+    const row = { subjectType: "project" as const, subjectId: projectId, kind: "IRB_COUNCIL" };
+    const steps = [
+      { label: "chuyển được (bước Trưởng ban)", signing: false, roles: ["RESEARCH_BOARD_HEAD"] },
+      { label: "chuyển được (bước Trưởng phòng)", signing: false, roles: ["RESEARCH_MANAGEMENT_HEAD"] },
+      { label: "ký được", signing: true, roles: ["LEADERSHIP_APPROVAL_AUTHORITY", "SCIENCE_DEPUTY_DIRECTOR"] }
+    ];
+    for (const step of steps) {
+      const users = await tx.user.findMany({ where: { status: "active", systemRole: { in: step.roles } }, select: { id: true, systemRole: true } });
+      if (!users.some((user) => user.id === userId)) continue;
+      const free: string[] = [];
+      for (const user of users) {
+        const conflicted = (await actorConflicted(tx, user as SafeUserContext, row)) || (step.signing && (await hasProjectLeadershipConflict(tx, user, row)));
+        if (!conflicted) free.push(user.id);
+      }
+      if (free.length === 1 && free[0] === userId) return step.label;
+    }
+    return null;
+  }
+
   async invite(actor: SafeUserContext, projectId: string, input: { userId: string; councilRole: IrbCouncilRole | string; contextVersion?: unknown }) {
     return this.mutateProject(actor, projectId, input.contextVersion, async (tx, current, project) => {
       const config = await this.assertFormation(tx, current, project, "irb-council.invite", "invite-irb-council-member");
@@ -414,6 +434,13 @@ export class IrbCouncilService {
       }
       if (rows.filter((row) => row.councilRole === role).length >= IRB_COUNCIL_STRUCTURE(config.memberCount)[role]) {
         throw new BadRequestException({ code: "COUNCIL_POSITION_FULL", message: `Vị trí ${IRB_ROLE_LABELS[role]} đã đủ người theo cơ cấu hội đồng IRB.` });
+      }
+      const blockedStep = await this.soleRoutingStep(tx, project.id, candidate.id);
+      if (blockedStep) {
+        throw new BadRequestException({
+          code: "ROUTING_ACTOR_UNAVAILABLE",
+          message: `${candidate.displayName} là người duy nhất ${blockedStep} tờ trình hội đồng IRB của đề tài này. Thành viên hội đồng không được xử lý tờ trình lập chính hội đồng đó (xung đột lợi ích: tự duyệt việc bổ nhiệm mình), nên nếu mời, tờ trình sẽ không còn ai xử lý.`
+        });
       }
       const now = await readTransactionClockV1(tx);
       const member = await tx.irbCouncilMember.create({

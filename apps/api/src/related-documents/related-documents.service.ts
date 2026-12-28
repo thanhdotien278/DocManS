@@ -27,7 +27,7 @@ import {
   RESEARCH_PROPOSAL_ENTITY_TYPE,
   SCIENTIFIC_CONFERENCE_ENTITY_TYPE
 } from "../modules/files/files.dto.js";
-import { getOrganizationScopeIds, isResearchManagementHead, isResearchManagementStaff } from "../proposals-shared/proposal-access.js";
+import { isResearchManagementHead, isResearchManagementStaff } from "../proposals-shared/proposal-access.js";
 import { participantPolicyFor, readParticipantPolicy } from "../proposals-shared/participant-policy.js";
 import { ProposalManagementOfficerService } from "../proposals-shared/proposal-management-officer.service.js";
 import { joinedTransaction } from "../proposals-shared/proposal-mutation.js";
@@ -291,14 +291,14 @@ export class RelatedDocumentsService {
         if (isPi) {
           canWrite = true;
         } else {
-          const isHeadAllowed = allowedActions.includes("project.officer.assign");
+          // Trưởng ban cũng giao được chuyên viên nhưng không vì thế mà được ghi tài liệu.
+          const isHeadAllowed = isResearchManagementHead(actor) && allowedActions.includes("project.officer.assign");
           const isParticipant = relationships.some((relationship: { type: string }) =>
             ["TOPIC_SECRETARY", "TOPIC_MEMBER"].includes(relationship.type)
           );
           const isOfficer =
             isResearchManagementStaff(actor) &&
             relationships.some((relationship: { type: string }) => relationship.type === "PROJECT_MANAGEMENT_OFFICER") &&
-            getOrganizationScopeIds(actor).includes(project.hostOrganizationUnitId) &&
             (!isParticipant || (await this.hasParticipantManage(client, actor)));
 
           if (isHeadAllowed || isOfficer) {
@@ -336,7 +336,7 @@ export class RelatedDocumentsService {
 
       const allowedActions = proposal.viewerAuthorization?.allowedActions ?? [];
       let canWrite = allowedActions.includes("file.upload");
-      if (!canWrite && proposal.status !== "draft" && getOrganizationScopeIds(actor).includes(proposal.hostOrganizationUnitId)) {
+      if (!canWrite && proposal.status !== "draft") {
         const isHead = isResearchManagementHead(actor);
         const isOfficer =
           isResearchManagementStaff(actor) &&

@@ -127,7 +127,7 @@ export class ConferencesService {
   }
 
   async create(actor: SafeUserContext, input: ConferenceInfoDto) {
-    if (!canCreateConference(actor, input.hostOrganizationUnitId)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng KHQS tạo hội nghị cho đơn vị trong phạm vi của mình." });
+    if (!canCreateConference(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng KHQS tạo được hội nghị." });
     await this.assertActiveUnit(input.hostOrganizationUnitId);
     const created = await this.prisma.$transaction(async (tx) => {
       const code = await issueConferenceCode(tx, vietnamYear(input.startsAt));
@@ -145,7 +145,7 @@ export class ConferencesService {
     if (!canConference(actor, facts, "edit")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng hoặc chuyên viên phụ trách sửa được hội nghị chưa kết thúc." });
     assertVersion(conference, input.version);
     if (input.hostOrganizationUnitId && input.hostOrganizationUnitId !== conference.hostOrganizationUnitId) {
-      if (!canCreateConference(actor, input.hostOrganizationUnitId)) throw new ForbiddenException({ code: "ORG_SCOPE_DENIED", message: "Chỉ Trưởng phòng đổi được đơn vị chủ trì, sang đơn vị trong phạm vi của mình." });
+      if (!canCreateConference(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ Trưởng phòng đổi được đơn vị chủ trì." });
       await this.assertActiveUnit(input.hostOrganizationUnitId);
     }
     const current = conference as Record<string, unknown>;
@@ -329,8 +329,7 @@ export class ConferencesService {
 
   async hostUnits(actor: SafeUserContext) {
     if (!canCreateConference(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
-    const ids = actor.organizationScopes.map((scope) => scope.id);
-    return this.prisma.organizationUnit.findMany({ where: { id: { in: ids }, status: "active" }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
+    return this.prisma.organizationUnit.findMany({ where: { status: "active", code: { not: "EXT" } }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
   }
 
   async stats(actor: SafeUserContext, filters: StatsFilters) {
@@ -359,7 +358,7 @@ export class ConferencesService {
 
   async statsXlsx(actor: SafeUserContext, filters: StatsFilters) {
     const result = await this.stats(actor, filters);
-    if (!result.visible) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có hội nghị nào trong phạm vi của bạn." });
+    if (!result.visible) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có hội nghị nào bạn được xem." });
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "DocManS";
     workbook.created = new Date();

@@ -543,7 +543,10 @@ describe("Story 20.1 FilesService scientific_conference & RelatedDocumentsServic
       await assert.rejects(() => filesService.deleteFile(guest, uploaded.id), (e) => e.status === 403);
     }
 
-    for (const unauthorized of [outsiderUser, headB, otherStaff]) {
+    const otherUnitList = await filesService.listFiles(headB, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id });
+    assert.equal(otherUnitList.length, 1, "Trưởng phòng đơn vị khác vẫn xem được tệp hội nghị");
+
+    for (const unauthorized of [outsiderUser, otherStaff]) {
       await assert.rejects(() => filesService.listFiles(unauthorized, { relatedEntityType: "scientific_conference", relatedEntityId: conferenceOpen.id }), (e) => e.status === 404);
       await assert.rejects(() => filesService.downloadFile(unauthorized, uploaded.id), (e) => e.status === 404);
       await assert.rejects(() => filesService.updateFile(unauthorized, uploaded.id, { description: "x" }), (e) => e.status === 404);
@@ -2025,7 +2028,8 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         schemaVersion: "v1",
         contextVersion: { domain: "approved-project", recordId: "proj-1" },
         viewerRelationships: [],
-        allowedActions: ["project.read", "project.officer.assign"]
+        allowedActions: ["project.read", "project.officer.assign"],
+        accessReasons: ["RESEARCH_MANAGEMENT_HEAD_OVERSIGHT"]
       }
     });
     await renderProjectDetail({
@@ -2035,7 +2039,8 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         schemaVersion: "v1",
         contextVersion: { domain: "approved-project", recordId: "proj-1" },
         viewerRelationships: [],
-        allowedActions: ["project.read", "project.officer.assign"]
+        allowedActions: ["project.read", "project.officer.assign"],
+        accessReasons: ["RESEARCH_MANAGEMENT_HEAD_OVERSIGHT"]
       }
     });
     await renderProjectDetail({
@@ -2058,6 +2063,17 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         allowedActions: ["project.read", "project.monitor"]
       }
     });
+    // Trưởng ban giao được chuyên viên nhưng không được thêm tài liệu liên quan.
+    await renderProjectDetail({
+      ...baseProject,
+      status: "executing",
+      viewerAuthorization: {
+        schemaVersion: "v1",
+        contextVersion: { domain: "approved-project", recordId: "proj-1" },
+        viewerRelationships: [],
+        allowedActions: ["project.read", "project.officer.assign"]
+      }
+    });
 
     assert.deepEqual(
       capturedProjectSectionProps.map((p) => ({ entityType: p.entityType, entityId: p.entityId, canCreate: p.canCreate })),
@@ -2067,6 +2083,7 @@ describe("Story 20.2 related-documents-api client, RelatedDocumentsSection, and 
         { entityType: "approved_project", entityId: "proj-1", canCreate: true },
         { entityType: "approved_project", entityId: "proj-1", canCreate: false },
         { entityType: "approved_project", entityId: "proj-1", canCreate: true },
+        { entityType: "approved_project", entityId: "proj-1", canCreate: false },
         { entityType: "approved_project", entityId: "proj-1", canCreate: false },
         { entityType: "approved_project", entityId: "proj-1", canCreate: false },
         { entityType: "approved_project", entityId: "proj-1", canCreate: false }

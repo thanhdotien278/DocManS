@@ -106,6 +106,7 @@ before(async () => {
     rmhead: await makeUser("rmhead", "RESEARCH_MANAGEMENT_HEAD", [unitA, unitB]),
     oversight: await makeUser("oversight", "RESEARCH_OVERSIGHT_AUTHORITY", [unitA]),
     oversightWide: await makeUser("oversightWideUser", "RESEARCH_OVERSIGHT_AUTHORITY", [unitA, unitB]),
+    deputy: await makeUser("deputy", "RESEARCH_MANAGEMENT_DEPUTY_HEAD", [unitA]),
     cv1: await makeUser("cv1", "RESEARCH_MANAGEMENT_STAFF", [unitA, unitB]),
     cv2: await makeUser("cv2", "RESEARCH_MANAGEMENT_STAFF", [unitA, unitB]),
     piA: await makeUser("piA", "RESEARCHER_INTERNAL_USER", [unitA]),
@@ -596,40 +597,43 @@ test("3. Scoped Distribution & Out-of-Scope unitId: rmhead, director, CV1 and PI
   assert.equal(piOutUnit.body.totals.count, 0);
 });
 
-test("4. RESEARCH_OVERSIGHT_AUTHORITY Funding Masking: aggregate totals visible in distribution, per-row funding is null in drill-down and Excel", async () => {
-  const dist = await apiGet("/dashboard/distribution?subject=projects&year=2026", "oversight");
-  assert.equal(dist.status, 200);
-  assert.equal(dist.body.fundingRestricted, true);
-  assert.equal(dist.body.totals.count, 1);
-  assert.equal(dist.body.totals.totalBudget, 250_000_000);
-  assert.equal(dist.body.totals.totalDisbursed, 100_000_000);
+test("4. PGĐ-TD và Phó phòng (xem mọi đơn vị) Funding Masking: aggregate totals visible in distribution, per-row funding is null in drill-down and Excel", async () => {
+  for (const who of ["oversight", "deputy"]) {
+    const dist = await apiGet("/dashboard/distribution?subject=projects&year=2026", who);
+    assert.equal(dist.status, 200);
+    assert.equal(dist.body.fundingRestricted, true);
+    assert.equal(dist.body.totals.count, 2);
+    assert.equal(dist.body.totals.totalBudget, 650_000_000);
+    assert.equal(dist.body.totals.totalDisbursed, 450_000_000);
 
-  const drill = await apiGet("/dashboard/drill-down?metric=projects", "oversight");
-  assert.equal(drill.status, 200);
-  assert.equal(drill.body.total, 1);
-  assert.equal(drill.body.items[0].totalBudget, null);
-  assert.equal(drill.body.items[0].totalDisbursed, null);
-  assert.equal(drill.body.items[0].totalSettled, null);
+    const drill = await apiGet("/dashboard/drill-down?metric=projects", who);
+    assert.equal(drill.status, 200);
+    assert.equal(drill.body.total, 2);
+    assert.equal(drill.body.items.every((row) => row.totalBudget === null && row.totalDisbursed === null), true);
+    assert.equal(drill.body.items[0].totalBudget, null);
+    assert.equal(drill.body.items[0].totalDisbursed, null);
+    assert.equal(drill.body.items[0].totalSettled, null);
 
-  const propDrill = await apiGet("/dashboard/drill-down?metric=proposals", "oversight");
-  assert.equal(propDrill.status, 200);
-  assert.equal(propDrill.body.items.every((row) => row.totalBudget === null), true);
+    const propDrill = await apiGet("/dashboard/drill-down?metric=proposals", who);
+    assert.equal(propDrill.status, 200);
+    assert.equal(propDrill.body.items.every((row) => row.totalBudget === null), true);
 
-  const excel = await apiGet("/dashboard/drill-down/export?metric=projects", "oversight");
-  assert.equal(excel.status, 200);
-  assert.equal(excel.headers.get("access-control-expose-headers"), "Content-Disposition");
-  const { text: sheetXml } = await readSheet(excel.body);
-  assert.ok(!sheetXml.includes("250000000"), "Excel của PGĐ-TD không được chứa số kinh phí từng dòng");
-  assert.ok(!sheetXml.includes("100000000"), "Excel của PGĐ-TD không được chứa số giải ngân từng dòng");
+    const excel = await apiGet("/dashboard/drill-down/export?metric=projects", who);
+    assert.equal(excel.status, 200);
+    assert.equal(excel.headers.get("access-control-expose-headers"), "Content-Disposition");
+    const { text: sheetXml } = await readSheet(excel.body);
+    assert.ok(!sheetXml.includes("250000000"), "Excel của ${who} không được chứa số kinh phí từng dòng");
+    assert.ok(!sheetXml.includes("100000000"), "Excel của ${who} không được chứa số giải ngân từng dòng");
 
-  for (const propExportPath of ["/dashboard/export-proposals", "/dashboard/drill-down/export?metric=proposals"]) {
-    const propExcel = await apiGet(propExportPath, "oversight");
-    assert.equal(propExcel.status, 200);
-    assert.equal(propExcel.headers.get("access-control-expose-headers"), "Content-Disposition");
-    const { text: xml } = await readSheet(propExcel.body);
-    assert.ok(!xml.includes("250000000"), `PGĐ-TD không được thấy kinh phí từng đề xuất trên ${propExportPath}`);
-    assert.ok(!xml.includes("400000000"), `PGĐ-TD không được thấy kinh phí từng đề xuất trên ${propExportPath}`);
-    assert.ok(!xml.includes("80000000"), `PGĐ-TD không được thấy kinh phí nháp từng đề xuất trên ${propExportPath}`);
+    for (const propExportPath of ["/dashboard/export-proposals", "/dashboard/drill-down/export?metric=proposals"]) {
+      const propExcel = await apiGet(propExportPath, who);
+      assert.equal(propExcel.status, 200);
+      assert.equal(propExcel.headers.get("access-control-expose-headers"), "Content-Disposition");
+      const { text: xml } = await readSheet(propExcel.body);
+      assert.ok(!xml.includes("250000000"), `${who} không được thấy kinh phí từng đề xuất trên ${propExportPath}`);
+      assert.ok(!xml.includes("400000000"), `${who} không được thấy kinh phí từng đề xuất trên ${propExportPath}`);
+      assert.ok(!xml.includes("80000000"), `${who} không được thấy kinh phí nháp từng đề xuất trên ${propExportPath}`);
+    }
   }
 });
 
@@ -839,8 +843,8 @@ test("10. Stats KPIs, Scoped FilterOptions, Reviewer Anonymity, Drill-down Modes
   const oversightStats = await apiGet("/dashboard/stats?year=2026", "oversight");
   assert.equal(oversightStats.status, 200);
   assert.equal(oversightStats.body.fundingRestricted, true);
-  assert.equal(oversightStats.body.projects.total, 1);
-  assert.equal(oversightStats.body.funding.approvedBudget, 250_000_000);
+  assert.equal(oversightStats.body.projects.total, 2);
+  assert.equal(oversightStats.body.funding.approvedBudget, 650_000_000);
 
   const councilStats = await apiGet("/dashboard/stats", "councilExt");
   assert.equal(councilStats.status, 200);

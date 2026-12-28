@@ -12,7 +12,6 @@ import { absoluteLink, escapeHtml } from "../notifications/notification-events.j
 import { canConference, isConferenceParticipant } from "./conference-access.js";
 import { conferenceMailLines, conferenceMailSubject, formatVietnamDateTime, formatVietnamTime, renderConferenceMailHtml, type ConferenceMailFacts } from "./conference-mail-templates.js";
 import { readProgramSnapshot } from "./conference-program.service.js";
-import { getOrganizationScopeIds } from "../proposals-shared/proposal-access.js";
 import { CONFERENCE_INCLUDE, conferenceFacts, conferenceNotFound, lockAndRecheck, lockConference, recordConferenceEvent, stale, touchConference, type ConferenceRecord } from "./conference-support.js";
 import { CONFERENCE_CLOSED_STATUSES, CONFERENCE_INVITABLE_STATUSES } from "./conference-workflow.js";
 import { readEmail, readInvitationInput, type InvitationInputDto, type InvitationResponseDto, type MailingKind, type PublicInvitationResponseDto, type SendMailingDto, type UpdateInvitationDto } from "./conferences.dto.js";
@@ -101,11 +100,7 @@ export class ConferenceInvitationsService {
 
   async organizationUnits(actor: SafeUserContext, conferenceId: string) {
     await this.loadForAction(actor, conferenceId, "invitation.manage");
-    return this.prisma.organizationUnit.findMany({ where: { status: "active", id: { in: getOrganizationScopeIds(actor) } }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
-  }
-
-  private assertUnitInScope(actor: SafeUserContext, organizationUnitId: string, fullName?: string) {
-    if (!getOrganizationScopeIds(actor).includes(organizationUnitId)) throw new ForbiddenException({ code: "ORG_SCOPE_DENIED", message: `Đơn vị của ${fullName ?? "khách mời"} không thuộc phạm vi của bạn.` });
+    return this.prisma.organizationUnit.findMany({ where: { status: "active", code: { not: "EXT" } }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } });
   }
 
   private async resolveInvitee(tx: Prisma.TransactionClient, actor: SafeUserContext, input: InvitationInputDto) {
@@ -119,7 +114,6 @@ export class ConferenceInvitationsService {
       };
     }
     if (input.isInternal && input.organizationUnitId) {
-      this.assertUnitInScope(actor, input.organizationUnitId, input.fullName);
       const unit = await tx.organizationUnit.findUnique({ where: { id: input.organizationUnitId } });
       if (!unit || unit.status !== "active") throw new BadRequestException({ message: `Đơn vị của ${input.fullName} không tồn tại hoặc đã ngừng hoạt động.` });
     }
@@ -186,7 +180,6 @@ export class ConferenceInvitationsService {
     for (const key of ["fullName", "email", "kind"]) if (!headerIndex.has(key)) throw new BadRequestException({ message: `Thiếu cột "${IMPORT_COLUMNS.find((item) => item.key === key)!.header}". Hãy dùng tệp mẫu.` });
     const units = await this.prisma.organizationUnit.findMany({ where: { status: "active" }, select: { id: true, code: true } });
     const unitByCode = new Map(units.map((unit) => [unit.code.toLowerCase(), unit.id]));
-    const scopeIds = getOrganizationScopeIds(actor);
     const inputs: InvitationInputDto[] = [];
     const inputRows: number[] = [];
     const errors: { row: number; message: string }[] = [];
@@ -202,7 +195,6 @@ export class ConferenceInvitationsService {
         const unitCode = cell("unitCode");
         const organizationUnitId = unitCode ? unitByCode.get(unitCode.toLowerCase()) : undefined;
         if (unitCode && !organizationUnitId) throw new BadRequestException({ message: `Không có đơn vị mã ${unitCode}.` });
-        if (organizationUnitId && !scopeIds.includes(organizationUnitId)) throw new BadRequestException({ message: `Đơn vị mã ${unitCode} không thuộc phạm vi của bạn.` });
         const input = readInvitationInput({ kind, fullName: cell("fullName"), academicTitle: cell("academicTitle"), email: cell("email"), isInternal: !!organizationUnitId, organizationUnitId, externalOrganization: cell("externalOrganization") });
         if (seen.has(input.email!)) throw new BadRequestException({ message: `Email ${input.email} bị lặp trong tệp.` });
         seen.add(input.email!);
@@ -266,7 +258,6 @@ export class ConferenceInvitationsService {
       const unitId = "organizationUnitId" in input ? input.organizationUnitId ?? null : invitation.organizationUnitId;
       if (isInternal && !unitId) throw new BadRequestException({ message: "Người trong Học viện cần chọn đơn vị." });
       if (isInternal && unitId !== invitation.organizationUnitId) {
-        this.assertUnitInScope(actor, unitId!, invitation.fullName);
         const unit = await this.prisma.organizationUnit.findUnique({ where: { id: unitId! } });
         if (!unit || unit.status !== "active") throw new BadRequestException({ message: "Đơn vị không tồn tại hoặc đã ngừng hoạt động." });
       }

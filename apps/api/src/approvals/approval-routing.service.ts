@@ -4,7 +4,7 @@ import { ApprovedProjectsService } from "../approved-projects/approved-projects.
 import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
-import { canReadProposal } from "../proposals-shared/proposal-access.js";
+import { canReadProposal, isResearchManagementDeputyHead } from "../proposals-shared/proposal-access.js";
 import { ProposalManagementOfficerService } from "../proposals-shared/proposal-management-officer.service.js";
 import { ProposalReviewAccessService } from "../proposals-shared/proposal-review-access.service.js";
 import { ProposalParticipationService } from "../research-proposals/proposal-participation.service.js";
@@ -44,7 +44,9 @@ export class ApprovalRoutingService {
     const byRole = rows.filter((row) => canViewApproval(actor, row));
     if (!byRole.length || (subjectType === "proposal" && await actorConflicted(this.prisma, actor, { subjectType, subjectId }))) return { submissions: [] };
     const readable = await this.canReadSubject(actor, subjectType, subjectId);
-    const visible = byRole.filter((row) => readable || row.submittedById === actor.id);
+    // Phó phòng xem được đề tài nhưng không xem kinh phí: ẩn tờ trình về tiền của đề tài mình không tham gia.
+    const hideMoney = subjectType === "project" && isResearchManagementDeputyHead(actor) && !(await this.prisma.approvedProjectMember.findFirst({ where: { projectId: subjectId, userId: actor.id, status: "ACTIVE", effectiveFrom: { lte: new Date() }, OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: new Date() } }] }, select: { id: true } }));
+    const visible = byRole.filter((row) => (readable || row.submittedById === actor.id) && !(hideMoney && (row.kind === "FUNDING_INCREASE" || row.kind === "LIQUIDATION")));
     return { submissions: await Promise.all(visible.map(async (row) => this.toResponse(row, await resolveApprovalActions(this.prisma, actor, row)))) };
   }
 

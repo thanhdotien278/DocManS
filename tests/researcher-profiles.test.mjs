@@ -99,7 +99,8 @@ function createFakePrisma({ profiles = [], failAudit = false } = {}) {
     store,
     async $queryRaw() {},
     organizationUnit: {
-      async findFirst({ where }) { return where.id === "org-1" && where.status === "active" ? { id: "org-1", code: "ORG1", name: "Đơn vị 1", status: "active" } : null; }
+      async findFirst({ where }) { return where.id === "org-1" && where.status === "active" ? { id: "org-1", code: "ORG1", name: "Đơn vị 1", status: "active" } : null; },
+      async findMany() { return [{ id: "org-1", code: "ORG1", name: "Đơn vị 1", status: "active" }]; }
     },
     catalogItem: {
       async findFirst({ where }) {
@@ -111,8 +112,8 @@ function createFakePrisma({ profiles = [], failAudit = false } = {}) {
     researcherProfile: {
       async findMany({ where }) {
         return store.profiles.filter((item) => {
-          const scope = where.managementOrganizationUnitId?.in ?? [where.managementOrganizationUnitId];
-          const scopeMatch = scope.includes(item.managementOrganizationUnitId);
+          const unit = where.managementOrganizationUnitId;
+          const scopeMatch = !unit || (unit.in ?? [unit]).includes(item.managementOrganizationUnitId);
           const orMatch = !where.OR || where.OR.some((condition) => Object.entries(condition).some(([field, value]) => item[field] === value));
           return scopeMatch && orMatch;
         }).map(decorate);
@@ -309,8 +310,8 @@ describe("Story 2.1 researcher profile contracts", () => {
     });
   });
 
-  it("fails closed outside scope and exposes scoped manager capabilities", () => {
-    assert.deepEqual(projectResearcherProfileAuthorization(outOfScopeStaff, profile()).allowedActions, []);
+  it("exposes manager capabilities regardless of organization unit", () => {
+    assert.deepEqual(projectResearcherProfileAuthorization(outOfScopeStaff, profile()).allowedActions, projectResearcherProfileAuthorization(staff, profile()).allowedActions);
     const capability = projectResearcherProfileAuthorization(staff, profile());
     assert.deepEqual(capability.allowedActions, [
       "researcher-profile.account.create",
@@ -378,8 +379,8 @@ describe("Story 2.1 researcher profile contracts", () => {
     await assert.rejects(attempt(admin, "EXTERNAL"), ConflictException);
   });
 
-  it("projects CV actions only for the owner or an exact-scope manager", () => {
-    assert.deepEqual(projectResearcherProfileAuthorization(outOfScopeStaff, profile()).allowedActions.includes("researcher-profile.cv.read"), false);
+  it("projects CV actions only for the owner or a manager", () => {
+    assert.deepEqual(projectResearcherProfileAuthorization(outOfScopeStaff, profile()).allowedActions.includes("researcher-profile.cv.read"), true);
     assert.deepEqual(projectResearcherProfileAuthorization(researcher, profile({ linkedUserId: researcher.id })).allowedActions.filter((action) => action.startsWith("researcher-profile.cv.")), ["researcher-profile.cv.read", "researcher-profile.cv.update"]);
     assert.deepEqual(projectResearcherProfileAuthorization(leadership, profile()).allowedActions.includes("researcher-profile.cv.read"), false);
   });
@@ -596,13 +597,13 @@ describe("Story 2.1 researcher profile contracts", () => {
     assert.equal(available.prisma.store.profiles[0].aggregateVersion, 0);
   });
 
-  it("creates a profile atomically and warns only about visible scoped duplicates", async () => {
+  it("creates a profile atomically and warns about duplicates from any unit", async () => {
     const { prisma, audit } = createFakePrisma({ profiles: [profile({ id: "hidden", managementOrganizationUnitId: "org-hidden" }), profile({ id: "visible" })] });
     const { service } = createService(prisma, audit);
     const warning = await service.createProfile(staff, createInput({ profileType: "EXTERNAL" }));
     assert.equal(warning.profile, null);
     assert.equal(warning.requiresConfirmation, true);
-    assert.deepEqual(warning.duplicateCandidates.map((item) => item.id), ["visible"]);
+    assert.deepEqual(warning.duplicateCandidates.map((item) => item.id), ["hidden", "visible"]);
     const saved = await service.createProfile(staff, { ...createInput({ profileType: "EXTERNAL" }), confirmDuplicate: true });
     assert.equal(saved.profile.fullName, "Nguyễn Ánh");
     assert.equal(prisma.store.audits.length, 1);
@@ -635,10 +636,10 @@ describe("Story 2.1 researcher profile contracts", () => {
     assert.equal(prisma.store.profiles[0].aggregateVersion, 2);
   });
 
-  it("denies out-of-scope reads and leadership manager writes", async () => {
+  it("allows cross-unit reads but still denies leadership manager writes", async () => {
     const { prisma, audit } = createFakePrisma({ profiles: [profile()] });
     const { service } = createService(prisma, audit);
-    await assert.rejects(() => service.getProfile(outOfScopeStaff, "profile-1"), ForbiddenException);
+    assert.equal((await service.getProfile(outOfScopeStaff, "profile-1")).id, "profile-1");
     await assert.rejects(() => service.updateProfile(leadership, "profile-1", { curriculumVitae: validCv(), contextVersion: contextVersion() }), ForbiddenException);
     await assert.rejects(() => service.getMyProfile(researcher), ForbiddenException);
     await assert.rejects(() => service.updateMyProfile(researcher, updateMyProfilePipe.transform({ contextVersion: contextVersion(), curriculumVitae: validCv() })), ForbiddenException);
@@ -654,7 +655,7 @@ describe("Story 2.1 researcher profile contracts", () => {
     }
   });
 
-  it("rejects self username changes and lets a scoped manager set a linked researcher's username", async () => {
+  it("rejects self username changes and lets a manager set a linked researcher's username", async () => {
     assert.throws(() => updateMyProfilePipe.transform({ contextVersion: contextVersion(), username: "nva" }), (error) => {
       assert.deepEqual(error.getResponse().errors.map((item) => item.field), ["administrativeFields"]);
       return true;

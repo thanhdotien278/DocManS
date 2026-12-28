@@ -592,6 +592,8 @@ test("Story 22.2: lưu nháp chưa đủ người, đổi ngày họp dự kiế
     coded(403, "COUNCIL_FORMATION_DENIED")
   );
 
+  await assert.rejects(() => f.invite(people.head, people.board, "council_chair"), coded(400, "ROUTING_ACTOR_UNAVAILABLE"), "Trưởng ban duy nhất");
+
   for (const blockedUser of [people.head, people.pi, people.member, people.topicSecretary, people.admin, people.noProfile, people.inactive]) {
     await assert.rejects(
       () => f.invite(people.head, blockedUser, "council_chair"),
@@ -1042,11 +1044,15 @@ test("Story 22.4: đọc hồ sơ y đức chỉ đọc sau thành lập, nhận
     );
     await assert.rejects(() => f.files.deleteFile(member, f.dossierFile.id, dossierView.contextVersion), coded(403));
   }
-  for (const outsider of [revokedUser, declinedUser, people.oversight]) {
+  for (const outsider of [revokedUser, declinedUser]) {
     await assert.rejects(() => f.ethics.getDossier(outsider, f.project.id), coded(403));
     await assert.rejects(() => f.files.downloadFile(outsider, f.dossierFile.id), coded(404));
     await assert.rejects(() => f.irb.getCouncil(outsider, f.project.id), coded(403));
   }
+  // PGĐ theo dõi ngoài đơn vị vẫn xem đề tài (đơn vị không quyết định quyền) nhưng không đọc hồ sơ y đức.
+  await assert.rejects(() => f.ethics.getDossier(people.oversight, f.project.id), coded(403));
+  await assert.rejects(() => f.files.downloadFile(people.oversight, f.dossierFile.id), coded(404));
+  assert.equal((await f.irb.getCouncil(people.oversight, f.project.id)).readsEthicsDossier, false);
   const scopedOversight = await f.candidate("PGĐ Thẩm định phạm vi", { scoped: true });
   await db.user.update({ where: { id: scopedOversight.id }, data: { systemRole: "RESEARCH_OVERSIGHT_AUTHORITY" } });
   const oversightActor = { ...scopedOversight, systemRole: "RESEARCH_OVERSIGHT_AUTHORITY", organizationScopes: people.head.organizationScopes };
@@ -1068,14 +1074,13 @@ test("Story 22.4: đọc hồ sơ y đức chỉ đọc sau thành lập, nhận
   const lateConflict = await db.approvedProjectMember.create({
     data: { projectId: f.project.id, userId: comm.id, name: comm.displayName, role: "TOPIC_MEMBER", participationRole: "TOPIC_MEMBER", status: "ACTIVE", effectiveFrom: new Date(Date.now() - 1000), createdById: people.head.id }
   });
-  await assert.rejects(() => f.ethics.getDossier(comm, f.project.id), coded(403));
-  await assert.rejects(() => f.files.downloadFile(comm, f.dossierFile.id), coded(404));
+  // Ủy viên trở thành thành viên đề tài: đọc hồ sơ như mọi thành viên, nhưng không được nhận xét.
+  await f.ethics.getDossier(comm, f.project.id);
+  await f.files.downloadFile(comm, f.dossierFile.id);
   const conflictedCommView = await f.irb.getCouncil(comm, f.project.id);
-  assert.equal(conflictedCommView.readsEthicsDossier, false);
-  assert.equal(conflictedCommView.readsReviewEvidence, false);
-  assert.equal(conflictedCommView.ethicsDossierSummary, null);
-  assert.equal(conflictedCommView.reviewProgress.length, 0);
-  assert.equal(conflictedCommView.latestConclusion, null);
+  assert.equal(conflictedCommView.readsEthicsDossier, true);
+  assert.equal(conflictedCommView.readsReviewEvidence, true, "đọc bằng chứng nhận xét như mọi thành viên đọc hồ sơ");
+  assert.equal(conflictedCommView.myReview, null, "không còn quyền của ghế ủy viên khi là thành viên đề tài");
   await assert.rejects(() => f.irb.saveReviewDraft(comm, f.project.id, { comment: "Xung đột" }), coded(403, "CONFLICT_DENIED"));
   await assert.rejects(() => f.irb.submitReview(comm, f.project.id, { recommendation: "approved", comment: "Xung đột" }), coded(403, "CONFLICT_DENIED"));
   await db.approvedProjectMember.update({ where: { id: lateConflict.id }, data: { status: "REVOKED", effectiveUntil: new Date() } });

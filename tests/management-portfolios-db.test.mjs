@@ -281,7 +281,7 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
   });
 
   const listed = await service.list(headA);
-  assert.equal(listed.unassignedCount, 3, "pUnassigned1, pUnassignedEnded và pUnassignedExpired trong UNIT-A");
+  assert.equal(listed.unassignedCount, 4, "hồ sơ chưa có chuyên viên của mọi đơn vị");
   assert.deepEqual(
     listed.catalogs.levels.map((l) => l.code),
     ["grassroots", "academy-level"]
@@ -293,7 +293,7 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
 
   assert.deepEqual(
     listed.officers.map((o) => o.username),
-    ["cv-a1", "cv-a2"]
+    ["cv-a1", "cv-a2", "cv-b"]
   );
   const cvA1 = listed.officers.find((o) => o.username === "cv-a1");
   const cvA2 = listed.officers.find((o) => o.username === "cv-a2");
@@ -313,17 +313,13 @@ test("15.1: TP/TB CRUD mảng phụ trách, ràng buộc catalog/trùng/soft-rev
     await assert.rejects(() => service.revoke(denied, recreated.portfolio.id), hasStatus(403));
   }
 
-  await assert.rejects(
-    () => service.create(headB, { officerUserId: staffA1.id, proposalTypeCode: "grassroots", proposalNatureCode: null }),
-    hasStatus(403)
-  );
-  await assert.rejects(() => service.revoke(headB, recreated.portfolio.id), hasStatus(403));
   const listedB = await service.list(headB);
   assert.deepEqual(
     listedB.officers.map((o) => o.username),
-    ["cv-b"]
+    (await service.list(headA)).officers.map((o) => o.username),
+    "Trưởng phòng đơn vị khác thấy cùng danh sách chuyên viên"
   );
-  assert.equal(listedB.unassignedCount, 1);
+  assert.equal(listedB.unassignedCount, 4);
   assert.ok(pUnassigned1.id);
   assert.ok(staffB.id);
 });
@@ -573,7 +569,7 @@ test("15.2 Case 3: Cân bằng tải cùng độ cụ thể, loại trừ xung �
   assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pNoMatch.id, status: "ACTIVE" } }), 0);
 });
 
-test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ tiến, giữ nguyên HS đã có CV, đúng phạm vi đơn vị", async () => {
+test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ tiến, giữ nguyên HS đã có CV, giao cả hồ sơ mọi đơn vị", async () => {
   const unitA = await makeUnit("U152-4A", "Đơn vị 15.2-4A");
   const unitB = await makeUnit("U152-4B", "Đơn vị 15.2-4B");
   await db.catalogItem.createMany({
@@ -641,17 +637,17 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
   const pUnitB = await makeSubmitted("HS đơn vị B", unitB, "cap-152-4", "tinh-152-4", "DX-B");
 
   const result = await service.assignUnassigned(boardA);
-  assert.equal(result.assignedCount, 3);
-  assert.equal(result.skippedCount, 1);
-  assert.equal(result.assignments.length, 3);
+  assert.equal(result.assignedCount, 4);
+  assert.ok(result.skippedCount >= 1, "giao toàn Học viện nên gồm cả hồ sơ chưa có người của các test trước");
+  assert.equal(result.assignments.length, 4);
   assert.deepEqual(
     result.assignments.map((a) => a.proposalCode),
-    ["DX-001", "DX-002", "DX-003"]
+    ["DX-001", "DX-002", "DX-003", "DX-B"]
   );
 
   assert.deepEqual(
     result.assignments.map((a) => a.officerUserId),
-    [cv2.id, cv1.id, cv2.id]
+    [cv2.id, cvB.id, cv1.id, cv2.id]
   );
 
   const existingOfficer = await db.proposalManagementOfficer.findMany({
@@ -660,12 +656,12 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
   assert.deepEqual(existingOfficer.map((o) => o.officerUserId), [cv1.id]);
   assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pSkip.id } }), 0);
   assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pDraft.id } }), 0);
-  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pUnitB.id } }), 0);
+  assert.equal(await db.proposalManagementOfficer.count({ where: { proposalId: pUnitB.id } }), 1, "hồ sơ đơn vị khác cũng được giao");
 
   const bulkOfficers = await db.proposalManagementOfficer.findMany({
-    where: { proposalId: { in: [p1.id, p2.id, p3.id] }, status: "ACTIVE" }
+    where: { proposalId: { in: [p1.id, p2.id, p3.id, pUnitB.id] }, status: "ACTIVE" }
   });
-  assert.equal(bulkOfficers.length, 3);
+  assert.equal(bulkOfficers.length, 4);
 
   const bulkAudits = await db.auditLog.findMany({
     where: {
@@ -673,7 +669,7 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
       targetEntityId: { in: bulkOfficers.map((o) => o.id) }
     }
   });
-  assert.equal(bulkAudits.length, 3);
+  assert.equal(bulkAudits.length, 4);
   for (const audit of bulkAudits) {
     assert.equal(audit.actorId, boardA.id);
     assert.equal(JSON.parse(audit.reason).trigger, "bulk-assign-portfolio");
@@ -685,6 +681,6 @@ test("15.2 Case 4: assignUnassigned giao hàng loạt cân đối tải luỹ ti
   const cv2Notifs = await db.userNotification.findMany({
     where: { userId: cv2.id, type: "proposal.officer-assigned" }
   });
-  assert.deepEqual(cv1Notifs.map((n) => n.sourceId), [p2.id]);
-  assert.deepEqual(new Set(cv2Notifs.map((n) => n.sourceId)), new Set([p1.id, p3.id]));
+  assert.deepEqual(cv1Notifs.map((n) => n.sourceId), [p3.id]);
+  assert.deepEqual(new Set(cv2Notifs.map((n) => n.sourceId)), new Set([p1.id, pUnitB.id]));
 });

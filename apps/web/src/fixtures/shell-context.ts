@@ -144,7 +144,7 @@ export const routeDefinitions: Record<string, RouteDefinition> = {
     title: "Nhập đề tài các năm trước",
     description: "Số hoá và lưu trữ các đề tài từ những năm trước theo biểu mẫu chi tiết hoặc nhập hàng loạt từ tệp Excel (.xlsx).",
     summaryTitle: "Số hoá đề tài lưu trữ",
-    summaryBody: "Chỉ Chuyên viên Phòng KHQS được phép nhập đề tài các năm trước thuộc phạm vi đơn vị quản lý và đính kèm hồ sơ lưu trữ gốc."
+    summaryBody: "Chỉ Chuyên viên Phòng KHQS được phép nhập đề tài các năm trước và đính kèm hồ sơ lưu trữ gốc."
   },
   "/reports": {
     eyebrow: "Báo cáo",

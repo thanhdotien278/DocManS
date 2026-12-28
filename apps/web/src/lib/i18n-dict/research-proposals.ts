@@ -679,7 +679,7 @@ export const EN: Record<string, string> = {
   "-- Không giới hạn tính chất --": "-- Any nature --",
   "Thêm mảng phụ trách": "Add portfolio",
   "Chưa có chuyên viên QLKH": "No science management specialists",
-  "Chưa tìm thấy chuyên viên quản lý khoa học hoạt động trong phạm vi đơn vị của bạn.": "No active science management specialists found within your unit scope.",
+  "Chưa tìm thấy chuyên viên quản lý khoa học đang hoạt động.": "No active science management specialists found.",
   "Bảng mảng phụ trách của chuyên viên": "Specialist portfolio table",
   "Các mảng phụ trách": "Assigned portfolios",
   "Số hồ sơ đang phụ trách": "Active proposals",

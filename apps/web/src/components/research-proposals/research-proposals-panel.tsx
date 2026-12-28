@@ -157,9 +157,6 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
     setForm((current) => ({ ...current, hostOrganizationUnitId: current.hostOrganizationUnitId || defaultId }));
   }, [piUnit, unitOptions]);
 
-  const selectedIntake = intakes.find((intake) => intake.id === form.intakePeriodId);
-  const intakeUnitIds = selectedIntake?.applicableOrganizationUnitIds?.length ? selectedIntake.applicableOrganizationUnitIds : selectedIntake?.applicableOrganizationUnitId ? [selectedIntake.applicableOrganizationUnitId] : [];
-  const hostUnitChoices = intakeUnitIds.length ? unitOptions.filter((unit) => intakeUnitIds.includes(unit.id)) : unitOptions;
 
   const officerWorkloads = useMemo(() => {
     const workload = new Map<string, { displayName: string; count: number }>();
@@ -562,7 +559,7 @@ export function ResearchProposalsPanel({ allowCreate, creationOnly = false, init
               <label className="field">
                 <span>{t("Đơn vị chủ trì")} *</span>
                 <select required value={form.hostOrganizationUnitId} onChange={(e) => setForm({ ...form, hostOrganizationUnitId: e.target.value })}>
-                  <option value="">{t("Chọn đơn vị chủ trì")}</option>{hostUnitChoices.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                  <option value="">{t("Chọn đơn vị chủ trì")}</option>{unitOptions.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
                 </select>
                 {formError.hostOrganizationUnitId ? <span className="field-error">{formError.hostOrganizationUnitId}</span> : null}
               </label>

@@ -458,3 +458,17 @@ test("6.5: a project that cannot resolve scope fails the whole monitoring list c
   await assert.rejects(w.service.listMonitoring(actor("staff")), /CONTEXT_UNRESOLVED/);
   await assert.rejects(w.service.listMonitoring(actor("pi")), code("ACTION_NOT_GRANTED"));
 });
+
+test("story 16.1: responsible member records progress; others and the officer are refused; accepting the report closes at 100%", async () => {
+  const w = world();
+  const update = async (who, itemId, progressPercent) => w.service.updateMilestoneProgress(actor(who), "p1", itemId, { progressPercent, contextVersion: await w.ctx() });
+  assert.equal((await update("member", "ms-1", 40)).progressPercent, 40);
+  assert.equal((await update("pi", "ms-2", 10)).progressPercent, 10);
+  await assert.rejects(update("member", "ms-2", 20), code("ACTION_NOT_GRANTED"));
+  await assert.rejects(update("staff", "ms-1", 20), code("ACTION_NOT_GRANTED"));
+  assert.equal(w.db.projectMilestone.rows.find((row) => row.id === "ms-1").progressPercent, 40);
+  const id = await reportUnderReview(w, "cp-1");
+  await w.service.acceptReport(actor("staff"), "p1", { reportId: id, contextVersion: await w.ctx() });
+  assert.equal(w.db.projectMilestone.rows.find((row) => row.id === "ms-1").progressPercent, 100);
+  await assert.rejects(update("member", "ms-1", 50), code("WORKFLOW_STATE_DENIED"));
+});

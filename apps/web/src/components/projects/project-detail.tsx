@@ -181,7 +181,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const canManageRelatedDocuments =
     project.status !== "closed" &&
     (Boolean(capability?.viewerRelationships.some((rel) => rel.type === "TOPIC_PI")) ||
-      allowed("project.officer.assign") ||
+      (allowed("project.officer.assign") && Boolean(capability?.accessReasons?.includes("RESEARCH_MANAGEMENT_HEAD_OVERSIGHT"))) ||
       allowed("project.report.review"));
   const disabled = (action: Parameters<typeof canProject>[1]) => busy || !allowed(action);
   const title = (action: Parameters<typeof canProject>[1]) => allowed(action) ? undefined : projectDenial(project, action);
@@ -227,7 +227,7 @@ export function ProjectDetail({ id }: { id: string }) {
         </> : !project.officer ? <>
           <h3>{t("Phân công chuyên viên phụ trách đề tài")}</h3>
           {allowed("project.officer.assign") ? <div className="button-row"><a className="button primary" href="#officer-assign">{t("Chọn chuyên viên")}</a></div> : null}
-          <div className="meta-grid">{fact("Người cần thực hiện", `${t("Trưởng phòng KHQS")}${allowed("project.officer.assign") ? t(" (bạn)") : ""}`)}{fact("Sau khi phân công", t("Chuyên viên phụ trách thiết lập mốc và điểm báo cáo"))}{fact("Hạn kết thúc đề tài", date(project.endDate))}</div>
+          <div className="meta-grid">{fact("Người cần thực hiện", `${t("Trưởng phòng hoặc Trưởng ban KHQS")}${allowed("project.officer.assign") ? t(" (bạn)") : ""}`)}{fact("Sau khi phân công", t("Chuyên viên phụ trách thiết lập mốc và điểm báo cáo"))}{fact("Hạn kết thúc đề tài", date(project.endDate))}</div>
         </> : <>
           <p>{t("Không có báo cáo hoặc biên bản đang chờ xử lý trên đề tài này.")}</p>
           <div className="meta-grid">{fact("Mốc hoặc báo cáo gần nhất", `${date(project.nearestDeadline)}${project.overdue ? t(" · Quá hạn") : project.approaching ? t(" · Sắp đến hạn") : ""}`)}{fact("Hạn kết thúc đề tài", date(project.endDate))}</div>

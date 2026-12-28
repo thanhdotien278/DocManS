@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { PROJECT_HEALTH_LABELS, PROJECT_HEALTH_VALUES, round2, round3, type ProjectHealth } from "../approved-projects/project-progress.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
-import { isResearchOversightAuthority } from "../proposals-shared/proposal-access.js";
+import { seesAggregateFundingOnly } from "../proposals-shared/proposal-access.js";
 import {
   DASHBOARD_QUERY_INVALID,
   type DrillDownMetric,
@@ -230,7 +230,7 @@ export class DashboardAnalyticsService {
 
   async getDistribution(actor: SafeUserContext, query: ParsedDashboardQuery, now = new Date()) {
     assertDashboardAccess(actor);
-    const fundingRestricted = isResearchOversightAuthority(actor);
+    const fundingRestricted = seesAggregateFundingOnly(actor);
 
     if (query.subject === "proposals") {
       const allProposals = await this.dashboard.loadAuthorizedProposals(actor, now);
@@ -402,7 +402,7 @@ export class DashboardAnalyticsService {
       });
     }
 
-    const oversight = isResearchOversightAuthority(actor);
+    const oversight = seesAggregateFundingOnly(actor);
     const allProjects = await this.dashboard.loadAuthorizedProjects(actor, now);
     const snapshotBaseProjects = allProjects.filter((item) =>
       matchesProjectFilters(item, { ...query, health: undefined, status: undefined })
@@ -549,7 +549,7 @@ export class DashboardAnalyticsService {
   ): Promise<{ metric: DrillDownMetric; fundingRestricted: boolean; rows: DrillDownRow[] }> {
     assertDashboardAccess(actor);
     const metric = query.metric!;
-    const fundingRestricted = isResearchOversightAuthority(actor);
+    const fundingRestricted = seesAggregateFundingOnly(actor);
 
     if (metric === "proposals") {
       const allProposals = await this.dashboard.loadAuthorizedProposals(actor, now);

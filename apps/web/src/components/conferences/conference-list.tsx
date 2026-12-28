@@ -57,12 +57,12 @@ export function ConferenceList() {
       </div>}
     </SectionCard> : null}
 
-    <SectionCard title="Hội nghị khoa học" subtitle="Hiển thị theo quyền: hội nghị trong phạm vi của bạn hoặc bạn được giao phụ trách">
+    <SectionCard title="Hội nghị khoa học" subtitle="Hiển thị theo quyền: hội nghị bạn được xem hoặc được giao phụ trách">
       <div className="form-grid two">
         <label className="field"><span>{t("Tìm kiếm")}</span><input value={keyword} placeholder={t("Mã, tên, địa điểm, chuyên viên…")} onChange={(event) => setKeyword(event.target.value)} /></label>
         <label className="field"><span>{t("Trạng thái")}</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | ConferenceStatus)}><option value="">{t("Tất cả")}</option>{statuses.map(([status, label]) => <option key={status} value={status}>{t(label)}</option>)}</select></label>
       </div>
-      {state === "loading" ? <p>{t("Đang tải…")}</p> : state === "error" ? <p role="alert">{t(message || "Không tải được danh sách.")}</p> : !visible.length ? <EmptyState title={conferences.length ? "Không có hội nghị phù hợp" : "Chưa có hội nghị"} message="Hội nghị trong phạm vi của bạn sẽ hiện ở đây." /> : <div className="table-wrap"><table className="data-table">
+      {state === "loading" ? <p>{t("Đang tải…")}</p> : state === "error" ? <p role="alert">{t(message || "Không tải được danh sách.")}</p> : !visible.length ? <EmptyState title={conferences.length ? "Không có hội nghị phù hợp" : "Chưa có hội nghị"} message="Hội nghị bạn được xem sẽ hiện ở đây." /> : <div className="table-wrap"><table className="data-table">
         <thead><tr><th>{t("Mã")}</th><th>{t("Tên hội nghị")}</th><th>{t("Thời gian")}</th><th>{t("Chuyên viên phụ trách")}</th><th>{t("Khách mời")}</th><th>{t("Bài nộp")}</th><th>{t("Trạng thái")}</th><th /></tr></thead>
         <tbody>{visible.map((item) => <tr key={item.id}>
           <td>{item.code}</td><td>{item.title}<br /><small>{item.location}</small></td>

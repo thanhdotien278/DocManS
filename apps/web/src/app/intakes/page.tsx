@@ -19,7 +19,7 @@ export default function IntakePeriodsPage() {
       <PageHeader
         eyebrow="Tiếp nhận"
         title="Đợt tiếp nhận hồ sơ"
-        description="Quản lý khung thời gian, phạm vi áp dụng và danh sách tài liệu bắt buộc cho quy trình nộp hồ sơ đề tài."
+        description="Quản lý khung thời gian và danh sách tài liệu bắt buộc cho quy trình nộp hồ sơ đề tài."
       />
       {canView ? <ProposalIntakePeriodsPanel /> : isLoading ? null : (
         <EmptyState title="Không có quyền truy cập" message="Trang đợt tiếp nhận dành cho cán bộ quản lý nghiên cứu." />

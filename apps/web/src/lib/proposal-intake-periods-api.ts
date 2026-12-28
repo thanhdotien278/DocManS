@@ -14,7 +14,6 @@ export type RequiredPackageItem = {
 
 export type ProposalIntakePeriod = {
   contextVersion: string;
-  applicableOrganizationUnitIds: string[];
   capabilities: { canEdit: boolean; canOpen: boolean; canClose: boolean; canCreateProposal: boolean };
   id: string;
   code: string;
@@ -23,7 +22,6 @@ export type ProposalIntakePeriod = {
   startsAt: string;
   endsAt: string;
   status: "draft" | "open" | "closed" | "expired";
-  applicableOrganizationUnitId: string;
   requiredPackage: RequiredPackageItem[];
   responsibleOfficer: { userId: string; displayName: string } | null;
   createdAt: string;
@@ -32,13 +30,11 @@ export type ProposalIntakePeriod = {
 
 export type IntakePeriodInput = {
   contextVersion?: string;
-  applicableOrganizationUnitIds?: string[];
   code: string;
   title: string;
   description?: string;
   startsAt: string;
   endsAt: string;
-  applicableOrganizationUnitId?: string;
   responsibleOfficerUserId?: string | null;
   requiredPackage: RequiredPackageItem[];
 };
@@ -104,7 +100,7 @@ export async function closeProposalIntakePeriod(id: string, contextVersion: stri
   });
 }
 
-export type IntakeOptions = { canCreate: boolean; canChooseOfficer?: boolean; organizationUnits: Array<{ id: string; name: string; code: string }> };
+export type IntakeOptions = { canCreate: boolean; canChooseOfficer?: boolean };
 export function loadIntakeOptions() { return requestJson<IntakeOptions>("/proposal-intake-periods/options"); }
 
 export async function loadIntakeOfficerCandidates() {

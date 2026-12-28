@@ -17,16 +17,15 @@ const director = actor("director", "LEADERSHIP_APPROVAL_AUTHORITY", []);
 const researcher = actor("researcher", "RESEARCHER_INTERNAL_USER");
 const admin = actor("admin", "SYSTEM_ADMIN", []);
 
-test("only the head creates conferences, for a host unit in their own scope", () => {
-  assert.equal(canCreateConference(head, "unit-a"), true);
-  assert.equal(canCreateConference(head, "unit-b"), false);
-  for (const user of [officer, deputy, director, researcher, admin]) assert.equal(canCreateConference(user, "unit-a"), false, user.id);
+test("only the head creates conferences, for any host unit", () => {
+  assert.equal(canCreateConference(head), true);
+  assert.equal(canCreateConference(headB), true);
+  for (const user of [officer, deputy, director, researcher, admin]) assert.equal(canCreateConference(user), false, user.id);
 });
 
 test("the head assigns the officer; only the assigned officer runs invitations and mailings", () => {
   assert.equal(canConference(head, conference({ status: "draft", activeOfficerId: null }), "officer.assign"), true);
-  assert.equal(canConference(headB, conference(), "officer.assign"), false);
-  assert.equal(canConference(headB, conference({ createdById: "head-b" }), "officer.assign"), false, "người tạo mất phạm vi thì mất quyền");
+  assert.equal(canConference(headB, conference(), "officer.assign"), true);
   assert.equal(canConference(officer, conference(), "officer.assign"), false);
   for (const action of ["invitation.manage", "mailing.send", "paper.review", "close-submission"]) {
     assert.equal(canConference(officer, conference(), action), true, action);
@@ -48,7 +47,7 @@ test("drafts are visible to the head only; oversight reads later states", () => 
   assert.equal(canReadConferenceManagement(head, draft), true);
   for (const user of [deputy, director, otherStaff, researcher, admin]) assert.equal(canReadConferenceManagement(user, draft), false, user.id);
   assert.equal(canReadConferenceManagement(deputy, conference()), true);
-  assert.equal(canReadConferenceManagement(actor("deputy-b", "RESEARCH_MANAGEMENT_DEPUTY_HEAD", ["unit-b"]), conference()), false);
+  assert.equal(canReadConferenceManagement(actor("deputy-b", "RESEARCH_MANAGEMENT_DEPUTY_HEAD", ["unit-b"]), conference()), true);
   assert.equal(canReadConferenceManagement(director, conference()), true);
   for (const user of [otherStaff, researcher, admin]) assert.equal(canReadConferenceManagement(user, conference()), false, user.id);
   assert.equal(conferenceManagementFilter(researcher), null);

@@ -34,12 +34,9 @@ export function deniesElevatedLinkedWrite(actor: SafeUserContext, action: string
   return actor.systemRole !== "SYSTEM_ADMIN" && ELEVATED_LINKED_WRITE_ACTIONS.includes(action) && ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"].includes(profile.linkedUser?.systemRole ?? "");
 }
 
-export function hasResearcherProfileScope(actor: SafeUserContext, organizationId: string) {
-  return actor.organizationScopes.some((scope) => scope.id === organizationId);
-}
-
-export function canManageResearcherProfile(actor: SafeUserContext, action: PermissionActionV1, organizationId: string) {
-  return RESEARCHER_PROFILE_MANAGER_ROLES.includes(actor.systemRole as (typeof RESEARCHER_PROFILE_MANAGER_ROLES)[number]) && RESEARCHER_PROFILE_ACTIONS.includes(action as (typeof RESEARCHER_PROFILE_ACTIONS)[number]) && hasResearcherProfileScope(actor, organizationId);
+// Đơn vị quản lý hồ sơ chỉ để ghi nơi làm việc và thống kê, không quyết định quyền.
+export function canManageResearcherProfile(actor: SafeUserContext, action: PermissionActionV1) {
+  return RESEARCHER_PROFILE_MANAGER_ROLES.includes(actor.systemRole as (typeof RESEARCHER_PROFILE_MANAGER_ROLES)[number]) && RESEARCHER_PROFILE_ACTIONS.includes(action as (typeof RESEARCHER_PROFILE_ACTIONS)[number]);
 }
 
 export function canManageResearcherProfiles(actor: SafeUserContext) {
@@ -50,9 +47,9 @@ export function canEditOwnResearcherProfile(actor: SafeUserContext, profile: { l
   return profile.status === "ACTIVE" && profile.linkedUserId === actor.id;
 }
 
-export function assertResearcherProfileAction(actor: SafeUserContext, action: PermissionActionV1, organizationId: string) {
-  if (!canManageResearcherProfile(actor, action, organizationId)) {
-    throw new ForbiddenException({ message: "Bạn không có quyền thao tác hồ sơ nhà khoa học trong phạm vi này." });
+export function assertResearcherProfileAction(actor: SafeUserContext, action: PermissionActionV1) {
+  if (!canManageResearcherProfile(actor, action)) {
+    throw new ForbiddenException({ message: "Bạn không có quyền thao tác hồ sơ nhà khoa học." });
   }
 }
 
@@ -61,7 +58,7 @@ export function projectResearcherProfileAuthorization(actor: SafeUserContext, pr
   const allowedActions = RESEARCHER_PROFILE_ACTIONS.filter((action) => {
     if (action.startsWith("researcher-profile.self.")) return own;
     if (own && ["researcher-profile.cv.read", "researcher-profile.cv.update", "researcher-profile.history.read", "researcher-profile.publication.manage", "researcher-profile.participation.manage"].includes(action)) return true;
-    if (!canManageResearcherProfile(actor, action, profile.managementOrganizationUnitId)) return false;
+    if (!canManageResearcherProfile(actor, action)) return false;
     if (deniesElevatedLinkedWrite(actor, action, profile)) return false;
     if (action === "researcher-profile.account.create" || action === "researcher-profile.account.link") return profile.status === "ACTIVE" && !profile.linkedUserId;
     if (action === "researcher-profile.account.unlink") return !!profile.linkedUserId && profile.linkedUserId !== actor.id && (actor.systemRole === "SYSTEM_ADMIN" || ["RESEARCHER_INTERNAL_USER", "EXTERNAL_RESEARCHER_USER"].includes(profile.linkedUser?.systemRole ?? ""));
@@ -71,8 +68,8 @@ export function projectResearcherProfileAuthorization(actor: SafeUserContext, pr
   }).sort();
   const blockedActions = RESEARCHER_PROFILE_ACTIONS.filter((action) => !allowedActions.includes(action)).map((action) => ({
     action,
-    code: hasResearcherProfileScope(actor, profile.managementOrganizationUnitId) ? "ACTION_NOT_GRANTED" as const : "ORG_SCOPE_DENIED" as const,
-    reason: hasResearcherProfileScope(actor, profile.managementOrganizationUnitId) ? "ACTION_NOT_GRANTED" : "ORG_SCOPE_DENIED"
+    code: "ACTION_NOT_GRANTED" as const,
+    reason: "ACTION_NOT_GRANTED"
   }));
   return {
     schemaVersion: "v1",

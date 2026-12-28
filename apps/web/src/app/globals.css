@@ -4911,15 +4911,6 @@ button.hbar-row:focus-visible {
 .intake-group .form-grid { gap: 14px; }
 .intake-code-title { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
 .intake-count { min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-dark); font-size: 12px; text-align: center; }
-.intake-scope { min-width: 0; margin: 0; padding: 0; border: 0; }
-.intake-scope legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 700; color: var(--text-secondary); }
-.intake-choices, .intake-units { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; }
-.intake-choices label, .intake-units label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.intake-choices label { font-weight: 700; }
-.intake-choices label:has(:checked), .intake-units label:has(:checked) { border-color: var(--primary); background: var(--primary-soft); }
-.intake-choices input, .intake-units input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
-.intake-unit-search { margin-top: 10px; }
-.intake-units { max-height: 260px; margin-top: 8px; overflow-y: auto; align-content: start; }
 .intake-files { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .intake-files li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
 .intake-file-type { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius); background: var(--surface-muted); color: var(--text-secondary); font-size: 12px; font-weight: 800; }

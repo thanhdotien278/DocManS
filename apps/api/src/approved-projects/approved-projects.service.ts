@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import type { ProjectMutationDto } from "./approved-projects.dto.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { AuditLogService } from "../auth/audit-log.service.js";
@@ -6,7 +7,7 @@ import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import { APPROVAL_SIGNERS, APPROVAL_STAGE_LABELS, cancelPendingApprovals, canSignApproval, closeApprovalSubmission, openApprovalSubmission, type ApprovalKind } from "../proposals-shared/approval-routing.js";
-import { getOrganizationScopeIds, isLeadership, isResearchBoardHead, isResearchOversightAuthority, isResearchManagementHead, isResearchManagementStaff, isScienceDeputyDirector } from "../proposals-shared/proposal-access.js";
+import { isLeadership, isResearchBoardHead, isResearchOversightAuthority, isResearchManagementDeputyHead, isResearchManagementHead, isResearchManagementStaff, isScienceDeputyDirector } from "../proposals-shared/proposal-access.js";
 import { isRelationshipActiveAt } from "../proposals-shared/proposal-participation.js";
 import { PARTICIPANT_POLICY_ROLE_LABELS, participantPolicyFor, readParticipantPolicy } from "../proposals-shared/participant-policy.js";
 import { ProposalReviewAccessService } from "../proposals-shared/proposal-review-access.service.js";
@@ -171,10 +172,6 @@ export class ApprovedProjectsService {
     };
   }
 
-  private assertScope(actor: SafeUserContext, project: AnyRecord) {
-    if (!getOrganizationScopeIds(actor).includes(project.hostOrganizationUnitId)) throw new ForbiddenException({ code: "ORG_SCOPE_DENIED", message: "Không có phạm vi tổ chức phù hợp cho đề tài." });
-  }
-
   async currentOfficer(tx: any, projectId: string, asOf = new Date()): Promise<ProjectOfficerFact | null> {
     const rows = await tx.projectManagementOfficer.findMany({ where: { projectId, status: "ACTIVE" }, orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }] });
     const active = rows.filter((row: any) => isRelationshipActiveAt(row, asOf));
@@ -183,7 +180,6 @@ export class ApprovedProjectsService {
   }
 
   async assertOfficer(tx: any, actor: SafeUserContext, project: AnyRecord, operation: string) {
-    this.assertScope(actor, project);
     await this.assertNotMemberUnlessManaging(tx, actor, project, operation);
     await this.assertNoEvaluationConflict(tx, actor.id, project.proposalId);
     const officer = await this.currentOfficer(tx, project.id);
@@ -338,8 +334,9 @@ export class ApprovedProjectsService {
   }
 
   async listProjects(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; origin?: string; year?: number; skipUnresolved?: boolean } = {}) {
-    const scopeIds = getOrganizationScopeIds(actor);
-    const scopeWhere = isAcademyWide(actor) ? {} : scopeIds.length ? { OR: [{ hostOrganizationUnitId: { in: scopeIds } }, { members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] } : { OR: [{ members: { some: { userId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] };
+    // Khớp các quan hệ cho phép đọc đề tài trong projectViewerAuthorizationV1; đơn vị không tham gia.
+    const seesAll = isAcademyWide(actor) || isResearchOversightAuthority(actor) || isResearchManagementDeputyHead(actor);
+    const scopeWhere = seesAll ? {} : { OR: [{ members: { some: { userId: actor.id, status: "ACTIVE" } } }, { managementOfficers: { some: { officerUserId: actor.id, status: "ACTIVE" } } }, { proposal: { ownerId: actor.id } }] };
     const where = options.origin ? { ...scopeWhere, origin: options.origin } : scopeWhere;
     const records = await (this.prisma as any).approvedProject.findMany({ where, include: PROJECT_INCLUDE, orderBy: { createdAt: "desc" } });
     const visible = [];
@@ -370,7 +367,7 @@ export class ApprovedProjectsService {
   }
 
   async listMonitoring(actor: SafeUserContext, options: { overdue?: boolean; approaching?: boolean; origin?: string; year?: number } = {}) {
-    if (!(isResearchManagementStaff(actor) || isResearchManagementHead(actor) || isLeadership(actor) || isResearchOversightAuthority(actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền theo dõi đề tài." });
+    if (!(isResearchManagementStaff(actor) || isResearchManagementHead(actor) || isLeadership(actor) || isResearchOversightAuthority(actor) || isResearchManagementDeputyHead(actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền theo dõi đề tài." });
     return this.listProjects(actor, options);
   }
 
@@ -415,13 +412,13 @@ export class ApprovedProjectsService {
       source: { proposalId: project.proposalId, submissionEventId: project.sourceSubmissionEventId, decisionId: project.sourceDecisionId },
       startDate: project.startDate?.toISOString?.() ?? null,
       endDate: project.endDate?.toISOString?.() ?? null,
-      scope: actor && isResearchOversightAuthority(actor) ? omitBudget(project.scopeSnapshot) : project.scopeSnapshot,
+      scope: actor && (isResearchOversightAuthority(actor) || isResearchManagementDeputyHead(actor)) && !this.canViewFunding(actor, project, officer) ? omitBudget(project.scopeSnapshot) : project.scopeSnapshot,
       plan: project.planSnapshot,
       progress,
       fundingSummary,
       members: (project.members ?? []).map((member: any) => ({ ...member, effectiveFrom: member.effectiveFrom?.toISOString?.() ?? null, effectiveUntil: member.effectiveUntil?.toISOString?.() ?? null })),
       officer: officer ? { id: officer.id, officerUserId: officer.officerUserId, displayName: (project.managementOfficers ?? []).find((row: AnyRecord) => row.id === officer.id)?.officer?.displayName ?? null, status: officer.status, effectiveFrom: officer.effectiveFrom?.toISOString?.() ?? null, effectiveUntil: officer.effectiveUntil?.toISOString?.() ?? null } : null,
-      milestones: (project.milestones ?? []).map((item: AnyRecord) => ({ ...item, ...deadlineFlags(item.dueDate, active && item.status !== "completed", now) })),
+      milestones: (project.milestones ?? []).map((item: AnyRecord) => ({ ...item, ...(item.status === "completed" ? { progressPercent: 100 } : {}), ...deadlineFlags(item.dueDate, active && item.status !== "completed", now), canUpdateProgress: item.status !== "completed" && (isPi || (!!member && item.responsibleMemberId === member.id)) && Boolean(capability.allowedActions?.includes("project.milestone.update-progress")) })),
       checkpoints: (project.checkpoints ?? []).map((item: AnyRecord) => ({ ...item, ...deadlineFlags(item.dueDate, active && item.status !== "completed" && !reported.has(item.id), now) })),
       reports: (project.reports ?? []).map((report: AnyRecord) => detailedCases ? ({
         id: report.id, projectId: report.projectId, checkpointId: report.checkpointId, revision: report.revision, status: report.status,
@@ -467,7 +464,6 @@ export class ApprovedProjectsService {
       if (!proposal) throw new NotFoundException({ message: "Không tìm thấy đề xuất nguồn." });
       if (proposal.status !== "approved") throw new BadRequestException({ code: "SOURCE_NOT_APPROVED", message: "Đề xuất nguồn chưa được phê duyệt." });
       assertProposalContext(input.contextVersion, proposal);
-      this.assertScope(currentActor, { hostOrganizationUnitId: proposal.hostOrganizationUnitId });
       const participation = (proposal.members ?? []).some((member: any) => member.userId === currentActor.id && isRelationshipActiveAt(member, new Date()));
       if (proposal.ownerId === currentActor.id || participation) {
         if (!(await this.participantManage(tx, currentActor))) throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Người tham gia đề xuất không được tạo đề tài nguồn." });
@@ -564,6 +560,25 @@ export class ApprovedProjectsService {
     });
   }
 
+  async updateMilestoneProgress(actor: SafeUserContext, projectId: string, milestoneId: string, input: ProjectMutationDto & { progressPercent: number }) {
+    return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
+      if (project.status !== EXECUTING) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ cập nhật tiến độ mốc khi đề tài đang thực hiện." });
+      const now = await readTransactionClockV1(tx);
+      const member = (project.members ?? []).find((row: AnyRecord) => row.userId === currentActor.id && isRelationshipActiveAt(row, now));
+      const milestone = project.milestones.find((row: AnyRecord) => row.id === milestoneId);
+      if (!milestone) throw new NotFoundException({ message: "Không tìm thấy mốc của đề tài." });
+      if (!member || (member.participationRole !== "TOPIC_PI" && milestone.responsibleMemberId !== member.id)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ chủ nhiệm hoặc thành viên phụ trách mốc được cập nhật tiến độ." });
+      if (milestone.status === "completed") throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Mốc đã hoàn thành." });
+      const updated = await tx.projectMilestone.update({ where: { id: milestone.id }, data: { progressPercent: input.progressPercent, progressUpdatedById: currentActor.id, progressUpdatedAt: now } });
+      await tx.approvedProject.update({ where: { id: project.id }, data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: now } });
+      const beforeFacts = { id: milestone.id, progressPercent: milestone.progressPercent ?? 0 };
+      const afterFacts = { id: milestone.id, progressPercent: input.progressPercent };
+      await tx.projectHistory.create({ data: { projectId: project.id, actorId: currentActor.id, action: "project.milestone.progress", beforeFacts, afterFacts } });
+      await new AuditLogService(tx).record({ action: "update-project-milestone-progress", result: "success", actorId: currentActor.id, targetEntity: "approved-project", targetEntityId: project.id, username: currentActor.username, beforeFacts, afterFacts });
+      return updated;
+    });
+  }
+
   async editPlanItem(actor: SafeUserContext, projectId: string, kind: "milestone" | "checkpoint", itemId: string, input: AnyRecord) {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       if (![EXECUTING, PROJECT_STATUSES.paused].includes(project.status)) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Chỉ sửa mốc khi đề tài đang thực hiện hoặc tạm dừng." });
@@ -603,11 +618,10 @@ export class ApprovedProjectsService {
 
   async listOfficerCandidates(actor: SafeUserContext, projectId: string) {
     const loaded = await this.loadAuthorized(this.prisma, actor, projectId);
-    this.assertScope(actor, loaded.project);
     await this.assertHead(this.prisma, actor, loaded.project);
     const officerMayParticipate = await this.participantManage(this.prisma, { systemRole: "RESEARCH_MANAGEMENT_STAFF" });
-    const users = await (this.prisma as any).user.findMany({ where: { status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF" }, include: { organizationScopes: { include: { organizationUnit: true } } }, orderBy: { displayName: "asc" } });
-    const eligible = users.filter((user: any) => user.organizationScopes?.some((scope: any) => scope.organizationUnitId === loaded.project.hostOrganizationUnitId && scope.organizationUnit?.status === "active") && (officerMayParticipate || !(loaded.project.members ?? []).some((member: any) => member.userId === user.id && isRelationshipActiveAt(member, new Date()))));
+    const users = await (this.prisma as any).user.findMany({ where: { status: "active", systemRole: "RESEARCH_MANAGEMENT_STAFF" }, orderBy: { displayName: "asc" } });
+    const eligible = users.filter((user: any) => officerMayParticipate || !(loaded.project.members ?? []).some((member: any) => member.userId === user.id && isRelationshipActiveAt(member, new Date())));
     if (!loaded.project.proposalId) {
       return eligible.map((user: AnyRecord) => ({ id: user.id, username: user.username, displayName: user.displayName, unit: user.unit }));
     }
@@ -620,8 +634,8 @@ export class ApprovedProjectsService {
     return this.mutate(actor, projectId, input.contextVersion, async (tx, currentActor, project) => {
       await this.assertHead(tx, currentActor, project, "assign-project-management-officer");
       await this.assertNoEvaluationConflict(tx, currentActor.id, project.proposalId);
-      const candidate = await tx.user.findUnique({ where: { id: input.officerUserId }, include: { organizationScopes: { include: { organizationUnit: true } } } });
-      if (!candidate || candidate.status !== "active" || candidate.systemRole !== "RESEARCH_MANAGEMENT_STAFF" || !candidate.organizationScopes?.some((scope: any) => scope.organizationUnitId === project.hostOrganizationUnitId && scope.organizationUnit.status === "active")) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chuyên viên được chọn không hoạt động hoặc ngoài phạm vi đề tài." });
+      const candidate = await tx.user.findUnique({ where: { id: input.officerUserId } });
+      if (!candidate || candidate.status !== "active" || candidate.systemRole !== "RESEARCH_MANAGEMENT_STAFF") throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chuyên viên được chọn không hoạt động hoặc không phải chuyên viên QLKH." });
       if ((project.members ?? []).some((member: any) => member.userId === candidate.id && isRelationshipActiveAt(member, new Date()))) {
         if (!(await this.participantManage(tx, candidate))) throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Thành viên đề tài không được đồng thời là chuyên viên quản lý." });
         await recordParticipantWaiver(tx, currentActor, { entity: "approved-project", id: project.id }, "assign-participant-as-project-officer");
@@ -654,7 +668,6 @@ export class ApprovedProjectsService {
   }
 
   private assertProjectPi(actor: SafeUserContext, project: AnyRecord, requireExecution = true) {
-    this.assertScope(actor, project);
     const member = (project.members ?? []).find((item: AnyRecord) => item.userId === actor.id && item.participationRole === "TOPIC_PI" && isRelationshipActiveAt(item, new Date()));
     if (!member) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Chỉ PI hiện hành của đề tài được thực hiện thao tác này." });
     if (requireExecution && project.status !== EXECUTING) throw new BadRequestException({ code: "WORKFLOW_STATE_DENIED", message: "Đề tài chưa ở trạng thái thực hiện." });
@@ -792,7 +805,7 @@ export class ApprovedProjectsService {
         const checkpoint = await tx.projectCheckpoint.findUnique({ where: { id: report.checkpointId } });
         if (checkpoint?.milestoneId) {
           const remaining = await tx.projectCheckpoint.count({ where: { projectId: project.id, milestoneId: checkpoint.milestoneId, status: { not: "completed" } } });
-          if (remaining === 0) await tx.projectMilestone.update({ where: { id: checkpoint.milestoneId }, data: { status: "completed" } });
+          if (remaining === 0) await tx.projectMilestone.update({ where: { id: checkpoint.milestoneId }, data: { status: "completed", progressPercent: 100 } });
         }
         await tx.approvedProject.update({ where: { id: project.id }, data: { aggregateVersion: { increment: 1 }, authorizationContextUpdatedAt: await readTransactionClockV1(tx) } });
       }
@@ -1046,8 +1059,8 @@ export class ApprovedProjectsService {
         await tx.approvedProjectMember.update({ where: { id: member.id }, data: { status: "ENDED", effectiveUntil: now } });
       } else if (change.action === "add" && Object.keys(change).every((key) => ["action", "userId", "name", "participationRole"].includes(key))) {
         if (!["TOPIC_MEMBER", "TOPIC_SECRETARY"].includes(change.participationRole)) throw new BadRequestException({ code: "ADJUSTMENT_SCOPE_DENIED" });
-        const user = await tx.user.findUnique({ where: { id: change.userId }, include: { organizationScopes: true } });
-        if (!user || user.status !== "active" || !user.organizationScopes.some((scope: AnyRecord) => scope.organizationUnitId === project.hostOrganizationUnitId)) throw new BadRequestException({ code: "MEMBER_INELIGIBLE" });
+        const user = await tx.user.findUnique({ where: { id: change.userId } });
+        if (!user || user.status !== "active") throw new BadRequestException({ code: "MEMBER_INELIGIBLE" });
         if (!participantPolicyFor(user, await readParticipantPolicy(tx)).pi) throw new BadRequestException({ code: "PARTICIPANT_ROLE_DENIED", message: `Vai trò ${(PARTICIPANT_POLICY_ROLE_LABELS as Record<string, string>)[user.systemRole] ?? user.systemRole} hiện không được cấu hình làm thành viên đề tài.` });
         if (project.members.some((item: AnyRecord) => item.userId === user.id && isRelationshipActiveAt(item, now))) throw new ForbiddenException({ code: "CONFLICT_DENIED" });
         if ((await this.currentOfficer(tx, project.id, now))?.officerUserId === user.id) {
@@ -1064,8 +1077,10 @@ export class ApprovedProjectsService {
     const latest = (project.liquidations ?? [])[0] ?? null;
     const member = this.activeMember(project, actor.id);
     const money = (value: unknown) => value === null || value === undefined || !this.canViewFunding(actor, project, officer) ? null : String(value);
+    // Phó phòng không xem kinh phí: biên bản và ghi chú là chữ tự do, có thể ghi số tiền.
+    const hideText = isResearchManagementDeputyHead(actor) && !this.canViewFunding(actor, project, officer);
     return {
-      current: latest ? { id: latest.id, status: latest.status, outcome: latest.outcome, report: latest.report, decisionNote: latest.decisionNote, decidedAt: latest.decidedAt?.toISOString?.() ?? null, recoveredAmount: money(latest.recoveredAmount ?? 0), approvedBudget: money(latest.approvedBudget), totalDisbursed: money(latest.totalDisbursed), totalSettled: money(latest.totalSettled), liquidationNumber: latest.liquidationNumber ?? null, fileRecordIds: latest.fileRecordIds ?? [] } : null,
+      current: latest ? { id: latest.id, status: latest.status, outcome: latest.outcome, report: hideText ? null : latest.report, decisionNote: hideText ? null : latest.decisionNote, decidedAt: latest.decidedAt?.toISOString?.() ?? null, recoveredAmount: money(latest.recoveredAmount ?? 0), approvedBudget: money(latest.approvedBudget), totalDisbursed: money(latest.totalDisbursed), totalSettled: money(latest.totalSettled), liquidationNumber: latest.liquidationNumber ?? null, fileRecordIds: latest.fileRecordIds ?? [] } : null,
       eligible: LIQUIDATABLE.includes(project.status),
       canSubmit: isResearchManagementStaff(actor) && officer?.officerUserId === actor.id && LIQUIDATABLE.includes(project.status) && (!latest || ["DRAFT", "REJECTED"].includes(latest.status)),
       canSign: isLeadership(actor) && !member && latest?.status === "SUBMITTED" && (project.pendingApprovals ?? []).some((row: AnyRecord) => row.kind === "LIQUIDATION" && row.stage === "LEADERSHIP"),
@@ -1262,8 +1277,7 @@ export class ApprovedProjectsService {
   }
 
   private async assertHead(tx: any, actor: SafeUserContext, project: AnyRecord, operation?: string) {
-    this.assertScope(actor, project);
-    if (!isResearchManagementHead(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
+    if (!isResearchManagementHead(actor) && !isResearchBoardHead(actor)) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
     if (this.activeMember(project, actor.id) && !(await this.participantManage(tx, actor))) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED" });
     if (this.activeMember(project, actor.id) && operation) await recordParticipantWaiver(tx, actor, { entity: "approved-project", id: project.id }, operation);
   }

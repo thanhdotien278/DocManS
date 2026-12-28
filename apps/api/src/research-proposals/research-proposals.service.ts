@@ -20,9 +20,9 @@ import {
   isResearchManagementHead,
   isResearchManagementStaff,
   isScienceDeputyDirector,
-  intakeAppliesToUser,
   isIntakeOpenForSubmission,
-  isSystemAdmin
+  isSystemAdmin,
+  mayManageProposalOfficer
 } from "../proposals-shared/proposal-access.js";
 import {
   evaluateProposalConflict,
@@ -63,9 +63,7 @@ type IntakePeriodRecord = {
   startsAt: Date;
   endsAt: Date;
   status: string;
-  applicableOrganizationUnitId: string | null;
   requiredPackage: unknown;
-  applicableOrganizationUnitIds: string[];
   responsibleOfficerUserId?: string | null;
   responsibleOfficerAssignedById?: string | null;
 };
@@ -271,8 +269,7 @@ export class ResearchProposalsService {
     await this.assertHostUnitSelectable(hostOrganizationUnitId);
 
     const intake = await this.findIntakePeriod(intakePeriodId);
-    this.assertIntakeEligibleForProposal(pi, intake);
-    this.assertIntakeUnit(intake, hostOrganizationUnitId);
+    this.assertIntakeEligibleForProposal(intake);
 
     const startDate = readOptionalDate(input.startDate, "startDate");
     const endDate = readOptionalDate(input.endDate, "endDate");
@@ -343,7 +340,6 @@ export class ResearchProposalsService {
     if (input.hostOrganizationUnitId !== undefined) {
       const hostOrganizationUnitId = readText(input.hostOrganizationUnitId, "hostOrganizationUnitId", 80);
       await this.assertHostUnitSelectable(hostOrganizationUnitId);
-      this.assertIntakeUnit(await this.findIntakePeriod(proposal.intakePeriodId), hostOrganizationUnitId);
       data.hostOrganizationUnitId = hostOrganizationUnitId;
     }
     if (input.researchFieldCode !== undefined) {
@@ -431,7 +427,7 @@ export class ResearchProposalsService {
     const pi = this.assertCanMutateProposalDraft(actor, proposal);
 
     const intake = await this.findIntakePeriod(proposal.intakePeriodId);
-    this.assertIntakeEligibleForProposal(pi, intake);
+    this.assertIntakeEligibleForProposal(intake);
 
     const readiness = await this.computeReadiness(proposal);
     if (!readiness.ready) {
@@ -914,11 +910,6 @@ export class ResearchProposalsService {
     if (!unit) throw new BadRequestException({ message: "Đơn vị chủ trì không tồn tại hoặc không còn hoạt động." });
   }
 
-  private assertIntakeUnit(intake: IntakePeriodRecord, unitId: string) {
-    const ids = intake.applicableOrganizationUnitIds?.length ? intake.applicableOrganizationUnitIds : intake.applicableOrganizationUnitId ? [intake.applicableOrganizationUnitId] : [];
-    if (ids.length && !ids.includes(unitId)) throw new BadRequestException({ message: "Đơn vị chủ trì không thuộc phạm vi đợt tiếp nhận." });
-  }
-
   private async submissionSnapshot(proposal: ResearchProposalRecord) {
     const { ownerId, id, title, researchFieldCode, proposalTypeCode, proposalNatureCode, objectives, summary, startDate, endDate, budgetMetadata, hostOrganizationUnitId } = proposal;
     return JSON.parse(JSON.stringify({ id, ownerId, title, researchFieldCode, proposalTypeCode, proposalNatureCode, objectives, summary, startDate, endDate, budgetMetadata, hostOrganizationUnitId,
@@ -999,9 +990,9 @@ export class ResearchProposalsService {
     return intake;
   }
 
-  private assertIntakeEligibleForProposal(actor: SafeUserContext, intake: IntakePeriodRecord) {
-    if (!isIntakeOpenForSubmission(intake) || !intakeAppliesToUser(intake, actor)) {
-      throw new BadRequestException({ message: "Đợt tiếp nhận không còn mở hoặc không áp dụng cho người dùng hiện hành." });
+  private assertIntakeEligibleForProposal(intake: IntakePeriodRecord) {
+    if (!isIntakeOpenForSubmission(intake)) {
+      throw new BadRequestException({ message: "Đợt tiếp nhận không còn mở." });
     }
   }
 
@@ -1042,8 +1033,8 @@ export class ResearchProposalsService {
   }
 
   private assertManagementOfficerAuthority(actor: SafeUserContext, proposal: ResearchProposalRecord) {
-    if (!isResearchManagementHead(actor)) {
-      throw new ForbiddenException({ message: "Chỉ Trưởng phòng quản lý khoa học được phân công hoặc thu hồi cán bộ phụ trách hồ sơ." });
+    if (!mayManageProposalOfficer(actor)) {
+      throw new ForbiddenException({ message: "Chỉ Trưởng phòng hoặc Trưởng ban được phân công hoặc thu hồi cán bộ phụ trách hồ sơ." });
     }
   }
 

@@ -294,7 +294,7 @@ function createEp02Prisma() {
         return store.members.filter((item) => proposalIds.includes(item.proposalId));
       }
     },
-    organizationUnit: { findFirst: async ({ where }) => (where.id === "missing-unit" ? null : { id: where.id }), count: async ({ where }) => where.id.in.filter((id) => id !== "missing-unit").length, findMany: async () => [] },
+    organizationUnit: { findFirst: async ({ where }) => (where.id === "missing-unit" ? null : { id: where.id }), count: async ({ where }) => where.id.in.length, findMany: async () => [] },
     approvedProject: { findUnique: async () => null },
     approvalSubmission: { findMany: async () => [] },
     proposalManagementOfficer: {
@@ -628,6 +628,16 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.deepEqual(await service.listPeriods(piUser), []);
   });
 
+  it("a stored unit limit on an intake period no longer hides it from anyone", async () => {
+    const prisma = createEp02Prisma();
+    const service = new ProposalIntakePeriodsService(prisma, createAuditLog());
+    const intake = await service.createPeriod(staffUser, { code: "OLD-LIMIT", title: "Đợt từng giới hạn đơn vị", startsAt: futureDate(-1), endsAt: futureDate(15), requiredPackage: [{ code: "proposal-form", label: "Thuyết minh đề tài" }] });
+    await service.openPeriod(staffUser, intake.id, { contextVersion: intake.contextVersion });
+    prisma.store.intakePeriods[0].applicableOrganizationUnitIds = ["org-other"];
+
+    for (const actor of [piUser, outOfScopeStaffUser]) assert.equal((await service.listPeriods(actor)).length, 1);
+  });
+
   it("SYSTEM_ADMIN cannot list or mutate proposal intake periods", async () => {
     const prisma = createEp02Prisma();
     const service = new ProposalIntakePeriodsService(prisma, createAuditLog());
@@ -654,20 +664,8 @@ describe("EP-02 proposal intake and submission behavior", () => {
     await assert.rejects(() => service.updatePeriod(adminUser, intake.id, { contextVersion: intake.contextVersion, title: "Không được phép" }), ForbiddenException);
     await assert.rejects(() => service.openPeriod(adminUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
     await assert.rejects(() => service.closePeriod(adminUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
-  });
-
-  it("research management picks any active unit and manages intake periods outside its own unit scope", async () => {
-    const prisma = createEp02Prisma();
-    const service = new ProposalIntakePeriodsService(prisma, createAuditLog());
-    const base = { title: "Đợt ngoài phạm vi", startsAt: futureDate(-1), endsAt: futureDate(15), requiredPackage: [{ code: "proposal-form", label: "Thuyết minh đề tài" }] };
-    const intake = await service.createPeriod(staffUser, { ...base, code: "OUTSIDE", applicableOrganizationUnitIds: ["org-other"] });
-
-    for (const actor of [staffUser, outOfScopeStaffUser]) assert.ok((await service.listPeriods(actor)).some((period) => period.id === intake.id));
-    const updated = await service.updatePeriod(staffUser, intake.id, { contextVersion: intake.contextVersion, title: "Đã sửa" });
-    const opened = await service.openPeriod(staffUser, intake.id, { contextVersion: updated.contextVersion });
-    assert.equal(opened.status, "open");
-    assert.deepEqual(await service.listPeriods(piUser), []);
-    await assert.rejects(() => service.createPeriod(staffUser, { ...base, code: "GONE", applicableOrganizationUnitIds: ["missing-unit"] }), (error) => error.status === 400);
+    const updated = await service.updatePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion, title: "Chuyên viên đơn vị khác" });
+    assert.equal(updated.title, "Chuyên viên đơn vị khác", "đơn vị không chặn chuyên viên");
   });
 
   it("PI can create and update only their editable proposal draft in an eligible intake period", async () => {
