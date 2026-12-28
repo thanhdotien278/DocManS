@@ -85,7 +85,7 @@ thu hồi và audit; quan hệ inactive/expired/revoked mất quyền ngay.
 | Quan hệ | Bản ghi | Quyền cốt lõi | Giới hạn |
 | --- | --- | --- | --- |
 | PI / `PROPOSAL_PI` | Một đề xuất | Sở hữu bản nháp, sửa/nộp, phản hồi bổ sung, yêu cầu rút/chỉnh sửa | Không phản biện, không tự phê duyệt, không sửa phiên bản đã khóa, không xem nhật ký thao tác của hồ sơ |
-| Nhóm đề xuất / `TOPIC_SECRETARY`, `TOPIC_MEMBER` | Một đề xuất | Xem hồ sơ; thư ký nội bộ được upload tệp đề xuất khi trạng thái cho phép | Không là PI, không tạo/sửa/nộp/nộp lại, không tự đổi thành viên/quyền |
+| Nhóm đề xuất / `TOPIC_SECRETARY`, `TOPIC_MEMBER` | Một đề xuất | Xem hồ sơ; thư ký nội bộ được sửa tóm tắt và upload tệp đề xuất khi trạng thái cho phép | Không là PI, không tạo/nộp/nộp lại, không sửa nội dung khác ngoài tóm tắt của thư ký, không tự đổi thành viên/quyền |
 | PI đề tài / `TOPIC_PI` | Một đề tài đã duyệt | Báo cáo, xin điều chỉnh/gia hạn, nộp nghiệm thu, nộp sản phẩm | Không truy cập đề tài ngoài quan hệ; không tự thay đổi quyền |
 | Nhóm đề tài / `TOPIC_SECRETARY`, `TOPIC_MEMBER` | Một đề tài đã duyệt | Theo dõi; thành viên NCV/NNB cập nhật tiến độ mốc mình phụ trách⁴ | Không phê duyệt cuối nếu không có authority riêng |
 | Phản biện / `REVIEWER_ASSIGNMENT` | Một assignment/vòng đánh giá | Xem đúng gói được giao sau khi chấp nhận, nhập và gửi điểm/nhận xét | Không xem hồ sơ chưa được giao, không sửa bài của phản biện khác, không quyết định/ký, không xem nhật ký thao tác |
