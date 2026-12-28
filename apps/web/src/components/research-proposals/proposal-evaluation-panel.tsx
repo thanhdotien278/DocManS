@@ -218,6 +218,7 @@ export function ProposalEvaluationPanel({ proposalId, proposalStatus, onWorkflow
 
         {progress ? <p className="record-meta" role="status">
           {tf("Đã gửi {submitted}/{total} phiếu · Quá hạn: {overdue}.", { submitted: progress.submittedCount, total: progress.scoringMemberCount ?? progress.activeAssignmentCount, overdue: progress.overdueCount ?? 0 })}
+          {progress.declinedCount ? ` ${tf("Từ chối lời mời: {count}.", { count: progress.declinedCount })}` : ""}
           {progress.readinessReasons?.length ? ` ${progress.readinessReasons.join(" ")}` : progress.allReviewsSubmitted ? ` ${t("Đủ điều kiện tổng hợp.")}` : ""}
         </p> : null}
 
@@ -394,7 +395,7 @@ export function ProposalEvaluationPanel({ proposalId, proposalStatus, onWorkflow
               className="button primary"
               type="button"
               disabled={!canFinalize || !contextVersion || !progress.allReviewsSubmitted || savingMode !== ""}
-              title={!progress.allReviewsSubmitted ? tf("Còn {count} phiếu chưa gửi", { count: progress.pendingCount }) : !canFinalize ? finalizeBlockedReason || undefined : undefined}
+              title={!progress.allReviewsSubmitted ? (progress.pendingCount ? tf("Còn {count} phiếu chưa gửi", { count: progress.pendingCount }) : progress.readinessReasons?.join(" ")) : !canFinalize ? finalizeBlockedReason || undefined : undefined}
               onClick={() => void handleFinalizeSummary()}
             >
               <Send size={16} aria-hidden="true" />

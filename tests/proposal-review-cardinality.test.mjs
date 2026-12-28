@@ -110,3 +110,12 @@ test('finalized synthesis refuses a replaced review roster without regenerating 
   assert.equal(frozen.status, 'finalized');
   assert.equal(frozen.evidenceSnapshot.assignmentIds[0], '0');
 });
+
+test('phiếu chỉ tính người chấm đã nhận lời; người từ chối hiển thị riêng và vẫn chặn chốt', () => {
+  const full = council();
+  const roster = full.map((a, i) => ({ ...a, councilEstablishedAt: new Date(), invitationStatus: i === 0 ? 'invited' : i === 1 ? 'declined' : 'accepted' }));
+  const progress = new ProposalEvaluationSummaryService().summarizeProgress(roster, []);
+  assert.equal(progress.scoringMemberCount, roster.filter((a, i) => i > 1 && a.assignmentRole !== 'council_secretary').length);
+  assert.equal(progress.declinedCount, 1);
+  assert.equal(progress.allReviewsSubmitted, false);
+});

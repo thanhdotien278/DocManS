@@ -214,8 +214,9 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
         <div className="meta-item">
           <span className="meta-label">{t("Phiếu đánh giá đã gửi")}</span>
           <span className="meta-value">
-            {progress.submittedCount}/{progress.activeAssignmentCount}
+            {progress.submittedCount}/{progress.scoringMemberCount ?? progress.activeAssignmentCount}
           </span>
+          {progress.declinedCount ? <span className="record-meta">{tf("Từ chối lời mời: {count}.", { count: progress.declinedCount })}</span> : null}
         </div>
         <div className="meta-item">
           <span className="meta-label">{t("Điểm trung bình")}</span>

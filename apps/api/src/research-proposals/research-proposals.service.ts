@@ -1528,7 +1528,7 @@ export class ResearchProposalsService {
       ...((isResearchManagementHead(actor) || isResearchManagementStaff(actor)) && !hidesAsParticipant && !reviewAccess?.hasReviewConflict && !reviewAccess?.isAssignedReviewer ? { reviewWorkflow: {
         completenessChecked: completenessCheckCompleted,
         submittedCount: reviewReadiness?.submittedCount ?? 0,
-        assignmentCount: reviewReadiness?.activeAssignmentCount ?? 0,
+        assignmentCount: reviewReadiness?.scoringMemberCount ?? 0,
         pendingCount: reviewReadiness?.pendingCount ?? 0,
         overdueCount: reviewReadiness?.overdueCount ?? 0,
         readyForSynthesis: reviewReadiness?.allReviewsSubmitted ?? false

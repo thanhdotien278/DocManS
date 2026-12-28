@@ -24,6 +24,9 @@ import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-sha
 import { ResearchProposalsService } from "../dist/apps/api/research-proposals/research-proposals.service.js";
 import { advanceApprovalSubmission, assertReadyForLeadership, closeApprovalSubmission, openApprovalSubmission, returnApprovalSubmission } from "../dist/apps/api/proposals-shared/approval-routing.js";
 
+// Số văn bản được kiểm theo tên viết tắt mặc định, không theo biến của máy.
+process.env.INSTITUTION_SHORT_NAME = "DOCMANS";
+
 let database;
 let db;
 const originalUrl = process.env.DATABASE_URL;

@@ -135,6 +135,7 @@ export type ReviewProgressCounts = {
   committeeMemberCount?: number;
   assignmentRequirementsMet?: boolean;
   scoringMemberCount?: number;
+  declinedCount?: number;
   secretaryAssigned?: boolean;
   activeAssignmentCount: number;
   submittedCount: number;

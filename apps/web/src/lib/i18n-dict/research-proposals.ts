@@ -434,6 +434,8 @@ export const EN: Record<string, string> = {
   "Nội dung nhận xét sẽ hiện ở đây khi người đánh giá gửi phiếu.": "Comments appear here when reviewers submit their forms.",
   "Chi tiết phiếu đánh giá được ẩn theo phạm vi giám sát.": "Review form details are hidden according to the oversight scope.",
   "Thành viên chấm phiếu: {count}": "Scoring members: {count}",
+  "Từ chối lời mời: {count}.": "Declined invitations: {count}.",
+  "Ẩn danh": "Anonymous",
   "Chưa có thư ký hội đồng": "No council secretary yet",
   "Còn {count} phiếu chưa gửi": "{count} forms not yet submitted",
   "Nội dung tổng hợp": "Summary content",

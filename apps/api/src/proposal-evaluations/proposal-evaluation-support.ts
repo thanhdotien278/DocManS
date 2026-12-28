@@ -419,12 +419,15 @@ export function councilRosterBlockers(roster: ReviewAssignmentRecord[], memberCo
 
 export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], reviews: ProposalReviewRecord[]) {
   const active = assignments.filter((assignment) => assignment.status === REVIEW_ASSIGNMENT_STATUS.assigned || assignment.status === REVIEW_ASSIGNMENT_STATUS.completed);
-  const scoring = active.filter((assignment) => isScoringRole(assignment.assignmentRole));
+  const invitedToScore = active.filter((assignment) => isScoringRole(assignment.assignmentRole));
+  // Chỉ người đã nhận lời mới có phiếu; người chưa trả lời hoặc từ chối vẫn chặn việc chốt ở bên dưới.
+  const scoring = invitedToScore.filter((assignment) => (assignment.invitationStatus ?? "accepted") === "accepted");
+  const unacceptedCount = invitedToScore.length - scoring.length;
   const countRole = (role: string) => new Set(active.filter((assignment) => assignment.assignmentRole === role).map((assignment) => assignment.reviewerUserId)).size;
   const reviewerCount = countRole("reviewer");
   const committeeMemberCount = countRole("committee_member");
   const established = isCouncilEstablished(active);
-  const assignmentRequirementsMet = established && scoring.length > 0 && new Set(active.map((assignment) => assignment.reviewerUserId)).size === active.length;
+  const assignmentRequirementsMet = established && scoring.length > 0 && unacceptedCount === 0 && new Set(active.map((assignment) => assignment.reviewerUserId)).size === active.length;
   const scoringIds = new Set(scoring.map((assignment) => assignment.id));
   const submitted = reviews.filter((review) => review.status === REVIEW_STATUS.submitted && scoringIds.has(review.assignmentId));
   const submittedAssignmentIds = new Set(submitted.map((review) => review.assignmentId));
@@ -434,6 +437,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
   return {
     activeAssignmentCount: active.length,
     scoringMemberCount: scoring.length,
+    declinedCount: active.filter((assignment) => assignment.invitationStatus === "declined").length,
     secretaryAssigned: active.some((assignment) => !isScoringRole(assignment.assignmentRole)),
     reviewerCount,
     committeeMemberCount,
@@ -443,6 +447,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
     overdueCount: pending.filter((assignment) => assignment.dueDate && assignment.dueDate < new Date()).length,
     readinessReasons: [
       ...(!established ? ["Hội đồng chưa được thành lập."] : []),
+      ...(unacceptedCount ? [`${unacceptedCount} người chấm chưa nhận lời hoặc đã từ chối.`] : []),
       ...(pending.length ? [`Còn ${pending.length} phiếu chưa gửi.`] : [])
     ],
     pendingReviewers: pending.map((assignment) => ({
