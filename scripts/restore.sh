@@ -12,11 +12,9 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-$PROJECT_DIR/docker-compose.prod.yml}"
 MINIO_BACKUP_IMAGE="${MINIO_BACKUP_IMAGE:-nginx:1.27-alpine}"
 if [[ -z "${ENV_FILE:-}" ]]; then
-  if [[ -f "$PROJECT_DIR/.env.prod" ]]; then
-    ENV_FILE="$PROJECT_DIR/.env.prod"
-  else
-    ENV_FILE="$PROJECT_DIR/.env.production"
-  fi
+  for ENV_FILE in "$PROJECT_DIR"/.env.prod "$PROJECT_DIR"/.env.production "$PROJECT_DIR"/.env; do
+    [[ -f "$ENV_FILE" ]] && break
+  done
 fi
 SOURCE="${1:?Cách dùng: $0 <thư mục backup>}"
 SOURCE="$(cd "$SOURCE" && pwd)"
@@ -24,9 +22,6 @@ SOURCE="$(cd "$SOURCE" && pwd)"
 log() { echo "[$(date '+%F %T')] $*"; }
 
 [[ -f "$ENV_FILE" ]] || { log "Không tìm thấy $ENV_FILE"; exit 1; }
-set -a; source "$ENV_FILE"; set +a
-POSTGRES_USER="${POSTGRES_USER:-docmansystem}"
-POSTGRES_DB="${POSTGRES_DB:-docmansystem}"
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 
 log "Kiểm tra checksum..."
@@ -34,6 +29,12 @@ log "Kiểm tra checksum..."
 
 read -r -p "Ghi đè dữ liệu hiện tại bằng bản $SOURCE? Gõ 'KHOI PHUC' để tiếp tục: " answer
 [[ "$answer" == "KHOI PHUC" ]] || { log "Đã huỷ."; exit 1; }
+
+# Giữ chung khoá với deploy-may29.sh để cron không khởi động lại ứng dụng giữa lúc khôi phục.
+if command -v flock >/dev/null; then
+  exec 9>/tmp/docmans-deploy.lock
+  flock -n 9 || { log "Đang có tiến trình deploy chạy, thử lại sau ít phút."; exit 1; }
+fi
 
 if [[ "${SKIP_SAFETY_BACKUP:-}" != "1" ]]; then
   log "Sao lưu dữ liệu hiện tại trước khi ghi đè..."
@@ -43,24 +44,35 @@ if [[ "${SKIP_SAFETY_BACKUP:-}" != "1" ]]; then
   }
 fi
 
-log "Dừng ứng dụng và đảm bảo postgres đang chạy..."
-compose stop cloudflared nginx web api || true
-compose up -d --wait postgres
+trap 'log "LỖI: khôi phục CHƯA xong, không mở lại ứng dụng khi dữ liệu còn dở. Sửa lỗi rồi chạy lại với SKIP_SAFETY_BACKUP=1; bản sao dữ liệu cũ (nếu đã tạo) nằm trong thư mục backup."' ERR
 
-log "Khôi phục PostgreSQL (drop schema + nạp lại trong cùng một transaction)..."
+log "Dừng ứng dụng và đảm bảo postgres, minio đang chạy..."
+compose stop cloudflared nginx web api || true
+# Máy chủ mới chưa có container minio: phải tạo trước khi đụng vào cơ sở dữ liệu.
+compose up -d --wait postgres minio
+MINIO_CONTAINER="$(compose ps -q minio)"
+[[ -n "$MINIO_CONTAINER" ]] || { log "Không khởi động được minio"; exit 1; }
+
+log "Khôi phục PostgreSQL (xoá schema + nạp lại trong cùng một transaction)..."
 compose exec -T postgres sh -c 'set -e
   trap "rm -f /tmp/restore.sql /tmp/restore-body.sql" EXIT
   pg_restore --no-owner --no-acl -f /tmp/restore-body.sql
   {
-    echo "DROP SCHEMA IF EXISTS public CASCADE;"
-    echo "CREATE SCHEMA public;"
+    # Bản sao chứa mọi schema, nên phải xoá hết schema hiện có chứ không riêng public.
+    cat <<"SQL"
+DO $do$ DECLARE s text; BEGIN
+  FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ $r$^pg_$r$ AND nspname <> $r$information_schema$r$ LOOP
+    EXECUTE format($f$DROP SCHEMA %I CASCADE$f$, s);
+  END LOOP;
+END $do$;
+CREATE SCHEMA public;
+SQL
     cat /tmp/restore-body.sql
   } > /tmp/restore.sql
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 --single-transaction -q -f /tmp/restore.sql' < "$SOURCE/postgres.dump"
 
 log "Khôi phục MinIO..."
 compose stop minio
-MINIO_CONTAINER="$(compose ps -aq minio)"
 docker run --rm --volumes-from "$MINIO_CONTAINER" -v "$SOURCE":/backup:ro "$MINIO_BACKUP_IMAGE" sh -c 'set -e
   rm -rf /data/.restore && mkdir /data/.restore
   tar -xzf /backup/minio-data.tar.gz -C /data/.restore

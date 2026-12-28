@@ -417,14 +417,29 @@ export function councilRosterBlockers(roster: ReviewAssignmentRecord[], memberCo
   return blockers;
 }
 
+// Người được mời nhưng chưa nhận lời (hoặc đã từ chối) chưa có phiếu.
+export function hasAcceptedInvitation(assignment: { invitationStatus?: string }) {
+  return (assignment.invitationStatus ?? "accepted") === "accepted";
+}
+
+// Sự kiện trong vòng đánh giá giấu người thực hiện để không lộ người chấm hay thư ký. Chốt tổng hợp chỉ cán bộ quản lý làm được nên hiện tên.
+export function hidesHistoryActor(event: { fromStatus: string; toStatus: string; snapshot?: unknown }) {
+  const kind = (event.snapshot as { kind?: string } | null | undefined)?.kind;
+  if (kind === "evaluation_summary_finalized") return false;
+  return kind === "review_submitted" || (event.fromStatus === "under_review" && event.toStatus === "under_review");
+}
+
 export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], reviews: ProposalReviewRecord[]) {
   const active = assignments.filter((assignment) => assignment.status === REVIEW_ASSIGNMENT_STATUS.assigned || assignment.status === REVIEW_ASSIGNMENT_STATUS.completed);
-  const scoring = active.filter((assignment) => isScoringRole(assignment.assignmentRole));
+  const invitedToScore = active.filter((assignment) => isScoringRole(assignment.assignmentRole));
+  // Chỉ người đã nhận lời mới có phiếu; người chưa trả lời hoặc từ chối vẫn chặn việc chốt ở bên dưới.
+  const scoring = invitedToScore.filter(hasAcceptedInvitation);
+  const unacceptedCount = invitedToScore.length - scoring.length;
   const countRole = (role: string) => new Set(active.filter((assignment) => assignment.assignmentRole === role).map((assignment) => assignment.reviewerUserId)).size;
   const reviewerCount = countRole("reviewer");
   const committeeMemberCount = countRole("committee_member");
   const established = isCouncilEstablished(active);
-  const assignmentRequirementsMet = established && scoring.length > 0 && new Set(active.map((assignment) => assignment.reviewerUserId)).size === active.length;
+  const assignmentRequirementsMet = established && scoring.length > 0 && unacceptedCount === 0 && new Set(active.map((assignment) => assignment.reviewerUserId)).size === active.length;
   const scoringIds = new Set(scoring.map((assignment) => assignment.id));
   const submitted = reviews.filter((review) => review.status === REVIEW_STATUS.submitted && scoringIds.has(review.assignmentId));
   const submittedAssignmentIds = new Set(submitted.map((review) => review.assignmentId));
@@ -435,6 +450,8 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
     activeAssignmentCount: active.length,
     councilEstablished: established,
     scoringMemberCount: scoring.length,
+    unacceptedCount,
+    declinedCount: active.filter((assignment) => assignment.invitationStatus === "declined").length,
     secretaryAssigned: active.some((assignment) => !isScoringRole(assignment.assignmentRole)),
     reviewerCount,
     committeeMemberCount,
@@ -444,6 +461,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
     overdueCount: pending.filter((assignment) => assignment.dueDate && assignment.dueDate < new Date()).length,
     readinessReasons: [
       ...(!established ? ["Hội đồng chưa được thành lập."] : []),
+      ...(unacceptedCount ? [`${unacceptedCount} người chấm chưa nhận lời hoặc đã từ chối.`] : []),
       ...(pending.length ? [`Còn ${pending.length} phiếu chưa gửi.`] : [])
     ],
     pendingReviewers: pending.map((assignment) => ({

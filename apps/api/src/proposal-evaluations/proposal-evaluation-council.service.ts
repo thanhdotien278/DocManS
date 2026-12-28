@@ -29,6 +29,7 @@ import {
   assertScientificManagementScope,
   councilRosterBlockers,
   filterCurrentRoundAssignments,
+  hasAcceptedInvitation,
   findCurrentSubmissionEvidence,
   findEvaluationProposal,
   isCouncilEstablished,
@@ -303,7 +304,7 @@ export class ProposalEvaluationCouncilService {
     const evidence = await findCurrentSubmissionEvidence(this.prisma, proposal);
     const roster = await this.currentRoster(proposal, evidence.eventId);
     if (!roster.some((row) => row.id === access.assignmentId)) throw new ForbiddenException({ code: "STALE_ASSIGNMENT_CONTEXT", message: "Phân công không còn gắn với phiên bản nộp hiện tại của hồ sơ." });
-    const scoringIds = roster.filter((row) => isScoringRole(row.assignmentRole)).map((row) => row.id);
+    const scoringIds = roster.filter((row) => isScoringRole(row.assignmentRole) && hasAcceptedInvitation(row)).map((row) => row.id);
     const submitted = (await this.prisma.proposalReview.findMany({
       where: { proposalId, submissionEventId: evidence.eventId, status: REVIEW_STATUS.submitted, assignmentId: { in: scoringIds } },
       orderBy: { submittedAt: "asc" }

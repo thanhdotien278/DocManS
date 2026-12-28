@@ -30,7 +30,7 @@ const EXTERNAL_LABELS: Record<string, string> = { "/my-proposals": "Hồ sơ tô
 const ADMIN_GROUPS: Array<{ id: string; label: string; hrefs: string[] }> = [
   { id: "overview", label: "Tổng quan", hrefs: ["/dashboard"] },
   { id: "accounts", label: "Tài khoản & Tổ chức", hrefs: ["/users", "/registration-requests", "/roles", "/units", "/researcher-profiles"] },
-  { id: "system", label: "Hệ thống & Tài nguyên", hrefs: ["/catalogs", "/system-settings", "/system-logs", "/documents"] }
+  { id: "system", label: "Hệ thống & Tài nguyên", hrefs: ["/catalogs", "/system-settings", "/documents"] }
 ];
 
 const WORKSPACE_GROUPS: Array<{ id: string; label: string; hrefs: string[] }> = [

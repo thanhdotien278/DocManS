@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MailService } from "../dist/apps/api/notifications/mail.service.js";
+
+// Tên đơn vị được đọc lúc nạp module, nên đặt trước khi import để biến của máy không lọt vào.
+Object.assign(process.env, { INSTITUTION_NAME: "DocManS Research Institute", INSTITUTION_OFFICE_NAME: "Research Management Office" });
+const { MailService } = await import("../dist/apps/api/notifications/mail.service.js");
 
 const SUBJECT = "Research Management Office - DocManS Research Institute: Kích hoạt tài khoản";
 const URL_WITH_AMP = "https://rtms.example.vn/password-reset?mode=activation&token=abc123";

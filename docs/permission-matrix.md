@@ -9,8 +9,8 @@
 > `tuan/DocManS`, chưa merge vào `DocManS`). Khi mâu thuẫn, mục 7 của file này thắng.
 >
 > Các tài liệu liên quan trong `docs/` đã được đồng bộ sang mô hình 10 vai trò ngày
-> 18/10/2026. Code và seed trên nhánh `main` đã có đủ 10 mã vai trò, nhưng PGĐ-KH, PP,
-> TB chưa có quyền nghiệp vụ (xem [`development/auth-seed-users.md`](development/auth-seed-users.md)).
+> 18/10/2026. Code và seed trên nhánh `main` đã có đủ 10 mã vai trò, và PGĐ-KH, PP,
+> TB đã được cấp quyền theo mục 7 (xem [`development/auth-seed-users.md`](development/auth-seed-users.md)).
 >
 > **Cập nhật 17/11/2026 — D-045, vai trò thứ 11 `STUDENT_USER` (SV).** SV chỉ dùng phân hệ Sinh viên
 > NCKH; mục "Sinh viên NCKH" cuối file là nguồn chuẩn cho phân hệ này và thay mô hình "giảng viên
@@ -223,7 +223,7 @@ never grants an action by itself.
 
 | State Rule | Authorization Meaning |
 | --- | --- |
-| Draft | Proposal draft content may be created or updated only by its current PI (any role except QT/NNB); no team member, secretary, delegate or manager edits or submits it. |
+| Draft | Proposal draft content may be created or updated only by its current PI (any role except QT/NNB); a `TOPIC_SECRETARY` may edit only the summary (also in *Needs supplement*) and upload attachments; no one else edits, and only the PI submits. |
 | Open intake | Intake periods created/opened/closed by TP or CV; visible to every role except QT and NNB. TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó làm CV phụ trách của đợt (D-038). |
 | Closed intake | New submissions are blocked; read access is unchanged. |
 | Submitted | Locked from draft edits; hệ thống áp dụng CV phụ trách của đợt tiếp nhận cho hồ sơ (D-038); "Chưa có người phụ trách" chỉ còn khi TP/TB thu hồi CV mà chưa giao lại. |
@@ -414,8 +414,8 @@ means the signer from §7.4. Missing or denied cells are explicit `None`.
 | User, role, organization administration | Manage | None | None | None | None | None | Platform scope | Any | Yes |
 | Shared catalogs and configuration | Manage | Read | Read | Read where needed | Read where needed | Read where needed | Platform scope | Any | Yes for changes |
 | Proposal intake period management | None | TP, CV: Manage; TB, PP: Read | Read open periods | Read applicable | None | None | Academy-wide | Draft, open intake, closed intake | Yes |
-| Proposal draft creation and editing | None | No create/edit from management role; TP reads drafts Academy-wide (decision 2026-11-13) | None from management role | Create/Update own (any role except QT/NNB) | None | None | Own proposal scope | Draft | Yes |
-| Proposal attachment upload/view/download | None | Read (TP/TB/PP, CV³) | Read (GĐ/PGĐ-KH², PGĐ-TD) | Create/Read own | Secretary: Create/Read; Member: Read | Read assigned | Record-level scope | Draft, needs supplement, under review | Yes for important file actions |
+| Proposal draft creation and editing | None | No create/edit from management role; TP reads drafts Academy-wide (decision 2026-11-13) | None from management role | Create/Update own (any role except QT/NNB) | Secretary: summary only; Member: None | None | Own proposal scope | Draft | Yes |
+| Proposal attachment upload/view/download | None | Read (TP/TB/PP, CV³); council minutes: not PP | Read (GĐ/PGĐ-KH², PGĐ-TD); council minutes: GĐ only | Create/Read own | Secretary: Create/Read; Member: Read | Read assigned | Record-level scope | Draft, needs supplement, under review | Yes for important file actions |
 | Proposal formal submission | None | None | None | Submit own | None | None | Own proposal scope | Draft, open intake | Yes |
 | Proposal completeness review | None | TB, CV³: Review | None | Read own | Read if participating | None | Assigned officer scope | Submitted, resubmitted | Yes |
 | Supplement request | None | TB, CV³: Submit request | None | Read/respond | Read if participating | None | Assigned officer scope | Submitted, needs supplement | Yes |
@@ -425,7 +425,7 @@ means the signer from §7.4. Missing or denied cells are explicit `None`.
 | Evaluation consolidation / Trình kết quả | None | TP, TB, CV³: Review/Update/Submit | Monitor progress | None | None | Council secretary: synthesis/minutes (note 6) | Conflict policy | Under review | Yes |
 | Approval/rejection of topic and funding | None | Route only (TB → TP) | GĐ only: Approve/Reject | Read result | Read result if participating | None | Conflict policy | Ready for approval | Yes |
 | Council / IRB / acceptance establishment | None | Draft and route | GĐ or PGĐ-KH: Sign | None | None | IRB member comments, IRB secretary drafts conclusion | IRB assignment scope | State-dependent | Yes |
-| Ethics dossier & IRB review (Epic 22) | Configure `council_formation.IRB` (`memberCount` 5–15, default 5; `enforced: true`, allowed formation roles; default TP, TB) | Formation roles (default TP, TB; assigned CV³ if ticked, no project-member conflict unless D-041 `manage`): draft, invite/revoke (reason required), submit `IRB_COUNCIL`; TP, TB, CV³: `ethics-dossier.request-supplement` (`submitted` pre-formation, mandatory reason & future deadline), `irb-council.submit-certificate` (when finalized conclusion is `approved`) | GĐ or PGĐ-KH (not project member, not IRB member): Sign/Return/Reject `IRB_COUNCIL` at `LEADERSHIP`; Sign/Return `IRB_CERTIFICATE` at `LEADERSHIP` (return creates conclusion `revision + 1` for secretary; PGĐ-TD never signs or reads ethics dossier) | Create/Edit/Submit/Resubmit `ethics-dossier` (6 sections + required files, PI alone ticks commitment; resubmission resets commitment, increments `version`, pins prior files); read certificate & export `.docx` | Topic secretary: edit sections 1–5; Topic member: read dossier/certificate; `irb-rejected` blocks `acceptance-dossier.submit` (`ETHICS_IRB_REJECTED`) until a new round certificate is issued | Active account with scientific CV (never QT, never project member, 1 seat/person): `respond` (`accept`/`decline` with reason). Before establishment only project title/code, role, planned date & inviter are visible. After establishment & `accepted`: read ethics dossier/files (PP/PGĐ-TD/invited/declined/revoked denied); `council_chair`/`reviewer`/`committee_member` send immutable `IrbReview` (no scoring; `council_secretary` blocked 403); `council_secretary` finalizes `IrbConclusion` once all `reviewer`s submitted (DB triggers lock submitted reviews & finalized conclusions) | Unit/assigned officer scope; Academy-wide for TP/TB/GĐ/PGĐ-KH; IRB seat scope across units | Ethics: `draft \| submitted \| supplement_requested`; IRB council: `draft → in_approval → established` (`superseded` on `rejected` resubmit); Conclusion: `draft → finalized`; Certificate issued once per approved round | Yes (audit + `ProjectHistory` + DB triggers) |
+| Ethics dossier & IRB review (Epic 22) | Configure `council_formation.IRB` (`memberCount` 5–15, default 5; `enforced: true`, allowed formation roles; default TP, TB) | Formation roles (default TP, TB; assigned CV³ if ticked, no project-member conflict unless D-041 `manage`): draft, invite/revoke (reason required), submit `IRB_COUNCIL`; TP, TB, CV³: `ethics-dossier.request-supplement` (`submitted` pre-formation, mandatory reason & future deadline), `irb-council.submit-certificate` (when finalized conclusion is `approved`) | GĐ or PGĐ-KH (not project member, not IRB member): Sign/Return/Reject `IRB_COUNCIL` at `LEADERSHIP`; Sign/Return `IRB_CERTIFICATE` at `LEADERSHIP` (return creates conclusion `revision + 1` for secretary; PGĐ-TD never signs or reads ethics dossier) | Create/Edit/Submit/Resubmit `ethics-dossier` (6 sections + required files, PI alone ticks commitment; resubmission resets commitment, increments `version`, pins prior files); read certificate & export `.docx` | Topic secretary: edit sections 1–5; Topic member: read dossier/certificate; `irb-rejected` blocks `acceptance-dossier.submit` (`ETHICS_IRB_REJECTED`) until a new round certificate is issued | Active account with scientific CV (never QT, never project member, 1 seat/person): `respond` (`accept`/`decline` with reason). Before establishment only project title/code, role, planned date & inviter are visible. After establishment & `accepted`: read ethics dossier/files (PP/PGĐ-TD/invited/declined/revoked denied); `council_chair`/`reviewer`/`committee_member` send immutable `IrbReview` (no scoring; `council_secretary` blocked 403); `council_secretary` finalizes `IrbConclusion` once all `reviewer`s submitted (DB triggers lock submitted reviews & finalized conclusions) | Assigned officer scope; Academy-wide for TP/TB/GĐ/PGĐ-KH; IRB seat scope across units | Ethics: `draft \| submitted \| supplement_requested`; IRB council: `draft → in_approval → established` (`superseded` on `rejected` resubmit); Conclusion: `draft → finalized`; Certificate issued once per approved round | Yes (audit + `ProjectHistory` + DB triggers) |
 | Approved project creation and setup | None | CV³: Create/Setup; TP/TB assign officer | Read | Read own | Read if participating | None | Academy-wide | Approved | Yes |
 | Milestone/checkpoint management | None | CV³: Manage | Read | Read/Update own allowed items | Member: update own milestone progress | None | Participation scope | Active project | Yes for changes |
 | Progress report submission | None | Read | Read | Submit own | Contribution only | None | Own topic scope | Waiting report, active project | Yes |
@@ -438,7 +438,7 @@ means the signer from §7.4. Missing or denied cells are explicit `None`.
 | Liquidation | None | CV³: Draft; route | GĐ only: Sign | Read | Read | None | Assigned officer scope | Completed. CV enters thu hồi (recovered) ≤ ΣDisbursement; GĐ signs only when quyết toán + thu hồi = ΣDisbursement; signing freezes the figures and allocates the number `n/BBTL-<INSTITUTION_SHORT_NAME>/năm`. | Yes |
 | Task creation and assignment | None | Create/Assign within scope | None | Create in own topic scope | None unless explicitly assigned | None | Task / linked record scope, conflict policy | Task states | Yes |
 | Task status/progress update | None | Update scoped | Read | Update own/assigned | Update assigned | None | Task assignee/collaborator scope | Task states | Yes |
-| Workflow history/timeline view | Audit/View History | Scoped | Scoped | None (two-way anonymity) | Read participating | None (two-way anonymity) | Same as source record | Any | No for read |
+| Workflow history/timeline view | Audit/View History | Scoped | Scoped | Read own, reviewer names hidden | Read participating | None (two-way anonymity) | Same as source record | Any | No for read |
 | Audit log search/view | Audit/View History | If authorized | If authorized | None | None | None | Platform scope | Any | No for read |
 | Notifications | Manage templates | Read own; trigger by workflow | Read own | Read own | Read own | Read own | User-specific scope | Any | No for read |
 | Dashboard view / Excel export | None | Scoped dashboard | GĐ, PGĐ-KH: authority dashboard; PGĐ-TD: aggregate⁷ | Own dashboard | Own dashboard | Own dashboard | Role and data scope | Any | Yes for export |
@@ -495,9 +495,9 @@ Module tables use the same column groups as §8. Where a module row and §7 disa
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Create/update/open/close intake period (TP mở đợt chưa có CV thì bị chặn; CV mở thì hệ thống gán chính CV đó, D-038) | None | TP, CV | None | None | None | None | Academy-wide | Draft, open intake | Yes | FR9, Story 2.1 |
 | List open intake periods | None | Read | Read | Read applicable (not NNB) | None | None | Academy-wide | Open intake | No | FR9, Story 2.1 |
-| Create/update proposal draft | None | None from management role | None from management role | Own (any role except QT/NNB) | None | None | Own proposal scope | Open intake, draft | Yes | FR10, FR11, Story 2.2 |
+| Create/update proposal draft | None | None from management role | None from management role | Own (any role except QT/NNB) | Secretary: summary only; Member: None | None | Own proposal scope | Open intake, draft | Yes | FR10, FR11, Story 2.2 |
 | Upload proposal attachment | None | None | None | Create own | Secretary: Create; Member: None | None | Proposal relationship scope | Draft, needs supplement | Yes | FR12, FR36, Story 2.3 |
-| View/download proposal attachment | None | TP/TB/PP, CV³ | GĐ/PGĐ-KH², PGĐ-TD | Read own | Read if participating | Read assigned⁵ | Record-level scope | Any allowed state | Yes for important downloads | FR12, FR36, Story 2.3 |
+| View/download proposal attachment | None | TP/TB/PP, CV³ | GĐ/PGĐ-KH², PGĐ-TD | Read own | Read if participating | Read assigned⁵ | Record-level scope; council minutes (`COUNCIL_MINUTES`): only TP, TB, GĐ, assigned CV³ and the council secretary, none of them a participant | Any allowed state | Yes for important downloads | FR12, FR36, Story 2.3 |
 | Check submission readiness | None | None | None | Read own | Read if participating | None | Own proposal scope | Draft | No | FR13, Story 2.3 |
 | Submit proposal formally | None | None | None | Submit own | None | None | Own proposal scope; omit the submit section for non-PI viewers | Draft, open intake | Yes | FR14, FR22, Story 2.4 |
 | Áp dụng CV của đợt cho hồ sơ nộp | System | TP: đổi CV cả đợt hoặc từng hồ sơ; TB: giao/chuyển/thu hồi theo hồ sơ | None | None | None | None | Đợt tiếp nhận của hồ sơ | Submitted, resubmitted | Yes | D-038 |
@@ -653,7 +653,7 @@ Không có quyền mới: danh sách chỉ chứa việc mà người gọi đã
 - CV never operates on proposals/projects assigned to another CV.
 - No tờ trình skips a step; TB/TP never review a tờ trình they authored.
 - Reviewers never see the record's action log. The PI sees the action log of their own record with reviewer identities hidden.
-- Users must not see cross-unit proposal data unless explicitly permitted.
+- Organization units never grant or block access to a record (§5).
 - Reviewers, council and IRB members must not access unassigned records.
 - Officer, reviewer, council or IRB assignment is denied when the candidate is PI,
   participant, `TOPIC_SECRETARY` or another excluded role on the same record. Ngoại lệ D-038:
@@ -700,8 +700,8 @@ Không có quyền mới: danh sách chỉ chứa việc mà người gọi đã
 
 - This file is the source of truth for permission implementation; §7 wins on conflict.
 - The ten system role codes are those in §2 (`packages/permissions/src/system-roles.js`
-  on `tuan/DocManS`). The `main` branch has all ten codes; PGĐ-KH, PP and TB have
-  no business permissions yet. An eleventh code, `STUDENT_USER`, was added
+  on `tuan/DocManS`). The `main` branch has all ten codes, and PGĐ-KH, PP and TB have
+  the permissions in §7. An eleventh code, `STUDENT_USER`, was added
   on 2026-11-17 for Sinh viên NCKH only (D-045).
 - Backend policies combine system role, record relationship, assignment,
   workflow state, tờ trình step, and conflict policy.

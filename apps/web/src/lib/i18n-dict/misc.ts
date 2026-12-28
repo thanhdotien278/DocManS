@@ -162,6 +162,7 @@ export const EN: Record<string, string> = {
   "Không có quyền truy cập trang báo cáo": "No access to the reports page",
   "Tài khoản hiện tại không thuộc nhóm Ban Giám đốc, Phòng KHQS hoặc Ban QLKH.": "The current account does not belong to the Board of Directors, the Military Science Office or the Research Management Board.",
   "Trang đợt tiếp nhận dành cho cán bộ quản lý nghiên cứu.": "The intake period page is for research management officers.",
+  "Trang quản trị tài khoản dành cho quản trị viên hệ thống.": "The account administration page is for system administrators.",
   "Phân hệ Báo cáo đề tài": "Project reports module",
   "Báo cáo Kinh phí đề tài": "Project Funding Report",
   "Báo cáo Tình hình Thực hiện & Tiến độ": "Implementation Status & Progress Report",

@@ -13,7 +13,6 @@ import {
   Files,
   FolderKanban,
   GraduationCap,
-  History,
   LayoutDashboard,
   Presentation,
   Settings2,
@@ -382,7 +381,6 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/units", label: "Đơn vị", icon: Building2 },
     { href: "/catalogs", label: "Danh mục", icon: BookCopy },
     { href: "/system-settings", label: "Cấu hình hệ thống", icon: Settings2 },
-    { href: "/system-logs", label: "Nhật ký hệ thống", icon: History },
     { href: "/documents", label: "Văn bản & Biểu mẫu", icon: BookOpen }
   ],
   RESEARCH_OVERSIGHT_AUTHORITY: [
