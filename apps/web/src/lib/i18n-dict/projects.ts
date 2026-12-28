@@ -755,5 +755,6 @@ export const EN: Record<string, string> = {
   "Đã nhập thành công {count} đề tài các năm trước.": "Successfully imported {count} historical projects.",
   "Đã lưu đề tài \"{title}\".": "Saved historical project \"{title}\".",
   "Đã đính kèm tệp hồ sơ lưu trữ.": "Historical archive file attached.",
-  "Đề tài đã lưu nhưng chưa tải được tệp đính kèm:": "Project saved, but failed to upload archive attachment:"
+  "Đề tài đã lưu nhưng chưa tải được tệp đính kèm:": "Project saved, but failed to upload archive attachment:",
+  "Thu gọn": "Show less",
 };

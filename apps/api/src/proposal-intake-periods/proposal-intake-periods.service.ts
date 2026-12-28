@@ -6,7 +6,6 @@ import { AuditLogService } from "../auth/audit-log.service.js";
 import type { SafeUserContext } from "../auth/auth.types.js";
 import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import {
-  assertHasOrganizationScope,
   assertCanManageIntakePeriods,
   intakeAppliesToUser,
   isIntakeOpenForSubmission,
@@ -144,8 +143,7 @@ export class ProposalIntakePeriodsService {
 
   async options(actor: SafeUserContext) {
     if (!isResearchManagement(actor) && !isInternalResearcherEligible(actor)) throw new ForbiddenException();
-    const ids = actor.organizationScopes.map((s) => s.id);
-    return { canCreate: isResearchManagement(actor), canChooseOfficer: isResearchManagementHead(actor), organizationUnits: await this.prisma.organizationUnit.findMany({ where: { id: { in: ids }, status: "active" }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }) };
+    return { canCreate: isResearchManagement(actor), canChooseOfficer: isResearchManagementHead(actor), organizationUnits: await this.prisma.organizationUnit.findMany({ where: { status: "active", code: { not: "EXT" } }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }) };
   }
 
   private officerCandidateWhere() {
@@ -189,10 +187,9 @@ export class ProposalIntakePeriodsService {
     return moved;
   }
 
-  private async readUnits(actor: SafeUserContext, value: unknown) {
+  private async readUnits(value: unknown) {
     if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim()) || new Set(value).size !== value.length) throw new BadRequestException({ message: "Phạm vi đơn vị không hợp lệ." });
-    for (const id of value as string[]) assertHasOrganizationScope(actor, id);
-    if (await this.prisma.organizationUnit.count({ where: { id: { in: value as string[] }, status: "active" } }) !== value.length) throw new BadRequestException({ message: "Đơn vị không còn hoạt động." });
+    if (await this.prisma.organizationUnit.count({ where: { id: { in: value as string[] }, status: "active", code: { not: "EXT" } } }) !== value.length) throw new BadRequestException({ message: "Đơn vị không còn hoạt động." });
     return value as string[];
   }
 
@@ -209,7 +206,6 @@ export class ProposalIntakePeriodsService {
 
     if (isResearchManagement(actor)) {
       return records
-        .filter((record) => intakeAppliesToUser(record, actor))
         .filter((record) => !statusFilter || this.effectiveStatus(record) === statusFilter || record.status === statusFilter)
         .map((record) => this.toResponse(record, actor));
     }
@@ -227,9 +223,7 @@ export class ProposalIntakePeriodsService {
     if (!this.transactional) return this.mutate("create-proposal-intake-period", actor, null, undefined, (s, a) => s.createPeriod(a, input, files));
     assertCanManageIntakePeriods(actor);
     const applicableOrganizationUnitId = readOptionalText(input.applicableOrganizationUnitId, "applicableOrganizationUnitId", 80);
-    if (applicableOrganizationUnitId) {
-      assertHasOrganizationScope(actor, applicableOrganizationUnitId);
-    }
+    if (applicableOrganizationUnitId) await this.readUnits([applicableOrganizationUnitId]);
 
     const startsAt = readDate(input.startsAt, "startsAt");
     const endsAt = readDate(input.endsAt, "endsAt");
@@ -248,7 +242,7 @@ export class ProposalIntakePeriodsService {
         endsAt,
         status: "draft",
         applicableOrganizationUnitId,
-        applicableOrganizationUnitIds: await this.readUnits(actor, input.applicableOrganizationUnitIds ?? []),
+        applicableOrganizationUnitIds: await this.readUnits(input.applicableOrganizationUnitIds ?? []),
         requiredPackage,
         ...(responsibleOfficerUserId ? { responsibleOfficerUserId, responsibleOfficerAssignedById: actor.id, responsibleOfficerAssignedAt: new Date() } : {})
       },
@@ -273,13 +267,12 @@ export class ProposalIntakePeriodsService {
     assertCanManageIntakePeriods(actor);
 
     const existing = await this.findPeriod(periodId);
-    this.assertIntakeScope(actor, existing);
     if (existing.status === "closed") throw new BadRequestException({ message: "Đợt đã đóng không được chỉnh sửa." });
     const data: Record<string, unknown> = {};
     const oldOfficerUserId = existing.responsibleOfficerUserId ?? null;
     const newOfficerUserId = await this.readResponsibleOfficer(actor, input.responsibleOfficerUserId, oldOfficerUserId, existing.status);
     if (newOfficerUserId !== undefined) Object.assign(data, { responsibleOfficerUserId: newOfficerUserId, responsibleOfficerAssignedById: newOfficerUserId ? actor.id : null, responsibleOfficerAssignedAt: newOfficerUserId ? new Date() : null });
-    if (input.applicableOrganizationUnitIds !== undefined) { data.applicableOrganizationUnitIds = await this.readUnits(actor, input.applicableOrganizationUnitIds); data.applicableOrganizationUnitId = null; }
+    if (input.applicableOrganizationUnitIds !== undefined) { data.applicableOrganizationUnitIds = await this.readUnits(input.applicableOrganizationUnitIds); data.applicableOrganizationUnitId = null; }
 
     if (input.code !== undefined) {
       data.code = readCode(input.code, "code");
@@ -298,9 +291,7 @@ export class ProposalIntakePeriodsService {
     }
     if (input.applicableOrganizationUnitId !== undefined) {
       const applicableOrganizationUnitId = readOptionalText(input.applicableOrganizationUnitId, "applicableOrganizationUnitId", 80);
-      if (applicableOrganizationUnitId) {
-        assertHasOrganizationScope(actor, applicableOrganizationUnitId);
-      }
+      if (applicableOrganizationUnitId) await this.readUnits([applicableOrganizationUnitId]);
       data.applicableOrganizationUnitId = applicableOrganizationUnitId ?? null;
     }
     if (input.requiredPackage !== undefined) {
@@ -347,7 +338,6 @@ export class ProposalIntakePeriodsService {
     if (!this.transactional) return this.mutate("open-proposal-intake-period", actor, periodId, input.contextVersion, (s, a) => s.openPeriod(a, periodId, input));
     assertCanManageIntakePeriods(actor);
     const existing = await this.findPeriod(periodId);
-    this.assertIntakeScope(actor, existing);
     if (existing.status === "closed" || existing.endsAt <= new Date()) throw new BadRequestException({ message: "Không thể mở đợt đã đóng hoặc hết hạn." });
     if (existing.status === "open") throw new BadRequestException({ message: "Đợt tiếp nhận đang mở." });
     assertDateRange(existing.startsAt, existing.endsAt);
@@ -394,7 +384,6 @@ export class ProposalIntakePeriodsService {
     if (!this.transactional) return this.mutate("close-proposal-intake-period", actor, periodId, input.contextVersion, (s, a) => s.closePeriod(a, periodId, input));
     assertCanManageIntakePeriods(actor);
     const existing = await this.findPeriod(periodId);
-    this.assertIntakeScope(actor, existing);
 
     if (existing.status !== "open") throw new BadRequestException({ message: "Chỉ đợt đang mở mới được đóng." });
     const period = (await this.prisma.proposalIntakePeriod.update({
@@ -436,12 +425,6 @@ export class ProposalIntakePeriodsService {
     }
 
     return period;
-  }
-
-  private assertIntakeScope(actor: SafeUserContext, period: IntakePeriodRecord) {
-    if (!intakeAppliesToUser(period, actor)) {
-      throw new ForbiddenException({ message: "Không có quyền thao tác trong phạm vi đơn vị này." });
-    }
   }
 
   private auditReason(before: IntakePeriodRecord | null, after: IntakePeriodRecord) {

@@ -382,8 +382,14 @@ accessible dialogs. Separate project-state badges from overdue/report/request fl
 Never offer generic status edits or direct changes to approved controlled fields.
 No TP/TB/CV approval control for adjustments or extensions exists; only the BGĐ signature applies the change.
 
-## Hai theme giao diện
+## Ba theme giao diện
 
 QT chọn tại Cấu hình hệ thống (`/system-settings`, tham số `ui_theme`, hỗ trợ xem trước trực tiếp trước khi lưu); mặc định là giao diện hiện tại (`classic`, điều hướng ngang 2 hàng).
 Theme "Học viện Tinh lọc (Bản A)" (`institutional`) giữ nguyên header thể chế trên cùng (`68px`, `#0E442A`, logo, VI/EN, chuông, tài khoản) kết hợp sidebar dọc bên trái `266px` nền `#0B3822` thu gọn được (`getInstitutionalNavigation` trong `apps/web/src/lib/navigation.ts`, phân nhóm đủ 11 vai trò), cỡ chữ nền `15.5px` với `Be Vietnam Pro` và `JetBrains Mono`.
 Ba màn hình trọng tâm được tối ưu cho tác nghiệp: Dashboard ưu tiên tab "Việc cần xử lý", cảnh báo quá hạn và pipeline 5 giai đoạn bấm lọc trực tiếp; Hồ sơ đề xuất có chip lọc nhanh, đồng bộ bộ lọc lên URL, lọc đợt/sắp xếp và phím tắt `/`; Chi tiết hồ sơ có stepper 6 bước, phân mục tab và cột phải sticky giữ nguyên kiểm soát quyền theo capability. Quy tắc nằm cuối `apps/web/src/app/globals.css` dưới `:root[data-theme="institutional"]`.
+
+Theme "Bản A mở rộng (Workbench)" (`workbench`) là biến thể của Bản A: `<html data-theme="institutional" data-theme-variant="workbench">`, dùng lại toàn bộ khung Bản A. CSS riêng nằm trong `apps/web/src/app/workbench-theme.css` (mọi quy tắc phải nằm trong khối biến thể), nguồn thiết kế là `design-workbench/`. Khác Bản A:
+- Lời mời, hàng chờ phản biện và hàng chờ quyết định hiển thị dạng danh sách dòng (`.inst-rows`); "Đã quyết định" hiện 5 dòng gần nhất.
+- Tờ trình: mỗi tờ một thẻ, thanh 4 bước (`.inst-stepper.is-4`) và diễn biến dọc (`.inst-timeline-steps`); hỏi xác nhận trước khi chuyển hoặc trả lại.
+- Chấm phiếu và quyết định: tệp hiển thị bằng ô tệp (`AttachmentList`), form quyết định chia ba nhóm, xác nhận bằng hộp thoại của ứng dụng.
+- Chi tiết hồ sơ: quyết định nằm ở tab "Tổng quan & Quyết định"; "Việc của bạn" nêu đúng phiếu chờ chấm và tờ trình chờ xử lý; người chưa được mở quyền thấy lời giải thích thay cho lỗi chung.

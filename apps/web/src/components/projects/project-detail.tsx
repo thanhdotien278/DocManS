@@ -26,6 +26,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const [files, setFiles] = useState<Array<{ id: string; fileName: string; description?: string | null; uploadedById: string; filePurpose?: string; canEdit?: boolean; canDelete?: boolean }>>([]);
   const [archiveDesc, setArchiveDesc] = useState("");
   const [officerUserId, setOfficerUserId] = useState("");
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const emptyReport = { checkpointId: "", progressResults: "", issuesRecommendations: "", reportingPeriodStart: "", reportingPeriodEnd: "" };
   const [report, setReport] = useState(emptyReport);
   const [evidence, setEvidence] = useState<Record<string, string[]>>({});
@@ -415,7 +416,7 @@ export function ProjectDetail({ id }: { id: string }) {
           .catch(() => undefined);
       }}
     />
-    <SectionCard title="Lịch sử đề tài">{!project.history.length ? <p>{t("Chưa có sự kiện.")}</p> : <ul>{project.history.map((item) => <li key={item.id}>{date(item.createdAt)} · {t(historyActionLabel(item.action))}{item.reason && item.reason !== historyActionLabel(item.action) ? ` · ${item.reason}` : ""}</li>)}</ul>}</SectionCard>
+    <SectionCard title="Lịch sử đề tài">{!project.history.length ? <p>{t("Chưa có sự kiện.")}</p> : <><ul id="project-history">{(showAllHistory ? project.history : project.history.slice(0, 5)).map((item) => <li key={item.id}>{date(item.createdAt)} · {t(historyActionLabel(item.action))}{item.reason && item.reason !== historyActionLabel(item.action) ? ` · ${item.reason}` : ""}</li>)}</ul>{project.history.length > 5 ? <button type="button" className="button" aria-expanded={showAllHistory} aria-controls="project-history" onClick={() => setShowAllHistory(!showAllHistory)}>{showAllHistory ? t("Thu gọn") : tf("Xem tất cả ({count})", { count: project.history.length })}</button> : null}</>}</SectionCard>
     <div className="button-row"><button className="button" type="button" onClick={() => void refresh()} disabled={busy}>{t("Tải lại đề tài")}</button></div>
   </div>;
 }
