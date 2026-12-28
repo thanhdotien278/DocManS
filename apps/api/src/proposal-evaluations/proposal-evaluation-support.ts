@@ -417,6 +417,13 @@ export function councilRosterBlockers(roster: ReviewAssignmentRecord[], memberCo
   return blockers;
 }
 
+// Sự kiện trong vòng đánh giá giấu người thực hiện để không lộ người chấm hay thư ký. Chốt tổng hợp chỉ cán bộ quản lý làm được nên hiện tên.
+export function hidesHistoryActor(event: { fromStatus: string; toStatus: string; snapshot?: unknown }) {
+  const kind = (event.snapshot as { kind?: string } | null | undefined)?.kind;
+  if (kind === "evaluation_summary_finalized") return false;
+  return kind === "review_submitted" || (event.fromStatus === "under_review" && event.toStatus === "under_review");
+}
+
 export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], reviews: ProposalReviewRecord[]) {
   const active = assignments.filter((assignment) => assignment.status === REVIEW_ASSIGNMENT_STATUS.assigned || assignment.status === REVIEW_ASSIGNMENT_STATUS.completed);
   const invitedToScore = active.filter((assignment) => isScoringRole(assignment.assignmentRole));
