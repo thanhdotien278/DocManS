@@ -14,7 +14,7 @@
     "build": "npm run build:web && npm run build:api",
     "build:web": "next build apps/web",
     "build:api": "npm run prisma:generate && tsc -p apps/api/tsconfig.app.json --outDir dist/apps/api",
-    "lint": "npm run typecheck",
+    "lint": "npm run typecheck && eslint apps",
     "openapi:export": "npm run build:api && node --env-file-if-exists=.env.local dist/apps/api/openapi-export.js",
     "db:setup": "npm run prisma:generate && npm run prisma:deploy && npm run prisma:seed",
     "db:snapshot:export": "node apps/api/prisma/snapshot.mjs export",
@@ -53,8 +53,11 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "nx": "^24.1.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
   },
   "prisma": {
     "seed": "node apps/api/prisma/seed.mjs"
