@@ -223,7 +223,7 @@ never grants an action by itself.
 | --- | --- |
 | Draft | Proposal draft content may be created or updated only by its current PI (any role except QT/NNB); no team member, secretary, delegate or manager edits or submits it. |
 | Open intake | Intake periods created/opened/closed by TP or CV; visible to every role except QT and NNB. TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó làm CV phụ trách của đợt (D-038). |
-| Closed intake | New submissions are blocked; read access remains scope-controlled. |
+| Closed intake | New submissions are blocked; read access remains scope-controlled (TP, CV: mọi đợt, quyết định 2026-12-25). |
 | Submitted | Locked from draft edits; hệ thống áp dụng CV phụ trách của đợt tiếp nhận cho hồ sơ (D-038); "Chưa có người phụ trách" chỉ còn khi TP/TB thu hồi CV mà chưa giao lại. |
 | Needs supplement | PI may revise only the requested content or files allowed by workflow. |
 | Resubmitted | Returns to the responsible CV's workflow. |
@@ -408,7 +408,7 @@ means the signer from §7.4. Missing or denied cells are explicit `None`.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | User, role, organization administration | Manage | None | None | None | None | None | Platform scope | Any | Yes |
 | Shared catalogs and configuration | Manage | Read | Read | Read where needed | Read where needed | Read where needed | Platform scope | Any | Yes for changes |
-| Proposal intake period management | None | TP, CV: Manage; TB, PP: Read | Read open periods | Read applicable | None | None | Unit scope | Draft, open intake, closed intake | Yes |
+| Proposal intake period management | None | TP, CV: Manage; TB, PP: Read | Read open periods | Read applicable | None | None | TP, CV: toàn Học viện (quyết định 2026-12-25); vai trò khác: Unit scope | Draft, open intake, closed intake | Yes |
 | Proposal draft creation and editing | None | No create/edit from management role; TP reads drafts Academy-wide (decision 2026-11-13) | None from management role | Create/Update own (any role except QT/NNB) | None | None | Own proposal scope | Draft | Yes |
 | Proposal attachment upload/view/download | None | Read (TP/TB/PP¹, CV³) | Read (GĐ/PGĐ-KH², PGĐ-TD¹) | Create/Read own | Secretary: Create/Read; Member: Read | Read assigned | Record-level scope | Draft, needs supplement, under review | Yes for important file actions |
 | Proposal formal submission | None | None | None | Submit own | None | None | Own proposal scope | Draft, open intake | Yes |
@@ -488,8 +488,8 @@ Module tables use the same column groups as §8. Where a module row and §7 disa
 
 | Action | QT | Phòng KHQS | BGĐ | PI | Topic Team | Reviewer / Council | Scope Rule | State Rule | Audit Required | Source Requirement |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Create/update/open/close intake period (TP mở đợt chưa có CV thì bị chặn; CV mở thì hệ thống gán chính CV đó, D-038) | None | TP, CV | None | None | None | None | Unit scope | Draft, open intake | Yes | FR9, Story 2.1 |
-| List open intake periods | None | Read | Read | Read applicable (not NNB) | None | None | Unit scope | Open intake | No | FR9, Story 2.1 |
+| Create/update/open/close intake period (TP mở đợt chưa có CV thì bị chặn; CV mở thì hệ thống gán chính CV đó, D-038). TP, CV chọn được mọi đơn vị đang hoạt động (trừ `EXT`) và quản lý mọi đợt, kể cả ngoài phạm vi đơn vị của mình (quyết định 2026-12-25) | None | TP, CV | None | None | None | None | Toàn Học viện | Draft, open intake | Yes | FR9, Story 2.1 |
+| List open intake periods | None | Read (TP, CV: mọi đợt) | Read | Read applicable (not NNB) | None | None | TP, CV: toàn Học viện; vai trò khác: Unit scope | Open intake | No | FR9, Story 2.1 |
 | Create/update proposal draft | None | None from management role | None from management role | Own (any role except QT/NNB) | None | None | Own proposal scope | Open intake, draft | Yes | FR10, FR11, Story 2.2 |
 | Upload proposal attachment | None | None | None | Create own | Secretary: Create; Member: None | None | Proposal relationship scope | Draft, needs supplement | Yes | FR12, FR36, Story 2.3 |
 | View/download proposal attachment | None | TP/TB/PP¹, CV³ | GĐ/PGĐ-KH², PGĐ-TD¹ | Read own | Read if participating | Read assigned⁵ | Record-level scope | Any allowed state | Yes for important downloads | FR12, FR36, Story 2.3 |
