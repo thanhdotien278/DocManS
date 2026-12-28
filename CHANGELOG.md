@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `scripts/backup-pm2.sh` and `scripts/restore-pm2.sh` back up and restore a pm2 (non-Docker) server.
+- `scripts/restore.sh` works on a new server and over a database with extra schemas, and holds the deploy lock while it runs; backups are kept out of the Docker build context and git.
 - Deputy Head sees funding totals but not per-project amounts, and can read the ethics dossier of a project they lead.
 - The holder of the only approval step can no longer be invited to that project's IRB council.
 
