@@ -433,6 +433,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
 
   return {
     activeAssignmentCount: active.length,
+    councilEstablished: established,
     scoringMemberCount: scoring.length,
     secretaryAssigned: active.some((assignment) => !isScoringRole(assignment.assignmentRole)),
     reviewerCount,

@@ -51,7 +51,8 @@ export class ApprovalRoutingService {
   }
 
   async queue(actor: SafeUserContext) {
-    const rows = (await this.prisma.approvalSubmission.findMany({ where: { status: "PENDING" }, include: INCLUDE, orderBy: { createdAt: "asc" }, take: 200 })) as unknown as SubmissionWithRelations[];
+    // shortcut: xét mọi tờ trình đang chờ, mỗi tờ vài truy vấn; lọc ngay trong truy vấn khi hàng đợi lớn.
+    const rows = (await this.prisma.approvalSubmission.findMany({ where: { status: "PENDING" }, include: INCLUDE, orderBy: { createdAt: "asc" } })) as unknown as SubmissionWithRelations[];
     const mine = [];
     for (const row of rows) {
       const actions = await resolveApprovalActions(this.prisma, actor, row);

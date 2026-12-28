@@ -18,8 +18,12 @@ export function getNavigationItems(role: UserRole) {
     if (profileItem) items.push(profileItem);
   }
   if (role !== "SYSTEM_ADMIN" && role !== "STUDENT_USER" && !items.some((item) => item.href === "/invitation-to-review")) items.push({ href: "/invitation-to-review", label: "Được mời phản biện", icon: ClipboardCheck });
+  if (!NO_TASK_ROLES.includes(role)) items.splice(1, 0, { href: "/my-tasks", label: "Việc của tôi", icon: ClipboardCheck });
   return role === "EXTERNAL_RESEARCHER_USER" ? items.map((item) => ({ ...item, label: EXTERNAL_LABELS[item.href] ?? item.label })) : items;
 }
+
+// Vai trò không có việc nghiệp vụ trên /my-tasks (ma trận phân quyền).
+const NO_TASK_ROLES: UserRole[] = ["SYSTEM_ADMIN", "STUDENT_USER"];
 
 const EXTERNAL_LABELS: Record<string, string> = { "/my-proposals": "Hồ sơ tôi tham gia", "/my-projects": "Đề tài tôi tham gia", "/invitation-to-review": "Được mời phản biện" };
 
@@ -30,7 +34,7 @@ const ADMIN_GROUPS: Array<{ id: string; label: string; hrefs: string[] }> = [
 ];
 
 const WORKSPACE_GROUPS: Array<{ id: string; label: string; hrefs: string[] }> = [
-  { id: "daily", label: "Tác nghiệp hàng ngày", hrefs: ["/dashboard", "/approvals", "/proposals", "/my-proposals", "/invitation-to-review"] },
+  { id: "daily", label: "Tác nghiệp hàng ngày", hrefs: ["/dashboard", "/my-tasks", "/approvals", "/proposals", "/my-proposals", "/invitation-to-review"] },
   { id: "research", label: "Quản lý nghiên cứu", hrefs: ["/intakes", "/reviews", "/projects", "/my-projects", "/student-research", "/student-profile"] },
   { id: "resources", label: "Hội nghị & Tài nguyên", hrefs: ["/conferences", "/my-conferences", "/reports", "/researcher-profiles", "/my-profile", "/registration-requests", "/notifications", "/documents"] }
 ];

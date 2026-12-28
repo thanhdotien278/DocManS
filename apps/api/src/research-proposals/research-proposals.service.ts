@@ -1529,6 +1529,7 @@ export class ResearchProposalsService {
         completenessChecked: completenessCheckCompleted,
         submittedCount: reviewReadiness?.submittedCount ?? 0,
         assignmentCount: reviewReadiness?.activeAssignmentCount ?? 0,
+        councilEstablished: reviewReadiness?.councilEstablished ?? false,
         pendingCount: reviewReadiness?.pendingCount ?? 0,
         overdueCount: reviewReadiness?.overdueCount ?? 0,
         readyForSynthesis: reviewReadiness?.allReviewsSubmitted ?? false
