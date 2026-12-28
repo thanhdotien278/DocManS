@@ -22,6 +22,7 @@ import {
   PARTICIPANT_POLICY_ROLES,
   parseParticipantPolicyValue
 } from "../proposals-shared/participant-policy.js";
+import { IRB_CONFLICT_PARAMETER_LABELS, IRB_SEAT_OBSERVER_KEY, IRB_SEAT_SIGNER_KEY } from "../proposals-shared/irb-conflict-policy.js";
 import { readCode, readText } from "./admin-access.js";
 
 type SystemParameterInput = {
@@ -81,6 +82,14 @@ const SYSTEM_PARAMETER_RULES = {
   }
 } as const;
 
+const booleanRule = {
+  validate(value: string) {
+    if (value !== "true" && value !== "false") throw new BadRequestException({ message: "value phải là true hoặc false." });
+    return value;
+  }
+};
+const RULES: Record<string, { validate(value: string): string }> = { ...SYSTEM_PARAMETER_RULES, [IRB_SEAT_SIGNER_KEY]: booleanRule, [IRB_SEAT_OBSERVER_KEY]: booleanRule };
+
 const NOTIFICATION_TEMPLATE_RULES = {
   user_created: {
     placeholders: new Set(["username", "displayName"])
@@ -98,10 +107,15 @@ export class AdminConfigService {
   ) {}
 
   async listSystemParameters() {
-    return this.prisma.systemParameter.findMany({
+    const rows = await this.prisma.systemParameter.findMany({
       where: { key: { not: PARTICIPANT_POLICY_KEY }, NOT: { key: { startsWith: "council_formation." } } },
       orderBy: { key: "asc" }
     });
+    // Tuỳ chọn chưa từng lưu vẫn phải hiện ra (đang tắt) để admin bật được.
+    const missing = Object.entries(IRB_CONFLICT_PARAMETER_LABELS)
+      .filter(([key]) => !rows.some((row) => row.key === key))
+      .map(([key, label]) => ({ id: key, key, label, value: "false" }));
+    return [...rows, ...missing];
   }
 
   async getUiTheme() {
@@ -180,7 +194,7 @@ export class AdminConfigService {
   }
 
   private readSystemParameterValue(key: string, value: unknown) {
-    const rule = SYSTEM_PARAMETER_RULES[key as keyof typeof SYSTEM_PARAMETER_RULES];
+    const rule = RULES[key];
     if (!rule) {
       throw new BadRequestException({ message: "key không thuộc tham số phase 1 được hỗ trợ." });
     }

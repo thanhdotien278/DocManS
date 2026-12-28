@@ -70,6 +70,8 @@ export type ProjectCapabilityInput = {
     hasCertificate?: boolean;
     reviewsLocked?: boolean;
     ownReviewSubmitted?: boolean;
+    seatMaySign?: boolean;
+    observerMayRead?: boolean;
   };
 };
 
@@ -96,7 +98,8 @@ export function projectViewerAuthorizationV1(input: ProjectCapabilityInput): Vie
   const observer = isOversight(input.actor) || input.actor.systemRole === "RESEARCH_MANAGEMENT_DEPUTY_HEAD";
   const canRead = wide || (scoped && (isPi || participant || observer || (isStaff(input.actor) && hasOfficer)));
   const canMonitor = wide || (scoped && (observer || hasOfficer || isPi || participant));
-  const canSign = isSignerRole(input.actor) && !participant && !isPi;
+  const seatBlocksSigning = !!input.irbCouncil?.seat && !input.irbCouncil.seatMaySign;
+  const canSign = isSignerRole(input.actor) && !participant && !isPi && !seatBlocksSigning;
   const notInProject = input.participantManage === true || (!participant && !isPi);
   const canOperate = scoped && isStaff(input.actor) && hasOfficer && notInProject;
   const canHeadDecide = scoped && (isHead(input.actor) || input.actor.systemRole === "RESEARCH_BOARD_HEAD") && notInProject;
@@ -182,7 +185,9 @@ function projectActionDenial(action: PermissionActionV1, input: ProjectCapabilit
 
 const ETHICS_DOSSIER_PROJECT_STATUSES: string[] = [PROJECT_STATUSES.preparing, PROJECT_STATUSES.executing, PROJECT_STATUSES.paused];
 function ethicsDossierDenial(action: PermissionActionV1, input: ProjectCapabilityInput & { scoped: boolean; officer: boolean; participantActive: boolean; isPi: boolean; canRead: boolean; canOperate: boolean; notInProject: boolean }) {
-  const irbReader = input.irbCouncil?.established === true && input.irbCouncil.seat?.invitationStatus === "accepted" && !input.irbCouncil.projectMember;
+  const irbReader = input.irbCouncil?.established === true && input.irbCouncil.seat?.invitationStatus === "accepted" && !input.irbCouncil.projectMember
+    // Phó phòng và PGĐ theo dõi: ghế IRB không tự mở quyền đọc, trừ khi admin bật tuỳ chọn.
+    && (!(isOversight(input.actor) || input.actor.systemRole === "RESEARCH_MANAGEMENT_DEPUTY_HEAD") || input.irbCouncil.observerMayRead === true);
   const deputy = input.actor.systemRole === "RESEARCH_MANAGEMENT_DEPUTY_HEAD";
   // Phó phòng không đọc hồ sơ đạo đức, trừ đề tài do chính mình làm chủ nhiệm.
   if (action === "ethics-dossier.read") return (deputy && input.isPi) || (input.canRead && !isOversight(input.actor) && !deputy) || irbReader ? null : blocked("ACTION_NOT_GRANTED");

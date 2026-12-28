@@ -1,3 +1,4 @@
+import { IRB_SEAT_OBSERVER_KEY, IRB_SEAT_SIGNER_KEY, irbConflictOptionEnabled } from "../proposals-shared/irb-conflict-policy.js";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -222,6 +223,7 @@ export class ApprovedProjectsService {
     const acceptanceCouncil = await this.acceptanceCouncilFacts(tx, actor, project, officer, !!actorMember);
     const irbCouncil = await this.irbCouncilFacts(tx, actor, project, officer, !!actorMember);
     const authorize = (item: AnyRecord = {}) => projectViewerAuthorizationV1({ actor, project: { ...project, ownerId: projectPi?.userId ?? "" }, projectOfficer: officer, participant: { isParticipant: participant, role: actorMember?.participationRole, effectiveFrom: actorMember?.effectiveFrom?.toISOString?.(), effectiveUntil: actorMember?.effectiveUntil?.toISOString?.() }, responsibleMember, participantManage, acceptanceCouncil, irbCouncil, ...item });
+    project.irbSeatBlocksSigning = !!irbCouncil.seat && !irbCouncil.seatMaySign;
     const capability = authorize();
     const readable = capability.allowedActions.includes("project.read") || (options.dossierReader === true && capability.allowedActions.includes("acceptance-dossier.read")) || (options.ethicsDossierReader === true && capability.allowedActions.includes("ethics-dossier.read")) || (options.councilSeat === true && acceptanceCouncil.seat !== null) || (options.irbCouncilSeat === true && irbCouncil.seat !== null);
     if (!readable) throw new ForbiddenException({ code: "ACTION_NOT_GRANTED", message: "Không có quyền xem đề tài này." });
@@ -274,6 +276,8 @@ export class ApprovedProjectsService {
     const ownReviewSubmitted = !!seat && (council?.reviews ?? []).some((row) => row.reviewerUserId === actor.id && row.status === "submitted");
     return {
       canForm,
+      seatMaySign: !!seat && (await irbConflictOptionEnabled(tx, IRB_SEAT_SIGNER_KEY)),
+      observerMayRead: !!seat && (await irbConflictOptionEnabled(tx, IRB_SEAT_OBSERVER_KEY)),
       seat: seat ? { councilRole: seat.councilRole, invitationStatus: seat.invitationStatus } : null,
       established: council?.status === "established" || !!council?.establishedAt,
       pendingStage: council
@@ -1090,9 +1094,14 @@ export class ApprovedProjectsService {
       current: latest ? { id: latest.id, status: latest.status, outcome: latest.outcome, report: hideText ? null : latest.report, decisionNote: hideText ? null : latest.decisionNote, decidedAt: latest.decidedAt?.toISOString?.() ?? null, recoveredAmount: money(latest.recoveredAmount ?? 0), approvedBudget: money(latest.approvedBudget), totalDisbursed: money(latest.totalDisbursed), totalSettled: money(latest.totalSettled), liquidationNumber: latest.liquidationNumber ?? null, fileRecordIds: latest.fileRecordIds ?? [] } : null,
       eligible: LIQUIDATABLE.includes(project.status),
       canSubmit: isResearchManagementStaff(actor) && officer?.officerUserId === actor.id && LIQUIDATABLE.includes(project.status) && (!latest || ["DRAFT", "REJECTED"].includes(latest.status)),
-      canSign: isLeadership(actor) && !member && latest?.status === "SUBMITTED" && (project.pendingApprovals ?? []).some((row: AnyRecord) => row.kind === "LIQUIDATION" && row.stage === "LEADERSHIP"),
+      canSign: isLeadership(actor) && !member && !project.irbSeatBlocksSigning && latest?.status === "SUBMITTED" && (project.pendingApprovals ?? []).some((row: AnyRecord) => row.kind === "LIQUIDATION" && row.stage === "LEADERSHIP"),
       note: LIQUIDATABLE.includes(project.status) ? null : "Chỉ đề tài đã nghiệm thu (Accepted) hoặc không đạt (Failed) mới được thanh lý."
     };
+  }
+
+  private async irbSeatBlocksSigning(actor: SafeUserContext, project: AnyRecord) {
+    const seated = (project.irbCouncils ?? []).some((council: AnyRecord) => council.status !== "superseded" && (council.members ?? []).some((row: AnyRecord) => row.userId === actor.id && ["invited", "accepted"].includes(row.invitationStatus)));
+    return seated && !(await irbConflictOptionEnabled(this.prisma, IRB_SEAT_SIGNER_KEY));
   }
 
   canViewFunding(actor: SafeUserContext, project: AnyRecord, officer: AnyRecord | null) {
@@ -1121,7 +1130,7 @@ export class ApprovedProjectsService {
     const increaseView = {
       items: increases.map((row: AnyRecord) => ({ id: row.id, amount: String(row.amount), reason: row.reason, status: row.status, decisionNote: row.decisionNote, authorName: row.author?.displayName ?? "", fileRecordIds: row.fileRecordIds ?? [], createdAt: row.createdAt.toISOString(), decidedAt: row.decidedAt?.toISOString?.() ?? null })),
       canPropose: !pending && this.fundingOpen(project) && this.canProposeFundingIncrease(actor, project, officer, manage),
-      signableId: pending && atLeadership && isLeadership(actor) && !this.activeMember(project, actor.id) ? pending.id : null
+      signableId: pending && atLeadership && isLeadership(actor) && !this.activeMember(project, actor.id) && !(await this.irbSeatBlocksSigning(actor, project)) ? pending.id : null
     };
     return { restricted: false, increases: increaseView, records: records.map((row) => ({ entryId: row.entryId, version: row.version, kind: row.kind, amount: String(row.amount), recordedOn: row.recordedOn?.toISOString?.().slice(0, 10) ?? null, note: row.note, fileRecordIds: row.fileRecordIds, recordedById: row.recordedById, createdAt: row.createdAt.toISOString() })), totals: fundingTotals(records), canWrite: this.canWriteFunding(actor, project, officer, manage) };
   }

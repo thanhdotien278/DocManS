@@ -878,7 +878,15 @@ test("Story 22.3: luồng 4 bước IRB_COUNCIL, chặn tự duyệt, chặn CV/
     data: { councilId: afterSubmit.councilId, projectId: f.project.id, userId: people.science.id, councilRole: "committee_member", invitationStatus: "accepted", invitedById: people.head.id }
   });
   const sciApprovalInbox = (await notifications.list(people.science, 50)).notifications.filter((n) => n.sourceType === "approval" || n.title === "Gia hạn" || n.title === "IRB");
-  assert.equal(sciApprovalInbox.some((n) => n.title === "Gia hạn"), true);
+  // Mặc định người ký giữ ghế IRB không xử lý tờ trình của đề tài; admin bật tuỳ chọn thì được.
+  assert.equal(sciApprovalInbox.some((n) => n.title === "Gia hạn"), false);
+  await db.approvalSubmission.update({ where: { id: extSub.id }, data: { stage: "LEADERSHIP" } });
+  const signKey = { kind: extSub.kind, subjectType: "project", subjectId: f.project.id, subjectRef: extSub.subjectRef };
+  await assert.rejects(() => assertReadyForLeadership(db, people.science, signKey), (error) => error.getResponse().code === "APPROVAL_CONFLICT");
+  const signerOption = await db.systemParameter.create({ data: { key: "irb_member_can_sign_own_project", value: "true", label: "test" } });
+  assert.equal((await notifications.list(people.science, 50)).notifications.some((n) => n.title === "Gia hạn"), true);
+  assert.equal((await assertReadyForLeadership(db, people.science, signKey)).id, extSub.id);
+  await db.systemParameter.delete({ where: { id: signerOption.id } });
   assert.equal(sciApprovalInbox.some((n) => n.title === "IRB"), false);
   await db.irbCouncilMember.delete({ where: { id: tempSciSeat.id } });
   await db.approvalSubmission.delete({ where: { id: extSub.id } });
@@ -2187,6 +2195,8 @@ test("Story 22.7 (bổ sung): loại trừ vòng superseded trong mySeats/Dashbo
   await db.approvedProjectMember.delete({ where: { id: tempProjectMember.id } });
 
   const oversightScopedMr = { ...people.oversight, organizationScopes: people.head.organizationScopes };
+  await assert.rejects(() => f.invite(people.head, oversightScopedMr, "council_chair"), (error) => error.getResponse().code === "COUNCIL_MEMBER_INELIGIBLE");
+  await db.systemParameter.upsert({ where: { key: "irb_observer_can_read_ethics_dossier" }, update: { value: "true" }, create: { key: "irb_observer_can_read_ethics_dossier", value: "true", label: "test" } });
   const ovSeatId = await f.invite(people.head, oversightScopedMr, "council_chair");
   const ovStatsWithSeat = await dashboard.getStats(oversightScopedMr, { unitId: f.org.id });
   assert.ok(ovStatsWithSeat.irb);

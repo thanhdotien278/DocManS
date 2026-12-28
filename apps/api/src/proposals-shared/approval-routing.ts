@@ -1,3 +1,4 @@
+import { IRB_SEAT_SIGNER_KEY, irbConflictOptionEnabled } from "./irb-conflict-policy.js";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { SafeUserContext } from "../auth/auth.types.js";
@@ -163,7 +164,7 @@ async function projectLeadershipConflictReason(
   tx: Prisma.TransactionClient,
   actor: Pick<SafeUserContext, "id">,
   row: Pick<ApprovalSubmissionRow, "subjectType" | "subjectId">
-): Promise<"member" | "evaluation" | null> {
+): Promise<"member" | "irb_seat" | "evaluation" | null> {
   if (row.subjectType !== "project") return null;
   const now = new Date();
   const activeMember = await tx.approvedProjectMember.findFirst({
@@ -177,6 +178,11 @@ async function projectLeadershipConflictReason(
     select: { id: true }
   });
   if (activeMember) return "member";
+  const seat = await tx.irbCouncilMember.findFirst({
+    where: { projectId: row.subjectId, userId: actor.id, invitationStatus: { in: ["invited", "accepted"] }, council: { status: { not: "superseded" } } },
+    select: { id: true }
+  });
+  if (seat && !(await irbConflictOptionEnabled(tx as unknown as PrismaService, IRB_SEAT_SIGNER_KEY))) return "irb_seat";
   const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true, origin: true } });
   if (!project) return "evaluation";
   if (!project.proposalId) return project.origin === "historical_import" ? null : "evaluation";
@@ -476,6 +482,9 @@ export async function assertReadyForLeadership(tx: Prisma.TransactionClient, act
   const leadershipConflict = await projectLeadershipConflictReason(tx, actor, pending);
   if (leadershipConflict === "member") {
     throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký tham gia đề tài." });
+  }
+  if (leadershipConflict === "irb_seat") {
+    throw new ForbiddenException({ code: "APPROVAL_CONFLICT", message: "Người ký đang giữ ghế hội đồng IRB của đề tài. Quản trị hệ thống có thể bật tuỳ chọn cho phép ký." });
   }
   if (leadershipConflict === "evaluation") {
     throw new ForbiddenException({ code: "CONFLICT_DENIED", message: "Người ký có xung đột đánh giá với đề xuất nguồn." });
