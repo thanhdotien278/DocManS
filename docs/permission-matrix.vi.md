@@ -9,8 +9,8 @@
 > `tuan/DocManS`, chưa merge vào `DocManS`). Khi mâu thuẫn, mục 7 của tài liệu này thắng.
 >
 > Các tài liệu liên quan trong `docs/` đã được đồng bộ sang mô hình 10 vai trò ngày
-> 18/10/2026. Code và seed trên nhánh `main` đã có đủ 10 mã vai trò, nhưng PGĐ-KH, PP,
-> TB chưa có quyền nghiệp vụ (xem [`development/auth-seed-users.md`](development/auth-seed-users.md)).
+> 18/10/2026. Code và seed trên nhánh `main` đã có đủ 10 mã vai trò, và PGĐ-KH, PP,
+> TB đã được cấp quyền theo mục 7 (xem [`development/auth-seed-users.md`](development/auth-seed-users.md)).
 >
 > **Cập nhật 17/11/2026 — D-045, vai trò thứ 11 `STUDENT_USER` (SV).** SV chỉ dùng phân hệ Sinh viên
 > NCKH; mục "Sinh viên NCKH" cuối file là nguồn chuẩn cho phân hệ này và thay mô hình "giảng viên
@@ -31,8 +31,8 @@ phải được cập nhật trong cùng change set.
 
 ## 2. Vai trò hệ thống chuẩn
 
-Mỗi tài khoản có **đúng một** vai trò hệ thống. Quyền thực tế còn phụ thuộc phạm vi tổ
-chức/đơn vị của người dùng và quan hệ của người dùng với từng hồ sơ/đề tài (11 loại quan
+Mỗi tài khoản có **đúng một** vai trò hệ thống. Quyền thực tế còn phụ thuộc quan hệ của
+người dùng với từng hồ sơ/đề tài (11 loại quan
 hệ theo hồ sơ; 83 mã hành động phân quyền V1 theo đợt đối chiếu code 15/10/2026).
 
 | Viết tắt | Chức danh | Mã vai trò hệ thống | Nhóm |
@@ -180,7 +180,7 @@ trạng thái workflow và chính sách xung đột.
 | Đề tài, task và file | Chỉ cập nhật tiến độ mốc (thành viên) và đọc khi quan hệ đang hiệu lực cấp đúng thao tác đó. |
 | Dashboard, tìm kiếm, xuất dữ liệu, thông báo, lịch sử | Chỉ gồm bản ghi đã thấy được qua cùng chính sách quan hệ/phân công. |
 
-Backend kiểm tra lại vai trò, phạm vi, quan hệ/phân công, trạng thái workflow, xung đột và
+Backend kiểm tra lại vai trò, quan hệ/phân công, trạng thái workflow, xung đột và
 hợp đồng ủy quyền (nếu có) tại thời điểm thay đổi dữ liệu. Tạo, nộp và nộp lại đề xuất
 không bao giờ dùng ủy quyền. Dữ liệu capability trên UI tự nó không cấp quyền.
 
@@ -221,7 +221,7 @@ không bao giờ dùng ủy quyền. Dữ liệu capability trên UI tự nó kh
 
 | Trạng thái | Ý nghĩa phân quyền |
 | --- | --- |
-| Nháp | Nội dung nháp chỉ do chủ nhiệm hiện hành tạo/sửa (mọi vai trò trừ QT/NNB); thành viên, thư ký, người được ủy quyền hay người quản lý không sửa hoặc nộp thay. |
+| Nháp | Nội dung nháp chỉ do chủ nhiệm hiện hành tạo/sửa (mọi vai trò trừ QT/NNB); `TOPIC_SECRETARY` chỉ được sửa phần tóm tắt (kể cả khi *Cần bổ sung*) và tải tệp đính kèm; ngoài ra không ai sửa, và chỉ chủ nhiệm được nộp. |
 | Đợt đang mở | Đợt do TP hoặc CV tạo/mở/đóng; mọi vai trò trừ QT và NNB đều xem được. TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó làm CV phụ trách của đợt (D-038). |
 | Đợt đã đóng | Chặn nộp mới; quyền đọc không đổi. |
 | Đã nộp | Khóa sửa nháp; hệ thống áp dụng CV phụ trách của đợt tiếp nhận cho hồ sơ (D-038); "Chưa có người phụ trách" chỉ còn khi TP/TB thu hồi CV mà chưa giao lại. |
@@ -277,7 +277,10 @@ bao giờ tạo ra vai trò hệ thống mới.
 | **Đề tài đang thực hiện** | | | | | | | | | | |
 | Xem và theo dõi đề tài | — | ✓ | ✓ | Xem | Xem | Xem | Xem | ◐3 | ◐4 | ◐4 |
 | Xem chi tiết kinh phí từng đề tài | — | ✓ | ✓ | — | ✓ | ◐4 | ✓ | ◐3 | ◐4 | ◐4 |
-| Quản lý kinh phí, giải ngân, quyết toán | — | ✓ | — | — | ✓ | — | ✓ | ◐3 | — | — |
+| Ghi số liệu giải ngân, quyết toán (không ghi trực tiếp kinh phí được cấp) | — | ✓ | — | — | ✓ | — | ✓ | ◐3 | — | — |
+| Lập đề nghị nâng kinh phí đề tài | — | — | — | — | — | — | ✓ | ◐3 | — | — |
+| Duyệt (chuyển/trả lại) đề nghị nâng kinh phí | — | — | — | — | ✓ | — | ✓ (rà soát đề nghị do CV lập) | — | — | — |
+| Ký đề nghị nâng kinh phí (kinh phí được cấp chỉ tăng khi ký) | — | ✓ | — | — | — | — | — | — | — | — |
 | Giao hoặc thu hồi chuyên viên phụ trách đề tài | — | — | — | — | ✓ | — | ✓ | — | — | — |
 | Nghiệp vụ hằng ngày: thiết lập mốc, xét báo cáo, thẩm định điều chỉnh, gia hạn, nghiệm thu, sản phẩm, lập thanh lý, đóng đề tài | — | — | — | — | — | — | — | ◐3 | — | — |
 | Việc của chủ nhiệm: báo cáo, xin điều chỉnh hoặc gia hạn, nộp nghiệm thu, nộp sản phẩm | — | ◐4 | ◐4 | ◐4 | ◐4 | ◐4 | ◐4 | ◐4 | ◐4 | — |
@@ -344,11 +347,19 @@ bao giờ tạo ra vai trò hệ thống mới.
   tự phân công chính mình và tự rà soát tờ trình do mình lập; quyết định của GĐ/PGĐ-KH không
   đổi. Mỗi mutation dùng ngoại lệ ghi audit `participant-waiver-used` (người thao tác, hồ sơ/đề
   tài, thao tác) trong cùng transaction.
-- **Ẩn danh hai chiều.** Chủ nhiệm và phản biện không xem nhật ký hành động của hồ sơ.
+- **Ẩn danh hai chiều.** Phản biện không xem nhật ký hành động của hồ sơ. Chủ nhiệm được xem cả lịch sử nộp và nhật ký hành động của hồ sơ mình (quyết định 13/11/2026); tên phản biện và thư ký vẫn được ẩn.
 - **Luồng tờ trình.** CV lập → TB rà soát → TP duyệt → BGĐ ký. Tờ trình do TB lập đi thẳng
   lên TP; tờ trình do TP lập vẫn qua bước TB. Trả lại ở bước nào cũng về người lập (bắt
   buộc ghi lý do). TB/TP không tự rà soát tờ trình mình lập.
-- **Chữ ký.** Chỉ GĐ ký phê duyệt đề tài, kinh phí và thanh lý. GĐ hoặc PGĐ-KH ký thành
+- **Xem tờ trình theo hồ sơ nguồn (13/11/2026).** `GET /approval-submissions/subject` chỉ trả tờ trình cho người
+  vừa thuộc vai trò Phòng KHQS/BGĐ, vừa đọc được chính hồ sơ/đề tài đó (hoặc là người lập tờ trình), và không xung
+  đột lợi ích với hồ sơ. Không đủ điều kiện thì nhận danh sách rỗng, không phải 403.
+- **Phân công CV phụ trách hồ sơ (13/11/2026).** TP chỉ phân công khi hồ sơ đã nộp (trạng thái trong quy trình);
+  bản nháp chưa nộp không có CV phụ trách.
+- **Tài khoản (13/11/2026).** Không hạ quyền hoặc vô hiệu `SYSTEM_ADMIN` đang hoạt động cuối cùng. Tài khoản
+  `pending_approval`/`pending_email_verification` chỉ đổi trạng thái qua luồng duyệt đăng ký.
+- **Tệp (13/11/2026).** Tải/sửa/xóa một tệp ngoài quyền đọc trả 404 như tệp không tồn tại, cho mọi loại hồ sơ.
+- **Chữ ký.** Chỉ GĐ ký phê duyệt đề tài, kinh phí, nâng kinh phí và thanh lý. GĐ hoặc PGĐ-KH ký thành
   lập hội đồng đánh giá/nghiệm thu/IRB, cấp giấy IRB, gia hạn và điều chỉnh (kể cả điều
   chỉnh có đổi kinh phí).
 - **Rút hồ sơ, chỉnh sửa sau nộp, mở lại.** Sau khi nộp, chủ nhiệm gửi yêu cầu; CV phụ
@@ -381,6 +392,7 @@ bao giờ tạo ra vai trò hệ thống mới.
 | Gia hạn đề tài | CV thẩm định đề nghị gia hạn | GĐ hoặc PGĐ-KH |
 | Điều chỉnh đề tài (có hoặc không đổi kinh phí) | CV thẩm định đề nghị điều chỉnh | GĐ hoặc PGĐ-KH |
 | Thanh lý hợp đồng | Dự thảo biên bản thanh lý | Chỉ GĐ |
+| Nâng kinh phí đề tài | Đề nghị nâng kinh phí của CV phụ trách hoặc TB | Chỉ GĐ |
 
 Việc nhỏ CV tự làm, không qua tờ trình: xác nhận hồ sơ đầy đủ, yêu cầu bổ sung, phân công
 phản biện, theo dõi lời mời, xét báo cáo tiến độ.
@@ -396,8 +408,8 @@ theo §7.4. Ô không có hoặc bị từ chối là `Không` tường minh.
 | Quản trị người dùng, vai trò, tổ chức | Quản lý | Không | Không | Không | Không | Không | Nền tảng | Mọi | Có |
 | Danh mục dùng chung và cấu hình | Quản lý | Xem | Xem | Xem khi cần | Xem khi cần | Xem khi cần | Nền tảng | Mọi | Có khi thay đổi |
 | Quản lý đợt tiếp nhận | Không | TP, CV: Quản lý; TB, PP: Xem | Xem đợt đang mở | Xem đợt áp dụng | Không | Không | Toàn Học viện | Nháp, đang mở, đã đóng | Có |
-| Tạo và sửa nháp đề xuất | Không | Không từ vai trò quản lý | Không từ vai trò quản lý | Tạo/Sửa của mình (mọi vai trò trừ QT/NNB) | Không | Không | Hồ sơ của mình | Nháp | Có |
-| Tải lên/xem/tải về file đính kèm đề xuất | Không | Xem (TP/TB/PP, CV³) | Xem (GĐ/PGĐ-KH², PGĐ-TD) | Tạo/Xem của mình | Thư ký: Tạo/Xem; Thành viên: Xem | Xem hồ sơ được phân công | Theo bản ghi | Nháp, cần bổ sung, đang đánh giá | Có với thao tác file quan trọng |
+| Tạo và sửa nháp đề xuất | Không | Không tạo/sửa từ vai trò quản lý; TP đọc bản nháp toàn Học viện (quyết định 13/11/2026) | Không từ vai trò quản lý | Tạo/Sửa của mình (mọi vai trò trừ QT/NNB) | Thư ký: chỉ tóm tắt; Thành viên: Không | Không | Hồ sơ của mình | Nháp | Có |
+| Tải lên/xem/tải về file đính kèm đề xuất | Không | Xem (TP/TB/PP, CV³); biên bản hội đồng: trừ PP | Xem (GĐ/PGĐ-KH², PGĐ-TD); biên bản hội đồng: chỉ GĐ | Tạo/Xem của mình | Thư ký: Tạo/Xem; Thành viên: Xem | Xem hồ sơ được phân công | Theo bản ghi | Nháp, cần bổ sung, đang đánh giá | Có với thao tác file quan trọng |
 | Nộp đề xuất chính thức | Không | Không | Không | Nộp của mình | Không | Không | Hồ sơ của mình | Nháp, đợt đang mở | Có |
 | Kiểm tra đầy đủ | Không | TB, CV³: Xem xét | Không | Xem của mình | Xem nếu tham gia | Không | CV phụ trách | Đã nộp, đã nộp lại | Có |
 | Yêu cầu bổ sung | Không | TB, CV³: Gửi yêu cầu | Không | Xem/phản hồi | Xem nếu tham gia | Không | CV phụ trách | Đã nộp, cần bổ sung | Có |
@@ -407,20 +419,21 @@ theo §7.4. Ô không có hoặc bị từ chối là `Không` tường minh.
 | Tổng hợp đánh giá / Trình kết quả | Không | TP, TB, CV³: Xem xét/Cập nhật/Trình | Theo dõi tiến độ | Không | Không | Thư ký hội đồng: tổng hợp/biên bản (ghi chú 6) | Xung đột | Đang đánh giá | Có |
 | Phê duyệt/từ chối đề tài và kinh phí | Không | Chỉ luân chuyển (TB → TP) | Chỉ GĐ: Phê duyệt/Từ chối | Xem kết quả | Xem kết quả nếu tham gia | Không | Xung đột | Chờ phê duyệt | Có |
 | Thành lập hội đồng / IRB / nghiệm thu | Không | Lập và luân chuyển | GĐ hoặc PGĐ-KH: Ký | Không | Không | Thành viên IRB nhận xét, thư ký IRB lập kết luận | Phân công IRB | Tùy trạng thái | Có |
-| Hồ sơ đạo đức & Hội đồng IRB (Epic 22) | Cấu hình `council_formation.IRB` (`memberCount` 5–15, mặc định 5; `enforced: true`, role được lập; mặc định TP, TB) | Role được cấu hình (mặc định TP, TB; CV³ nếu QT tích, không xung đột thành viên đề tài trừ ngoại lệ `manage` D-041): lưu nháp, mời/thu hồi (bắt buộc lý do), trình `IRB_COUNCIL`; TP, TB, CV³: `ethics-dossier.request-supplement` (trước thành lập, bắt buộc lý do & hạn tương lai), `irb-council.submit-certificate` (khi kết luận đã chốt là `approved`) | GĐ hoặc PGĐ-KH (không thuộc đề tài, không thuộc hội đồng IRB): Ký/Trả lại/Từ chối `IRB_COUNCIL` ở `LEADERSHIP`; Ký/Trả lại `IRB_CERTIFICATE` ở `LEADERSHIP` (trả lại sinh kết luận `revision + 1` cho Thư ký; PGĐ-TD không bao giờ ký hay đọc hồ sơ y đức) | Tạo/Sửa/Nộp/Nộp lại `ethics-dossier` (6 mục + tệp bắt buộc; chỉ PI tích cam kết; nộp lại bỏ tích cam kết, tăng `version`, khoá xoá tệp phiên bản cũ); xem Giấy chứng nhận & xuất `.docx` | Thư ký đề tài: sửa mục 1–5; Thành viên đề tài: đọc hồ sơ/giấy chứng nhận; kết luận `rejected` chặn `acceptance-dossier.submit` (`ETHICS_IRB_REJECTED`) tới khi cấp giấy vòng mới | Tài khoản đang hoạt động có lý lịch khoa học (không gồm QT, không thuộc đề tài, 1 ghế/người): `respond` (`accept`/`decline` bắt buộc lý do). Trước thành lập chỉ thấy tên/mã đề tài, vai trò, ngày họp dự kiến và người mời. Sau thành lập & `accepted`: đọc hồ sơ/tệp y đức (PP/PGĐ-TD/chưa nhận lời/từ chối/thu hồi bị chặn); `council_chair`/`reviewer`/`committee_member` gửi `IrbReview` bất biến (không chấm điểm; Thư ký bị chặn 403); `council_secretary` chốt `IrbConclusion` khi đủ mọi `reviewer` (trigger DB khoá phiếu đã gửi & kết luận đã chốt) | Đơn vị / CV phụ trách; toàn Học viện với TP/TB/GĐ/PGĐ-KH; phạm vi phân công IRB | Hồ sơ y đức: `draft \| submitted \| supplement_requested`; Hội đồng IRB: `draft → in_approval → established` (`superseded` khi nộp lại sau `rejected`); Kết luận: `draft → finalized`; Cấp giấy 1 lần/vòng | Có (audit + `ProjectHistory` + trigger DB) |
+| Hồ sơ đạo đức & Hội đồng IRB (Epic 22) | Cấu hình `council_formation.IRB` (`memberCount` 5–15, mặc định 5; `enforced: true`, role được lập; mặc định TP, TB) | Role được cấu hình (mặc định TP, TB; CV³ nếu QT tích, không xung đột thành viên đề tài trừ ngoại lệ `manage` D-041): lưu nháp, mời/thu hồi (bắt buộc lý do), trình `IRB_COUNCIL`; TP, TB, CV³: `ethics-dossier.request-supplement` (trước thành lập, bắt buộc lý do & hạn tương lai), `irb-council.submit-certificate` (khi kết luận đã chốt là `approved`) | GĐ hoặc PGĐ-KH (không thuộc đề tài, không thuộc hội đồng IRB): Ký/Trả lại/Từ chối `IRB_COUNCIL` ở `LEADERSHIP`; Ký/Trả lại `IRB_CERTIFICATE` ở `LEADERSHIP` (trả lại sinh kết luận `revision + 1` cho Thư ký; PGĐ-TD không bao giờ ký hay đọc hồ sơ y đức) | Tạo/Sửa/Nộp/Nộp lại `ethics-dossier` (6 mục + tệp bắt buộc; chỉ PI tích cam kết; nộp lại bỏ tích cam kết, tăng `version`, khoá xoá tệp phiên bản cũ); xem Giấy chứng nhận & xuất `.docx` | Thư ký đề tài: sửa mục 1–5; Thành viên đề tài: đọc hồ sơ/giấy chứng nhận; kết luận `rejected` chặn `acceptance-dossier.submit` (`ETHICS_IRB_REJECTED`) tới khi cấp giấy vòng mới | Tài khoản đang hoạt động có lý lịch khoa học (không gồm QT, không thuộc đề tài, 1 ghế/người): `respond` (`accept`/`decline` bắt buộc lý do). Trước thành lập chỉ thấy tên/mã đề tài, vai trò, ngày họp dự kiến và người mời. Sau thành lập & `accepted`: đọc hồ sơ/tệp y đức (PP/PGĐ-TD/chưa nhận lời/từ chối/thu hồi bị chặn); `council_chair`/`reviewer`/`committee_member` gửi `IrbReview` bất biến (không chấm điểm; Thư ký bị chặn 403); `council_secretary` chốt `IrbConclusion` khi đủ mọi `reviewer` (trigger DB khoá phiếu đã gửi & kết luận đã chốt) | CV phụ trách; toàn Học viện với TP/TB/GĐ/PGĐ-KH; phạm vi phân công IRB | Hồ sơ y đức: `draft \| submitted \| supplement_requested`; Hội đồng IRB: `draft → in_approval → established` (`superseded` khi nộp lại sau `rejected`); Kết luận: `draft → finalized`; Cấp giấy 1 lần/vòng | Có (audit + `ProjectHistory` + trigger DB) |
 | Tạo và thiết lập đề tài đã duyệt | Không | CV³: Tạo/Thiết lập; TP/TB giao chuyên viên | Xem | Xem của mình | Xem nếu tham gia | Không | Toàn Học viện | Đã duyệt | Có |
 | Quản lý mốc/điểm kiểm tra | Không | CV³: Quản lý | Xem | Xem/Sửa mục được phép của mình | Thành viên: cập nhật tiến độ mốc của mình | Không | Tham gia | Đang thực hiện | Có khi thay đổi |
 | Nộp báo cáo tiến độ | Không | Xem | Xem | Nộp của mình | Chỉ đóng góp | Không | Đề tài của mình | Chờ báo cáo, đang thực hiện | Có |
 | Xét/theo dõi báo cáo tiến độ | Không | CV³: Xem xét/Chấp nhận/Yêu cầu bổ sung | Xem/Theo dõi | Xem/phản hồi | Xem phần được giao | Không | CV phụ trách | Báo cáo đã nộp, đề tài chậm | Có |
 | Đề nghị điều chỉnh / gia hạn | Không | CV³: Thẩm định và lập tờ trình; luân chuyển TB → TP | GĐ hoặc PGĐ-KH: Ký | Tạo/Nộp/Rút của mình | Không | Không | Đề tài của mình; CV phụ trách | Đang thực hiện | Có |
-| Nghiệm thu/xét cuối | Không | CV³: Chuẩn bị; luân chuyển tờ trình | GĐ hoặc PGĐ-KH: Ký thành lập hội đồng | Nộp hồ sơ nghiệm thu | Xem phần được giao | Đánh giá nếu được phân công | Phân công đánh giá, xung đột | Chờ quyết định, hoàn thành/đã nghiệm thu | Có |
+| Nghiệm thu/xét cuối | Không | Role do QT cấu hình⁸ cho `ACCEPTANCE` (mặc định TP/TB): mời/thu hồi thành viên hội đồng (thu hồi bắt buộc lý do, giữ dòng); TP, TB hoặc CV³: trình `ACCEPTANCE_COUNCIL` (TB → TP → BGĐ) chỉ khi cơ cấu (1 chủ tịch, 1 thư ký và đúng `memberCount` − 2 ủy viên; `memberCount` 3–15) đủ và mọi thành viên đã nhận lời; TP, TB hoặc CV³ (không thuộc đề tài): yêu cầu bổ sung hồ sơ đã nộp (`acceptance-dossier.request-supplement`, bắt buộc lý do ≤ 2000 ký tự và hạn tương lai), chỉ trước khi có tờ trình hoặc quyết định thành lập — hồ sơ `submitted → supplement_requested` (version +1), đề tài `pending_acceptance → executing` | GĐ hoặc PGĐ-KH: Ký thành lập hội đồng (không thuộc đề tài, không phải thành viên hội đồng; cơ cấu được kiểm lại khi ký; trả lại/từ chối giữ danh sách) | Nộp hồ sơ nghiệm thu; sửa và nộp lại sau yêu cầu bổ sung (phiên bản snapshot mới); không ghi kết quả | Xem phần được giao | Mọi vai trò trừ QT có lý lịch khoa học, không phải thành viên đề tài đang hiệu lực, mỗi người một ghế: nhận lời/từ chối (từ chối bắt buộc lý do). Sau khi ký, thành viên đã nhận lời đọc hồ sơ nghiệm thu và tệp (chỉ đọc). Chỉ Chủ tịch ghi kết quả (`accepted`/`failed`) kèm nhận xét bắt buộc và tệp `ACCEPTANCE_MINUTES`; chỉ Chủ tịch tải lên/xóa biên bản khi chưa có kết quả; không có ngoại lệ "Phụ trách" | Ghế hội đồng, xung đột | Chờ nghiệm thu → đạt/không đạt; yêu cầu bổ sung: `pending_acceptance → executing`, nộp lại thì về `pending_acceptance` | Có |
 | Xem kinh phí (từng đề tài) | Không | TP, TB: tất cả; CV³; PP⁴ | GĐ, PGĐ-KH: tất cả; PGĐ-TD: chỉ tổng hợp | Xem của mình⁴ | Xem⁴ | Không | Toàn Học viện / phụ trách / của mình | Mọi | Không với thao tác xem |
-| Quản lý kinh phí, giải ngân, quyết toán | Không | TP, TB: toàn Học viện; CV³ | GĐ: Quản lý | Không | Không | Không | Toàn Học viện / phụ trách | Đang thực hiện | Có |
-| Thanh lý | Không | CV³: Lập; luân chuyển | Chỉ GĐ: Ký | Xem | Xem | Không | CV phụ trách | Hoàn thành | Có |
+| Quản lý kinh phí, giải ngân, quyết toán | Không | TP, TB: toàn Học viện; CV³ | GĐ: Quản lý | Không | Không | Không | Toàn Học viện / phụ trách | Đang thực hiện. Ghi sổ trực tiếp chỉ nhận `DISBURSEMENT` và `SETTLEMENT`; không bao giờ ghi trực tiếp `GRANT` (cả dòng mới lẫn sửa theo `entryId`): kinh phí được cấp chỉ đổi qua đề nghị nâng kinh phí đã ký (dòng sau). Tệp `FUNDING_VOUCHER`: chỉ người quản lý kinh phí (GĐ, TP, TB, CV³) tải lên, sửa, xóa; chặn khi đề tài đang chuẩn bị hoặc đã đóng; chứng từ gắn vào dòng kinh phí bị ghim, không xóa được; dòng kinh phí chỉ nhận tệp `FUNDING_VOUCHER`. Sổ: ΣGiải ngân ≤ ΣCấp; ΣQuyết toán ≤ ΣGiải ngân. | Có |
+| Đề nghị nâng kinh phí (quy tắc 13/11/2026) | Không | TB (toàn Học viện) hoặc CV³: Lập; TB rà soát đề nghị do CV lập; TP duyệt (chuyển/trả lại kèm lý do) | Chỉ GĐ: Ký/Từ chối (PGĐ-KH không ký) | Xem⁴ | Xem⁴ | Không | Toàn Học viện / phụ trách; người tham gia đề tài không được lập, rà soát hay ký (ngoại lệ "Phụ trách" D-041 chỉ áp dụng cho lập/rà soát) | Đề tài đang hoạt động (không đang chuẩn bị, chưa đóng). Tờ trình `FUNDING_INCREASE`: người lập → TB → TP → GĐ; do TB lập thì bắt đầu ở TP. Chỉ tăng (số tiền > 0), mỗi đề tài một đề nghị đang chờ. Chữ ký đóng tờ trình, đánh dấu đề nghị `SIGNED` và thêm một dòng `GRANT` một cách nguyên tử; trả lại hoặc từ chối không đổi sổ. Dòng `GRANT` ghi trực tiếp trước 13/11/2026 được giữ nguyên. | Có |
+| Thanh lý | Không | CV³: Lập; luân chuyển | Chỉ GĐ: Ký | Xem | Xem | Không | CV phụ trách | Hoàn thành. CV nhập số thu hồi ≤ ΣGiải ngân; GĐ chỉ ký khi quyết toán + thu hồi = ΣGiải ngân; chữ ký khóa số liệu và cấp số `n/BBTL-<INSTITUTION_SHORT_NAME>/năm`. | Có |
 | Tạo và phân công task | Không | Tạo/Phân công trong phạm vi | Không | Tạo trong đề tài của mình | Không, trừ khi được phân công | Không | Task / bản ghi liên kết, xung đột | Các trạng thái task | Có |
 | Cập nhật trạng thái/tiến độ task | Không | Cập nhật trong phạm vi | Xem | Cập nhật của mình/được giao | Cập nhật phần được giao | Không | Người thực hiện/phối hợp | Các trạng thái task | Có |
-| Xem lịch sử/dòng thời gian workflow | Audit/Xem lịch sử | Theo phạm vi | Theo phạm vi | Không (ẩn danh hai chiều) | Xem nếu tham gia | Không (ẩn danh hai chiều) | Như bản ghi gốc | Mọi | Không với thao tác xem |
-| Tìm/xem nhật ký audit | Audit/Xem lịch sử | Nếu được cấp | Nếu được cấp | Không | Không | Không | Nền tảng / đơn vị | Mọi | Không với thao tác xem |
+| Xem lịch sử/dòng thời gian workflow | Audit/Xem lịch sử | Theo phạm vi | Theo phạm vi | Xem của mình, ẩn tên phản biện | Xem nếu tham gia | Không (ẩn danh hai chiều) | Như bản ghi gốc | Mọi | Không với thao tác xem |
+| Tìm/xem nhật ký audit | Audit/Xem lịch sử | Nếu được cấp | Nếu được cấp | Không | Không | Không | Nền tảng | Mọi | Không với thao tác xem |
 | Thông báo | Quản lý mẫu | Xem của mình; phát sinh theo workflow | Xem của mình | Xem của mình | Xem của mình | Xem của mình | Theo người dùng | Mọi | Không với thao tác xem |
 | Dashboard / xuất Excel | Không | Dashboard theo phạm vi | GĐ, PGĐ-KH: dashboard thẩm quyền; PGĐ-TD: tổng hợp⁷ | Dashboard của mình | Dashboard của mình | Dashboard của mình | Vai trò và phạm vi dữ liệu | Mọi | Có khi xuất |
 | Tìm kiếm/lọc | Chỉ dữ liệu quản trị | Theo phạm vi | Theo phạm vi | Của mình | Nếu tham gia | Được phân công | Vai trò và phạm vi dữ liệu | Mọi | Không với thao tác xem |
@@ -475,9 +488,9 @@ Các bảng phân hệ dùng cùng nhóm cột như §8. Khi một dòng ở đ�
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tạo/sửa/mở/đóng đợt tiếp nhận (TP mở đợt chưa có CV thì bị chặn; CV mở thì hệ thống gán chính CV đó, D-038) | Không | TP, CV | Không | Không | Không | Không | Toàn Học viện | Nháp, đang mở | Có | FR9, Story 2.1 |
 | Liệt kê đợt đang mở | Không | Xem | Xem | Xem đợt áp dụng (trừ NNB) | Không | Không | Toàn Học viện | Đang mở | Không | FR9, Story 2.1 |
-| Tạo/sửa nháp đề xuất | Không | Không từ vai trò quản lý | Không từ vai trò quản lý | Của mình (mọi vai trò trừ QT/NNB) | Không | Không | Hồ sơ của mình | Đang mở, nháp | Có | FR10, FR11, Story 2.2 |
+| Tạo/sửa nháp đề xuất | Không | Không từ vai trò quản lý | Không từ vai trò quản lý | Của mình (mọi vai trò trừ QT/NNB) | Thư ký: chỉ tóm tắt; Thành viên: Không | Không | Hồ sơ của mình | Đang mở, nháp | Có | FR10, FR11, Story 2.2 |
 | Tải lên file đính kèm đề xuất | Không | Không | Không | Tạo của mình | Thư ký: Tạo; Thành viên: Không | Không | Quan hệ với hồ sơ | Nháp, cần bổ sung | Có | FR12, FR36, Story 2.3 |
-| Xem/tải về file đính kèm đề xuất | Không | TP/TB/PP, CV³ | GĐ/PGĐ-KH², PGĐ-TD | Xem của mình | Xem nếu tham gia | Xem được phân công⁵ | Theo bản ghi | Mọi trạng thái cho phép | Có khi tải file quan trọng | FR12, FR36, Story 2.3 |
+| Xem/tải về file đính kèm đề xuất | Không | TP/TB/PP, CV³ | GĐ/PGĐ-KH², PGĐ-TD | Xem của mình | Xem nếu tham gia | Xem được phân công⁵ | Theo bản ghi; biên bản hội đồng (`COUNCIL_MINUTES`): chỉ TP, TB, GĐ, CV phụ trách³ và thư ký hội đồng, không ai là người tham gia | Mọi trạng thái cho phép | Có khi tải file quan trọng | FR12, FR36, Story 2.3 |
 | Kiểm tra sẵn sàng nộp | Không | Không | Không | Xem của mình | Xem nếu tham gia | Không | Hồ sơ của mình | Nháp | Không | FR13, Story 2.3 |
 | Nộp đề xuất chính thức | Không | Không | Không | Nộp của mình | Không | Không | Hồ sơ của mình; ẩn mục nộp với người không phải chủ nhiệm | Nháp, đợt đang mở | Có | FR14, FR22, Story 2.4 |
 | Áp dụng CV của đợt cho hồ sơ nộp | Hệ thống | TP: đổi CV cả đợt hoặc từng hồ sơ; TB: giao/chuyển/thu hồi theo hồ sơ | Không | Không | Không | Không | Đợt tiếp nhận của hồ sơ | Đã nộp, đã nộp lại | Có | D-038 |
@@ -540,22 +553,24 @@ Chi tiết triển khai nghiệm thu/hội đồng nằm trong các story tươn
 | Tạo/xác nhận đề tài | Không | CV phụ trách hồ sơ tạo; CV phụ trách đề tài được giao độc lập xác nhận thiết lập | Giao CV phụ trách đề tài riêng | Không | Không | Không | Nguồn đã duyệt bất biến; không tự sao chép người phụ trách |
 | Giao/đổi/thu hồi CV phụ trách đề tài | Không | Không | Không xung đột | Không | Không | Không | Một người phụ trách hiện hành; giữ lịch sử |
 | Xem đề tài/mốc/lịch sử | Của mình | Chỉ xem và thao tác đề tài được giao³ | Tất cả trong Học viện | Tất cả trong Học viện | Tất cả trong Học viện | Tất cả trong Học viện | Cùng bộ lọc cho danh sách/chi tiết/số đếm/file |
-| Theo dõi hạn | Của mình | Được giao³ | Theo phạm vi | Theo phạm vi | Theo phạm vi | Theo phạm vi | Quá hạn/đến hạn báo cáo là cờ suy ra, không phải trạng thái workflow |
+| Theo dõi hạn | Của mình | Được giao³ | Tất cả | Tất cả | Tất cả | Tất cả | Quá hạn/đến hạn báo cáo là cờ suy ra, không phải trạng thái workflow |
 | Xem kinh phí từng đề tài | Của mình⁴ | Được giao³ | Tất cả | Chỉ đề tài mình tham gia⁴ | Tất cả | Chỉ tổng hợp | — |
-| Quản lý kinh phí, giải ngân, quyết toán | Không | Được giao³ | Toàn Học viện | Không | Chỉ GĐ | Không | Có audit |
+| Ghi giải ngân, quyết toán (không ghi trực tiếp `GRANT`) | Không | Được giao³ | Toàn Học viện | Không | Chỉ GĐ | Không | Có audit |
+| Đề nghị nâng kinh phí | Xem⁴ | Lập | TB: lập / rà soát; TP: duyệt | Không | Chỉ GĐ ký | Không | Tổng `GRANT` chỉ tăng khi GĐ ký, nguyên tử; có audit |
 | Lập kế hoạch mốc/thành viên khi thiết lập | Xem | `project.setup.configure` cho mốc/điểm kiểm tra/trách nhiệm ban đầu; xác nhận | Xem | Xem | Xem | Xem | Xác nhận thiết lập trước khi thực hiện |
+| Sửa mốc/điểm kiểm tra thường sau kích hoạt | Xem | Được giao³: `project.plan.maintain` (tiêu đề, mô tả, hạn, thành viên phụ trách) khi đang thực hiện/tạm dừng | Xem | Xem | Xem | Xem | Không phải mốc quan trọng, chưa hoàn thành, không gắn với mốc quan trọng; ngày trong thời gian đề tài; lịch sử + audit (Story 6.2) |
 | Nhập đề tài các năm trước (`project.historical.import`) | Không | Chỉ CV (`RESEARCH_MANAGEMENT_STAFF`), mọi đơn vị đang hoạt động: nhập lẻ, tải mẫu Excel, kiểm tra trước và nhập hàng loạt; tự động phân công làm `PROJECT_MANAGEMENT_OFFICER` (trừ khi xung đột thành viên) | Không | Không | Không | Không | `origin = "historical_import"`, `proposalId = null`; ghi `AuditLog` |
 | Hồ sơ lưu trữ đề tài các năm trước (`project.historical-archive.manage`, `HISTORICAL_ARCHIVE`) | Xem & tải xuống (thành viên hiệu lực) | CV phụ trách³: tải lên, sửa mô tả, xoá mềm kể cả khi đề tài đã `closed`/`accepted`/`failed` | Xem & tải xuống | Xem & tải xuống | Xem & tải xuống | Xem & tải xuống | Chỉ áp dụng cho `origin = "historical_import"`; ghi `ProjectHistory` & `AuditLog` |
 | Cập nhật tiến độ mốc của mình | Của mình | Xem | Xem | Xem | Xem | Xem | Thành viên (NCV/NNB) trên mốc mình phụ trách⁴ |
 | Tải lên minh chứng | Đúng quyền file của mình | Không ghi đè nội dung của chủ nhiệm | Không ghi đè nội dung của chủ nhiệm | Chỉ metadata | Chỉ metadata | Chỉ metadata | `project.evidence.contribute` cho thành viên/thư ký đang hiệu lực, phụ trách mốc đang mở; chỉ file chưa nộp của mình; liên kết đã nộp bất biến |
 | Tạo/sửa/nộp/nộp lại báo cáo tiến độ | Của mình | Xem bản đã nộp | Xem | Xem | Xem | Xem | Phiên bản/minh chứng đã nộp bị khóa; trả lại cho phép tạo phiên bản mới |
-| Xét báo cáo / chấp nhận / yêu cầu bổ sung | Xem/phản hồi | Xem xét; chấp nhận hoặc yêu cầu bổ sung | Xem | Xem | Xem | Xem | Không cần tờ trình; chấp nhận báo cáo không phải nghiệm thu đề tài và không đổi kế hoạch |
+| Xét báo cáo / chấp nhận / yêu cầu bổ sung | Xem/phản hồi | Xem xét; chấp nhận hoặc yêu cầu bổ sung | Xem | Xem | Xem | Xem | Không cần tờ trình; chấp nhận báo cáo không phải nghiệm thu đề tài và không đổi kế hoạch. Khi chấp nhận có thể ghi vấn đề tồn đọng (chủ nhiệm và thành viên đang hiệu lực thấy). Ghi chú quản lý nội bộ chỉ CV phụ trách và TP không tham gia đề tài thấy |
 | Lập/nộp đề nghị điều chỉnh hoặc gia hạn | Của mình | Không | Không | Không | Không | Không | Ngày kết thúc gia hạn phải muộn hơn |
 | Thẩm định điều chỉnh/gia hạn, lập tờ trình | Không | Được giao³ | Xem | Xem | Xem | Xem | Tự nó không áp dụng thay đổi |
 | Rà soát tờ trình (bước TB) / duyệt lên BGĐ (bước TP) | Không | Không | TB rồi TP; trả lại người lập kèm lý do | Không | Không | Không | Không bỏ bước; không tự rà soát |
 | Ký gia hạn / điều chỉnh (có hoặc không đổi kinh phí) | Xem kết quả | Xem kết quả | Xem kết quả | Xem | GĐ hoặc PGĐ-KH, không xung đột | Không | Chữ ký áp dụng thay đổi một cách nguyên tử |
 | Rút đề nghị điều chỉnh / gia hạn (`project.adjustment.withdraw`, `project.extension.withdraw`) | Chỉ đề nghị của mình, chủ nhiệm đang hiệu lực là người đề nghị, bắt buộc ghi lý do | Từ chối | Từ chối | Từ chối | Từ chối | Từ chối | Đề tài `executing`/`paused`; đề nghị chưa kết thúc → trạng thái cuối `withdrawn`; thành viên bị từ chối |
-| Hội đồng nghiệm thu, sản phẩm, dự thảo thanh lý, đóng đề tài | Nộp hồ sơ nghiệm thu/sản phẩm | Chuẩn bị và lập dự thảo | Luân chuyển | Xem | Hội đồng nghiệm thu: GĐ hoặc PGĐ-KH; thanh lý: chỉ GĐ | Xem | Qua luồng tờ trình |
+| Hội đồng nghiệm thu, sản phẩm, dự thảo thanh lý, đóng đề tài | Nộp hồ sơ nghiệm thu/sản phẩm; nộp lại sau yêu cầu bổ sung | Chuẩn bị và lập dự thảo; yêu cầu bổ sung hồ sơ (cả TP/TB) | Luân chuyển | Xem | Hội đồng nghiệm thu: GĐ hoặc PGĐ-KH; thanh lý: chỉ GĐ | Xem | Qua luồng tờ trình |
 
 Mọi thay đổi dữ liệu ở trên đều có audit. FR23–30b tương ứng Epic 6, story 6.1–6.7 và
 6.10; đóng góp của thành viên vẫn tách khỏi việc chủ nhiệm nộp chính thức theo Story 6.4.
@@ -591,9 +606,9 @@ Bảng thao tác đầy đủ ở mục "Sinh viên NCKH" cuối file.
 
 | Thao tác | QT | Phòng KHQS | BGĐ | Chủ nhiệm | Nhóm đề tài | Phản biện / Hội đồng | Phạm vi | Audit | Nguồn yêu cầu |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Xem nhật ký hành động / lịch sử workflow của bản ghi | Audit/Xem lịch sử | Theo phạm vi | Theo phạm vi | Không (ẩn danh hai chiều) | Xem nếu tham gia | Không (ẩn danh hai chiều) | Như bản ghi gốc | Không | FR38, FR40 |
+| Xem nhật ký hành động / lịch sử workflow của bản ghi | Audit/Xem lịch sử | Theo phạm vi | Theo phạm vi | Xem của mình, ẩn tên phản biện (quyết định 13/11/2026) | Xem nếu tham gia | Không (ẩn danh hai chiều) | Như bản ghi gốc | Không | FR38, FR40 |
 | Xem lịch sử các bước tờ trình | Không | Theo phạm vi | Theo phạm vi | Xem bản ghi của mình | Xem nếu tham gia | Không | Như bản ghi gốc | Không | Role hierarchy GĐ2–GĐ3 |
-| Tìm/xuất nhật ký audit | Audit/Xuất | Nếu được cấp | Nếu được cấp | Không | Không | Không | Nền tảng / đơn vị | Có hoặc vết vận hành | FR39, FR40 |
+| Tìm/xuất nhật ký audit | Audit/Xuất | Nếu được cấp | Nếu được cấp | Không | Không | Không | Nền tảng | Có hoặc vết vận hành | FR39, FR40 |
 | Tạo bản ghi audit từ thao tác nghiệp vụ | Hệ thống tạo | Hệ thống tạo | Hệ thống tạo | Hệ thống tạo | Hệ thống tạo | Hệ thống tạo | Như thao tác gốc | Có | Audit-Log Requirements |
 
 ### 9.10 Thông báo, nhắc việc và hàng đợi công việc
@@ -603,12 +618,14 @@ Bảng thao tác đầy đủ ở mục "Sinh viên NCKH" cuối file.
 | Nhận thông báo trong ứng dụng/email | Xem của mình | Xem của mình (gồm bước tờ trình tiếp theo) | Xem của mình (tờ trình chờ ký) | Xem của mình | Xem của mình | Xem của mình (lời mời) | Theo quyền người nhận | FR41, FR42 |
 | Cấu hình mẫu / job nhắc việc | Quản lý | Không | Không | Không | Không | Không | Nền tảng | FR41-FR43 |
 | Xem hàng đợi công việc | Không | TB: hàng chờ rà soát; TP: hàng chờ duyệt; CV: hồ sơ được giao | Chờ phê duyệt/ký | Của mình | Của mình/được giao | Hàng chờ đánh giá được giao | Vai trò, phạm vi, phân công | FR44 |
+| Xem hàng đợi tờ trình (`GET /api/v1/approval-submissions/queue`) | Không | Chỉ liệt kê tờ trình PENDING mà người xem được chuyển/trả ngay (cùng phép kiểm với thao tác: đúng vai trò của bước, không tự lập, không xung đột lợi ích); số đang chờ theo từng bước cho CV/TB/TP/PP | Chỉ số lượng theo bước (không có dòng thao tác ở bước TB/TP) | Không | Không | Không | `resolveApprovalActions` + `canViewApproval` | FR71, FR78 (một phần, Story 11.6) |
 
 ### 9.11 Dashboard, tìm kiếm, báo cáo và xuất dữ liệu
 
 | Thao tác | QT | Phòng KHQS | BGĐ | Chủ nhiệm | Nhóm đề tài | Phản biện / Hội đồng | Phạm vi | Audit | Nguồn yêu cầu |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Xem dashboard nghiệp vụ | Không | Theo phạm vi; chia theo tính chất (Quân sự/Dân sự) và CV phụ trách | GĐ/PGĐ-KH: theo phạm vi; PGĐ-TD: chỉ tổng hợp⁷ | Của mình | Của mình | Của mình | Vai trò và phạm vi dữ liệu | Không | FR45, Story 7.2 |
+| Xem dashboard quản trị (`GET /api/v1/admin/dashboard`: số tài khoản theo trạng thái/vai trò/đơn vị, tài khoản chờ, phiên đang hoạt động, đăng nhập thành công/thất bại, nhật ký thay đổi quản trị/cấu hình; không có bản ghi nghiệp vụ; tên đăng nhập thất bại chỉ hiện khi khớp tài khoản có thật) | Có | Không | Không | Không | Không | Không | Chỉ `SYSTEM_ADMIN` (`assertSystemAdmin`) | Không | Dashboard quản trị |
 | Xem chi tiết / tìm kiếm / lọc | Chỉ dữ liệu quản trị | Theo phạm vi | Theo phạm vi | Của mình | Nếu tham gia | Được phân công | Như phạm vi bản ghi đích | Không | FR46, FR47 |
 | Xem báo cáo | Không | Theo phạm vi | Theo phạm vi (PGĐ-TD: chỉ kinh phí tổng hợp) | Của mình nếu báo cáo hỗ trợ | Của mình nếu báo cáo hỗ trợ | Được phân công nếu báo cáo hỗ trợ | Vai trò và phạm vi dữ liệu | Không | FR49, Story 7.3 |
 | Xuất Excel/PDF | Không | Theo phạm vi | Theo phạm vi (PGĐ-TD: không có kinh phí từng bản ghi) | Của mình nếu được phép | Của mình nếu được phép | Được phân công nếu được phép | Vai trò và phạm vi dữ liệu | Có | FR48, Story 7.3 |
@@ -624,8 +641,8 @@ Bảng thao tác đầy đủ ở mục "Sinh viên NCKH" cuối file.
 - TP không kiểm tra đầy đủ và không yêu cầu bổ sung.
 - CV không bao giờ thao tác trên hồ sơ/đề tài do CV khác phụ trách.
 - Không tờ trình nào được bỏ bước; TB/TP không rà soát tờ trình do chính mình lập.
-- Chủ nhiệm và phản biện không bao giờ xem nhật ký hành động của hồ sơ.
-- Người dùng không được xem dữ liệu hồ sơ khác đơn vị nếu không được cấp tường minh.
+- Phản biện không bao giờ xem nhật ký hành động của hồ sơ. Chủ nhiệm xem nhật ký hành động của hồ sơ mình, ẩn danh tính phản biện.
+- Đơn vị tổ chức không bao giờ cấp hay chặn quyền với bản ghi (mục 5).
 - Phản biện, thành viên hội đồng và IRB không được truy cập hồ sơ không được phân công.
 - Từ chối phân công chuyên viên phụ trách, phản biện, hội đồng hoặc IRB khi ứng viên là
   chủ nhiệm, người tham gia, `TOPIC_SECRETARY` hoặc vai trò bị loại trừ khác trên cùng bản ghi.
@@ -665,7 +682,7 @@ Bảng thao tác đầy đủ ở mục "Sinh viên NCKH" cuối file.
 | nộp báo cáo tiến độ | Có | người thao tác, id đề tài, id báo cáo, kỳ báo cáo, thời điểm |
 | tạo/rút đề nghị điều chỉnh/gia hạn | Có | người thao tác, id đề tài, id đề nghị, loại đề nghị, lý do, thời điểm |
 | ký điều chỉnh/gia hạn | Có | người thao tác, id đề tài, id đề nghị, quyết định, thời điểm |
-| giải ngân/quyết toán kinh phí, thanh lý | Có | người thao tác, id đề tài, số tiền/văn bản, quyết định, thời điểm |
+| giải ngân/quyết toán kinh phí, nâng kinh phí (`submit-`/`approve-`/`reject-project-funding-increase`), thanh lý, `approve-proposal-funding` | Có | người thao tác, id đề tài, số tiền/văn bản, quyết định, `liquidationNumber`, thời điểm |
 | tạo/phân công task, cập nhật trạng thái task | Có | người thao tác, id task, người được giao, bản ghi liên kết, trạng thái từ/đến, thời điểm |
 | xuất báo cáo | Có | người thao tác, loại báo cáo, bộ lọc, phạm vi, định dạng xuất, thời điểm |
 
@@ -673,7 +690,7 @@ Bảng thao tác đầy đủ ở mục "Sinh viên NCKH" cuối file.
 
 - Tài liệu này là nguồn chuẩn cho việc triển khai phân quyền; §7 thắng khi mâu thuẫn.
 - Mười mã vai trò hệ thống là các mã ở §2 (`packages/permissions/src/system-roles.js` trên
-  `tuan/DocManS`). Nhánh `DocManS` đã có đủ 10 mã; PGĐ-KH, PP, TB chưa có quyền nghiệp vụ.
+  `tuan/DocManS`). Nhánh `main` đã có đủ 10 mã, và PGĐ-KH, PP, TB đã được cấp quyền theo §7.
   Mã thứ 11 `STUDENT_USER` được thêm ngày 17/11/2026, chỉ cho Sinh viên NCKH (D-045).
 - Policy backend kết hợp vai trò hệ thống, quan hệ với hồ sơ, phân công,
   trạng thái workflow, bước tờ trình và chính sách xung đột.
@@ -707,6 +724,17 @@ quy tắc sau.
 
 Thành viên hội đồng đã nhận lời chỉ đọc được hồ sơ sau khi BGĐ ký quyết định thành lập hội
 đồng.
+
+Hội đồng nghiệm thu (Story 6.9) theo cùng hợp đồng trên `AcceptanceCouncilMember`: role lập hội
+đồng lấy từ cấu hình QT `ACCEPTANCE`; ứng viên là tài khoản đang hoạt động có lý lịch khoa học,
+không bao giờ là QT, không phải thành viên đề tài đang hiệu lực; chỉ được mời và liệt kê khi đề tài
+`pending_acceptance` có hồ sơ đã nộp, không có tờ trình đang chờ và hội đồng chưa thành lập. Thành
+viên đã nhận lời chỉ đọc hồ sơ nghiệm thu sau khi GĐ hoặc PGĐ-KH ký `ACCEPTANCE_COUNCIL`.
+
+Yêu cầu bổ sung (Story 6.9 phần 3) trả hồ sơ về chủ nhiệm: trạng thái `supplement_requested` cho
+phép mọi thứ `draft` cho phép (các mục, tệp, đóng góp, nộp với cùng điều kiện sẵn sàng). Lời mời hội
+đồng đã có được giữ; mời, thu hồi, phản hồi và tờ trình bị khóa khi đề tài `executing` và mở lại
+sau khi nộp lại.
 
 ## Hoàn thiện hồ sơ nhà khoa học — 15/09/2026
 
@@ -783,6 +811,20 @@ toán, ngân hàng, hóa đơn hay tích hợp ERP.
   để dùng lại; giá trị gốc lưu trong audit.
 - Đăng nhập tài khoản `pending_approval` chỉ báo trạng thái chờ duyệt khi mật khẩu đúng.
 
+- **Giao diện hệ thống (`ui_theme`).** Chỉ QT (`SYSTEM_ADMIN`) đổi qua `PUT /api/v1/config/system-parameters`
+  (giá trị `classic` | `institutional` | `workbench`, có audit `update-system-parameter`). `GET /api/v1/ui-theme` đọc công khai,
+  không cần phiên; thiếu hoặc sai giá trị thì trả `classic`.
+
+## Văn bản & Biểu mẫu (`/documents`, `api/v1/scientific-documents`)
+
+- Mọi tài khoản đã đăng nhập được xem danh sách, chi tiết và tải tệp của văn bản đang hiệu lực (`ACTIVE`);
+  mỗi lượt tải ghi audit `download-scientific-document`.
+- Chỉ QT, TP, TB và CV (`SYSTEM_ADMIN`, `RESEARCH_MANAGEMENT_HEAD`, `RESEARCH_BOARD_HEAD`,
+  `RESEARCH_MANAGEMENT_STAFF`) được tải lên, sửa, thay tệp, xoá mềm và xem văn bản `INACTIVE`; không xét phạm vi đơn vị.
+  Vai trò khác nhận 403. Mọi thay đổi ghi audit `create-` / `update-` / `delete-scientific-document`.
+- Tệp theo cùng quy tắc với `modules/files` (đuôi, MIME, chữ ký nội dung, giới hạn `file_max_upload_mb`);
+  thay tệp tạo object mới, bản cũ vẫn nằm trên MinIO.
+
 ## Sinh viên NCKH (`/student-research`, `api/v1/student-research`) — D-045 (17/11/2026)
 
 Các bảng 10 vai trò ở trên (mục 7–9) không liệt kê SV; mọi ô của SV ở đó là "Không".
@@ -831,6 +873,31 @@ Hạn hiệu lực = hạn riêng của đề tài (`deadlineOverride`), nếu k
 - Văn bản: `.doc`, `.docx`, `.pdf`. Minh chứng: `.jpg`, `.png`, `.pdf`. Thay tệp giữ bản cũ ở dạng
   `FileRecord` đã xoá. Các tệp này không tải được qua `api/v1/files`.
 - Sau khi đóng không sửa được điểm, giải và tài liệu. Mọi thay đổi đều ghi audit.
+
+---
+
+## Báo cáo công tác KHQS & Số quyết định (`/reports`, `api/v1/khqs-reports`)
+
+### 1. Trang báo cáo (`/reports`) và API `api/v1/khqs-reports/:year/:period`
+
+- **Truy cập `/reports` (tab Kinh phí & Tiến độ)**: Ban Giám đốc (`LEADERSHIP_APPROVAL_AUTHORITY`, `SCIENCE_DEPUTY_DIRECTOR`, `RESEARCH_OVERSIGHT_AUTHORITY`), `RESEARCH_MANAGEMENT_HEAD`, `RESEARCH_BOARD_HEAD`, `RESEARCH_MANAGEMENT_DEPUTY_HEAD`, `RESEARCH_MANAGEMENT_STAFF`. Từ chối `RESEARCHER_INTERNAL_USER`, `EXTERNAL_RESEARCHER_USER`, `STUDENT_USER`, `SYSTEM_ADMIN`.
+- **Giới hạn hiển thị kinh phí từng đề tài**: `RESEARCH_OVERSIGHT_AUTHORITY` (PGĐ-TD) và `RESEARCH_MANAGEMENT_DEPUTY_HEAD` (PP) chỉ xem báo cáo kinh phí tổng hợp (`BudgetSummaryPanel`) và không thấy cột/bộ lọc kinh phí từng hồ sơ, đề tài ở tab Tiến độ.
+- **Báo cáo công tác KHQS định kỳ (`H1` / `FY`)**:
+
+| Hành động | GĐ | PGĐ-KH | TP | TB | PGĐ-TD / PP / CV / NCV / NNB / SV / QT |
+| --- | --- | --- | --- | --- | --- |
+| Xem và xuất Word (`.docx`) / Excel (`KQ-1..KQ-6`) | Có | Có | Có | Có | Không (403) |
+| Lưu nội dung báo cáo, biểu nhập tay (`KQ-3`, `KQ-4`, `KQ-6`) và ghi chú `overrides` | Không (403) | Không (403) | Có | Có | Không (403) |
+
+- Dữ liệu `KQ-1`, `KQ-2` tổng hợp theo thời gian thực từ `ApprovedProject` (không gồm `preparing`) và `ProjectFundingRecord` (`latestFunding`); ghi nhận vào `KhqsPeriodicReport` kèm kiểm tra khóa lạc quan (`version`, trả 409 khi cũ) và `AuditLog`.
+
+### 2. Bộ đếm số văn bản tự động & Xuất văn bản `.docx`
+
+- Bảng `document_number_counters` cấp phát tuần tự nguyên tử theo `(scope, year)`:
+  - Mã hồ sơ (`research-proposals.code`, `YYYY-UNIT-NNN`) cấp khi nộp lần đầu và kế thừa sang `ApprovedProject.code`.
+  - Số quyết định phê duyệt đề tài (`ProposalDecision.decisionNumber`), thành lập Hội đồng đánh giá / Hội đồng IRB / Hội đồng nghiệm thu (`ApprovalSubmission.decisionNumber`, `IrbCouncil.establishmentDecisionNumber`, mẫu `<NNN>/QĐ-<INSTITUTION_SHORT_NAME>/<YYYY>`, `Thông tư 14/2022/TT-BQP`): nhập tay (kiểm tra trùng `@unique`, trả 409 `DECISION_NUMBER_TAKEN`) hoặc để trống để tự động cấp khi phê duyệt / ký thành lập; trả về `null` khi từ chối.
+  - Số Giấy chứng nhận đạo đức (`IrbCertificate.certificateNumber`, mẫu `IRB-<INSTITUTION_SHORT_NAME>-<YYYY>-<NNN>`) cấp nguyên tử khi GĐ hoặc PGĐ-KH ký tờ trình `IRB_CERTIFICATE`, ràng buộc `UNIQUE`, hiệu lực từ ngày ký đến `ApprovedProject.endDate`.
+  - Số biên bản thanh lý (`ProjectLiquidation.liquidationNumber`, mẫu `N/BBTL-<INSTITUTION_SHORT_NAME>/YYYY`) cấp qua `allocateLiquidationNumber`.
 
 ---
 
