@@ -50,3 +50,4 @@ design-concepts/
 design-taste-concepts/
 design-workbench/
 demo-account.md
+scripts/seed-demo-accounts.mjs
