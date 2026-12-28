@@ -1,9 +1,6 @@
 /* Theme "Bản A mở rộng (Workbench)": biến thể của institutional, nguồn thiết kế design-workbench/.
    Mọi quy tắc phải nằm trong khối này để hai theme còn lại không đổi. */
 :root[data-theme-variant="workbench"] {
-  --step-now: #2563c4;
-  --step-todo: #abcdf8;
-
   /* Bảng, thẻ, nhãn trạng thái */
   .status-badge { border: 1px solid transparent; font-weight: 700; }
   .status-badge.success { border-color: #bfe4ce; }
@@ -45,16 +42,6 @@
   .inst-routing .button { margin: 0 8px 4px 0; }
   .inst-stepper.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
   .inst-stepper.is-4 .inst-step-node { white-space: normal; }
-  .inst-timeline-steps { margin: 0; padding: 0 0 0 32px; list-style: none; display: grid; gap: 14px; }
-  .inst-timeline-steps li { position: relative; min-height: 24px; --line: var(--step-todo); }
-  .inst-timeline-steps li::before { content: ""; position: absolute; left: -32px; top: 0; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; background: var(--step-todo); }
-  .inst-timeline-steps li:not(:last-child)::after { content: ""; position: absolute; left: -23px; top: 24px; bottom: -10px; width: 2px; background: var(--line); }
-  .inst-timeline-steps .is-done { --line: var(--primary); }
-  .inst-timeline-steps .is-done::before { content: "✓"; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800; background: var(--primary); }
-  .inst-timeline-steps .is-current::before { border: 2px solid var(--step-now); background: var(--step-now); box-shadow: inset 0 0 0 3px #fff; }
-  .inst-timeline-steps .is-returned::before { content: "×"; display: grid; place-items: center; color: #fff; background: var(--danger); }
-  .inst-timeline-steps .is-todo .record-title { color: var(--text-muted); font-weight: 500; }
-
   /* Tệp kèm: loại tệp · tên · tải về */
   .inst-files { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 12px; }
   .inst-files li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }

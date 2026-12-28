@@ -212,6 +212,7 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   const [submissions, setSubmissions] = useState<ApprovalSubmission[]>([]);
   const [submissionsFailed, setSubmissionsFailed] = useState(false);
   const [showApprovalDecisionModal, setShowApprovalDecisionModal] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const uiTheme = useUiTheme();
   const isInstitutional = uiTheme !== "classic";
   const isWorkbench = uiTheme === "workbench";
@@ -1536,10 +1537,10 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
               action={reversedHistory && reversedHistory.length ? <span className="inst-rail-count">{tf("{count} mốc chính", { count: reversedHistory.length })}</span> : undefined}
             >
               {reversedHistory && reversedHistory.length ? (
-                <ol className="inst-v-timeline">
-                  {reversedHistory.map((event) => (
-                    <li className="inst-vt-item" key={event.id}>
-                      <span className="inst-vt-dot" aria-hidden="true" />
+                <>
+                <ol className="inst-v-timeline inst-timeline-steps" id="proposal-history">
+                  {(showAllHistory ? reversedHistory : reversedHistory.slice(0, 5)).map((event) => (
+                    <li className="inst-vt-item is-done" key={event.id}>
                       <p className="inst-vt-title">
                         {event.note || event.toStatus}
                         {event.submissionVersion ? ` — ${tf("Phiên bản nộp {version}", { version: event.submissionVersion })}` : ""}
@@ -1550,6 +1551,12 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
                     </li>
                   ))}
                 </ol>
+                {reversedHistory.length > 5 ? (
+                  <button type="button" className="button" aria-expanded={showAllHistory} aria-controls="proposal-history" onClick={() => setShowAllHistory(!showAllHistory)}>
+                    {showAllHistory ? t("Thu gọn") : tf("Xem tất cả ({count})", { count: reversedHistory.length })}
+                  </button>
+                ) : null}
+                </>
               ) : (
                 <EmptyState title={t("Chưa có lịch sử nộp")} message={t("Lịch sử sẽ xuất hiện khi hồ sơ được nộp chính thức.")} />
               )}
