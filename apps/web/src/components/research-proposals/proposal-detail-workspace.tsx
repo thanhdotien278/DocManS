@@ -320,7 +320,8 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
     if (event.actorDisplayName) {
       return event.actorDisplayName;
     }
-    if (proposal?.submittedById && account?.id === proposal.submittedById) {
+    // API bỏ cả actorId khi cần giấu người đánh giá: không được điền tên người đang xem vào chỗ đó.
+    if (event.actorId && account?.id === event.actorId) {
       return account.name;
     }
     return t("Không xác định");

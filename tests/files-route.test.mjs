@@ -127,7 +127,7 @@ describe("ST-2.3A files route registration source checks", () => {
     assert.match(componentSource, /<th>\s*Thời gian\s*<\/th>/);
     assert.match(componentSource, /function getSubmissionActorName/);
     assert.match(componentSource, /event\.actorDisplayName/);
-    assert.match(componentSource, /account\?\.id === proposal\.submittedById/);
+    assert.match(componentSource, /account\?\.id === event\.actorId/);
     assert.match(componentSource, /getSubmissionActorName\(event\)/);
     assert.match(componentSource, /formatDate\(event\.submittedAt\)/);
   });
