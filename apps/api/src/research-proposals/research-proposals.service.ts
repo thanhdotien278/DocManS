@@ -1,4 +1,4 @@
-import { filterCurrentRoundAssignments, isWaivableParticipation, recordParticipantWaiver, summarizeReviewProgress } from "../proposal-evaluations/proposal-evaluation-support.js";
+import { filterCurrentRoundAssignments, isWaivableParticipation, recordParticipantWaiver, summarizeReviewProgress, hidesHistoryActor } from "../proposal-evaluations/proposal-evaluation-support.js";
 import { allocateProposalCode } from "../proposals-shared/document-number.js";
 import { pendingApprovalStages } from "../proposals-shared/approval-routing.js";
 import { toPublishedReviewSummaryV1 } from "../proposal-evaluations/proposal-decisions.service.js";
@@ -1528,9 +1528,10 @@ export class ResearchProposalsService {
       ...((isResearchManagementHead(actor) || isResearchManagementStaff(actor)) && !hidesAsParticipant && !reviewAccess?.hasReviewConflict && !reviewAccess?.isAssignedReviewer ? { reviewWorkflow: {
         completenessChecked: completenessCheckCompleted,
         submittedCount: reviewReadiness?.submittedCount ?? 0,
-        assignmentCount: reviewReadiness?.activeAssignmentCount ?? 0,
+        assignmentCount: reviewReadiness?.scoringMemberCount ?? 0,
         pendingCount: reviewReadiness?.pendingCount ?? 0,
         overdueCount: reviewReadiness?.overdueCount ?? 0,
+        unacceptedCount: reviewReadiness?.unacceptedCount ?? 0,
         readyForSynthesis: reviewReadiness?.allReviewsSubmitted ?? false
       } } : {}),
       ...(canExposeEvaluationSummaryStatus && !hidesAsParticipant && !reviewAccess?.hasReviewConflict && !reviewAccess?.isAssignedReviewer ? { evaluationSummaryStatus: evaluationSummaryStatus ?? "" } : {})
@@ -1684,12 +1685,12 @@ export class ResearchProposalsService {
   }
 
   private toHistoryResponse(record: ProposalSubmissionEventRecord, submissionVersion?: number) {
-    const reviewSubmission = (record.snapshot as { kind?: string } | null | undefined)?.kind === "review_submitted";
+    const hidden = hidesHistoryActor(record);
     return {
       id: record.id,
       proposalId: record.proposalId,
-      actorId: reviewSubmission || (record.fromStatus === "under_review" && record.toStatus === "under_review") ? undefined : record.actorId,
-      actorDisplayName: reviewSubmission || (record.fromStatus === "under_review" && record.toStatus === "under_review") ? "" : record.actor?.displayName ?? "",
+      actorId: hidden ? undefined : record.actorId,
+      actorDisplayName: hidden ? "" : record.actor?.displayName ?? "",
       fromStatus: record.fromStatus,
       toStatus: record.toStatus,
       submittedAt: record.submittedAt.toISOString(),

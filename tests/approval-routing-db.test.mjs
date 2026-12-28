@@ -24,6 +24,9 @@ import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-sha
 import { ResearchProposalsService } from "../dist/apps/api/research-proposals/research-proposals.service.js";
 import { advanceApprovalSubmission, assertReadyForLeadership, closeApprovalSubmission, openApprovalSubmission, returnApprovalSubmission } from "../dist/apps/api/proposals-shared/approval-routing.js";
 
+// Số văn bản được kiểm theo tên viết tắt mặc định, không theo biến của máy.
+process.env.INSTITUTION_SHORT_NAME = "DOCMANS";
+
 let database;
 let db;
 const originalUrl = process.env.DATABASE_URL;
@@ -476,6 +479,10 @@ test("5.10 council: the secretary reads anonymous reviews and drafts the summary
   assert.equal((await f.assignments.listMyAssignments(secretary))[0].scoring, false);
   const empty = await f.council.getSecretaryReviews(secretary, proposal.id);
   assert.deepEqual([empty.reviews.length, empty.progress.scoringMemberCount, empty.progress.pendingCount], [0, 6, 6]);
+  const seat = { where: { proposalId: proposal.id, reviewerUserId: scoring[5].user.id } };
+  await db.proposalReviewAssignment.updateMany({ where: seat.where, data: { invitationStatus: "invited" } });
+  assert.equal((await f.council.getSecretaryReviews(secretary, proposal.id)).progress.scoringMemberCount, 5);
+  await db.proposalReviewAssignment.updateMany({ where: seat.where, data: { invitationStatus: "accepted" } });
   await assert.rejects(() => f.council.getSecretaryReviews(scoring[0].user, proposal.id), (e) => e.getResponse().code === "COUNCIL_SECRETARY_ONLY");
 
   for (const member of scoring.slice(0, 5)) await f.reviews.submitMyReview(member.user, proposal.id, { ...scores, contextVersion: await f.contextVersion() });

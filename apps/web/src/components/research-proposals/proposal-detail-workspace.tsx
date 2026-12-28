@@ -343,6 +343,10 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
     if (event.actorDisplayName) {
       return event.actorDisplayName;
     }
+    // API bỏ actorId khi cố ý giấu người thực hiện.
+    if (!event.actorId) {
+      return t("Ẩn danh");
+    }
     if (proposal?.submittedById && account?.id === proposal.submittedById) {
       return account.name;
     }
