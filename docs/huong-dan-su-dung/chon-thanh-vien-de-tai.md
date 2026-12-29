@@ -1,5 +1,7 @@
 # Hướng dẫn: Chọn thành viên nhóm nghiên cứu khi tạo hồ sơ đề xuất
 
+> [English](./chon-thanh-vien-de-tai.en.md)
+
 > Tài liệu nguồn để tổng hợp vào user manual. Áp dụng cho màn hình `Hồ sơ của tôi → Tạo hồ sơ đề xuất` (`/my-proposals/new`) và trang chỉnh sửa hồ sơ nháp.
 
 ## 1. Mục đích
