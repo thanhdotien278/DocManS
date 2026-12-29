@@ -25,6 +25,6 @@ import { ProposalReviewsService } from "./proposal-reviews.service.js";
     ProposalEvaluationCouncilService,
     ProposalDecisionsService
   ],
-  exports: [ProposalReviewAccessService]
+  exports: [ProposalReviewAccessService, ProposalReviewAssignmentsService]
 })
 export class ProposalEvaluationsModule {}

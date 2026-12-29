@@ -637,6 +637,10 @@ by unit. The full action table is in the section "Sinh viên NCKH" at the end of
 | View report | None | Scoped | Scoped (PGĐ-TD: aggregate funding only) | Own if report supports it | Own if report supports it | Assigned if report supports it | Role and data scope | No | FR49, Story 7.3 |
 | Export Excel/PDF | None | Scoped | Scoped (PGĐ-TD: no per-record funding) | Own if allowed | Own if allowed | Assigned if allowed | Role and data scope | Yes | FR48, Story 7.3 |
 
+### Việc của tôi (`/my-tasks`, `GET /api/v1/my-tasks`) — Story 14.1
+
+Không có quyền mới: danh sách chỉ chứa việc mà người gọi đã được phép làm, lấy từ `allowedActions` của hồ sơ/đề tài, hàng đợi tờ trình và lời mời của chính người đó. `SYSTEM_ADMIN` và `STUDENT_USER` luôn nhận danh sách rỗng; menu ẩn mục này với đúng hai vai trò trên. PGĐ-TD và Phó phòng KHQS vẫn thấy mục này vì họ có thể là chủ nhiệm đề tài hoặc được mời phản biện. Việc "lập hội đồng đánh giá" hiện cho TP/TB và chuyên viên phụ trách hồ sơ, khi cấu hình `council_formation.EVALUATION` cho phép họ; ẩn khi tờ trình đang chờ duyệt hoặc hội đồng đã thành lập. Việc "phân công chuyên viên" chỉ hiện cho TP/TB và theo quyền phân công hiện hành, không lọc theo đơn vị.
+
 ## 10. Critical Negative Rules
 
 - Frontend-only authorization is not sufficient; the backend enforces every protected action.

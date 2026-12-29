@@ -8,6 +8,7 @@ import { ApprovalRoutingService } from "./approval-routing.service.js";
 @Module({
   imports: [AuthModule],
   controllers: [ApprovalRoutingController],
-  providers: [PrismaService, AuditLogService, ApprovalRoutingService]
+  providers: [PrismaService, AuditLogService, ApprovalRoutingService],
+  exports: [ApprovalRoutingService]
 })
 export class ApprovalsModule {}

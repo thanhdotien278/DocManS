@@ -448,6 +448,7 @@ export function summarizeReviewProgress(assignments: ReviewAssignmentRecord[], r
 
   return {
     activeAssignmentCount: active.length,
+    councilEstablished: established,
     scoringMemberCount: scoring.length,
     unacceptedCount,
     declinedCount: active.filter((assignment) => assignment.invitationStatus === "declined").length,
