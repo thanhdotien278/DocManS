@@ -315,7 +315,7 @@ export function ManagementPortfolioPanel() {
             {officers.length === 0 ? (
               <EmptyState
                 title="Chưa có chuyên viên QLKH"
-                message="Chưa tìm thấy chuyên viên quản lý khoa học hoạt động trong phạm vi đơn vị của bạn."
+                message="Chưa tìm thấy chuyên viên quản lý khoa học đang hoạt động."
               />
             ) : (
               <>

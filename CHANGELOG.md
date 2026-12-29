@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Members responsible for a milestone, including internal and external researchers, can record its completion percentage.
+- The Research Board Head can assign and revoke proposal management officers.
+
+### Changed
+
+- **IRB seat conflicts:** by default a Director or Deputy Director holding an IRB council seat can no longer sign that project's other submissions, and a Deputy Head or Oversight Authority can neither be invited to an IRB council nor read the ethics dossier through a seat. System administrators can allow either in the system parameters.
+- **Breaking:** organization units no longer grant or block anything, including sign-in; a unit only records where someone works and feeds filtering and statistics. To block a person, lock the account.
+- Deputy Head and Oversight Authority can view every project; system administrators, Head and Staff can manage every researcher profile; bulk officer assignment covers the whole institution.
+- Intake periods are always institution-wide; the unit selector was removed (the database columns are kept but no longer read).
+
+### Fixed
+
+- `scripts/backup-pm2.sh` and `scripts/restore-pm2.sh` back up and restore a pm2 (non-Docker) server.
+- `scripts/restore.sh` works on a new server and over a database with extra schemas, and holds the deploy lock while it runs; backups are kept out of the Docker build context and git.
+- Deputy Head sees funding totals but not per-project amounts, and can read the ethics dossier of a project they lead.
+- The holder of the only approval step can no longer be invited to that project's IRB council.
+
+### Security
+
+- Overrode `mysql2` to `>=3.25.0` (GHSA-f763-mv98-7rv9).
+
+### Upgrade notes
+
+- Run `npm run prisma:deploy` before starting the API (milestone progress migration).
+- Before deploying, review active accounts that have no active organization unit: they can sign in again. Lock any that should stay out.
+- Intake periods that were limited to selected units open to everyone.
+
 ## [2.0.0] — 2026-12-10
 
 ### Added

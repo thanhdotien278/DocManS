@@ -86,8 +86,7 @@ export async function resolvePortfolioOfficerForProposal(
       revokedAt: null,
       officer: {
         status: "active",
-        systemRole: "RESEARCH_MANAGEMENT_STAFF",
-        organizationScopes: { some: { organizationUnitId: proposal.hostOrganizationUnitId } }
+        systemRole: "RESEARCH_MANAGEMENT_STAFF"
       }
     },
     select: {

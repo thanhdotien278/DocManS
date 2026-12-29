@@ -141,7 +141,7 @@ function blockFor(action: PermissionActionV1, input: ProposalCapabilityInput): {
     return input.canEdit ? null : blocked("WORKFLOW_STATE_DENIED");
   }
   if (["proposal.completeness.check", "proposal.supplement.request"].includes(action) && !isResearchManagementStaff(input.actor) && !isResearchBoardHead(input.actor)) return blocked("ACTION_NOT_GRANTED");
-  if (["proposal.management-officer.assign", "proposal.management-officer.revoke"].includes(action) && !mayManageProposalOfficer(input.actor, input.proposal)) return blocked("ACTION_NOT_GRANTED");
+  if (["proposal.management-officer.assign", "proposal.management-officer.revoke"].includes(action) && !mayManageProposalOfficer(input.actor)) return blocked("ACTION_NOT_GRANTED");
   if (action === "proposal.review.assign") {
     const config = input.councilFormationConfig ?? { councilType: "EVALUATION" as const, ...DEFAULT_COUNCIL_FORMATION.EVALUATION, isDefault: true, updatedAt: null };
     const isActiveOfficer = isResearchManagementStaff(input.actor) && input.managementOfficer?.resolved === true && input.managementOfficer.officer?.officerUserId === input.actor.id;
@@ -206,7 +206,7 @@ function blockFor(action: PermissionActionV1, input: ProposalCapabilityInput): {
   }
   if (action === "proposal.management-officer.assign" || action === "proposal.management-officer.revoke") {
     if (!input.managementOfficer?.resolved) return blocked("CONTEXT_UNRESOLVED");
-    if (!mayManageProposalOfficer(input.actor, input.proposal)) return blocked("ACTION_NOT_GRANTED");
+    if (!mayManageProposalOfficer(input.actor)) return blocked("ACTION_NOT_GRANTED");
     if (!input.participation) return blocked("CONTEXT_UNRESOLVED");
     if (input.participation.isParticipant && !input.participantManage) return blocked("CONFLICT_DENIED");
     if (action === "proposal.management-officer.revoke" && (!input.managementOfficer || !input.managementOfficer.resolved || !input.managementOfficer.officer)) return blocked("ACTION_NOT_GRANTED");

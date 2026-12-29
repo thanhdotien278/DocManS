@@ -1094,6 +1094,8 @@ describe("ST-3.4 evaluation progress and consolidation", () => {
     const services = createServices();
     const { proposal } = await createProposalUnderReview(services);
     await services.assignments.assignReviewer(staffUser, proposal.id, { reviewerUserId: secondReviewerUser.id, assignmentRole: "reviewer" });
+    // Chỉ lời mời đã nhận mới có phiếu chờ.
+    services.prisma.store.reviewAssignments.find((item) => item.reviewerUserId === secondReviewerUser.id).invitationStatus = "accepted";
 
     const before = await services.summaries.getReviewProgress(staffUser, proposal.id);
     assert.equal(before.activeAssignmentCount, 2);

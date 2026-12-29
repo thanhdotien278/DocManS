@@ -11,7 +11,7 @@ field exclusions and the future-only classification of researcher email onboardi
 
 ## Proposal/project boundary — 2026-09-21
 
-Profile management belongs to `SYSTEM_ADMIN` (QT) and, within unit scope,
+Profile management belongs to `SYSTEM_ADMIN` (QT) and
 `RESEARCH_MANAGEMENT_HEAD` (TP) and `RESEARCH_MANAGEMENT_STAFF` (CV). These
 profile/account capabilities remain separately scoped and do not grant
 proposal/project management visibility. `RESEARCH_BOARD_HEAD` (TB),
@@ -27,10 +27,10 @@ Baseline §2.1 governs officer lifecycle, conflict checks and finalized role dec
   A profile may have no account. Nullable unique `linkedUserId` is the current
   one-to-one link, including inactive profiles/accounts. Ended link rows preserve
   history; `ResearcherProfileAccountLink` has at most one ACTIVE row on each side.
-- Active `SYSTEM_ADMIN`, `RESEARCH_MANAGEMENT_HEAD` and `RESEARCH_MANAGEMENT_STAFF` manage profiles only in
-  explicitly granted active organization scopes. This administrative permission
+- Active `SYSTEM_ADMIN`, `RESEARCH_MANAGEMENT_HEAD` and `RESEARCH_MANAGEMENT_STAFF` manage every profile.
+  Organization units do not limit this (2026-12-25). This administrative permission
   does not grant proposal editing, review, approval or access to unrelated records.
-- Scoped `RESEARCH_MANAGEMENT_HEAD` and `RESEARCH_MANAGEMENT_STAFF` managers create, view, update, search/filter/page, activate/deactivate profiles,
+- `RESEARCH_MANAGEMENT_HEAD` and `RESEARCH_MANAGEMENT_STAFF` managers create, view, update, search/filter/page, activate/deactivate profiles,
   inspect history and use the System Account / Access section. Profiles require
   name, managing organization, type (INTERNAL/EXTERNAL; default INTERNAL) and at
   least one active research-field catalog value. Contact fields are optional.
@@ -48,11 +48,10 @@ Baseline §2.1 governs officer lifecycle, conflict checks and finalized role dec
   The scientific CV uses a versioned data contract. The full actions
   `researcher-profile.cv.read` and `researcher-profile.cv.update` are granted to
   the active linked owner and to active `SYSTEM_ADMIN`,
-  `RESEARCH_MANAGEMENT_HEAD` and `RESEARCH_MANAGEMENT_STAFF` managers only
-  when their exact active organization scope matches the profile.
+  `RESEARCH_MANAGEMENT_HEAD` and `RESEARCH_MANAGEMENT_STAFF` managers.
   Changing a contact email never changes account credentials or their destination.
 - Linking requires an active unlinked researcher account of the matching
-  internal/external role and explicit scope on the profile organization. It never
+  internal/external role; the account's unit does not matter. It never
   changes existing account roles/scopes. Managers cannot link/reset themselves;
   TP/CV managers cannot manage elevated account credentials. Existing elevated account
   administration remains in the SYSTEM_ADMIN account-management interface.
@@ -71,8 +70,8 @@ Baseline §2.1 governs officer lifecycle, conflict checks and finalized role dec
   are absent from their `allowedActions` and the API returns 403, whatever the profile status.
 - When the linked account holds a non-researcher role (any role other than NCV/NNB), the
   manager-write actions (update, activate, deactivate, cv.update, publication.manage,
-  participation.manage) go only to an in-scope SYSTEM_ADMIN (code: HEAD/STAFF only until
-  `tuan/DocManS` merges). Scoped TP/CV managers keep read, cv.read and history.read; the owner keeps
+  participation.manage) go only to SYSTEM_ADMIN (code: HEAD/STAFF only until
+  `tuan/DocManS` merges). TP/CV managers keep read, cv.read and history.read; the owner keeps
   their self/cv/history grants through My Profile. The projection omits these actions and
   `PATCH /:id`, `/:id/activate` and `/:id/deactivate` return 403, checked before and inside the
   transaction.
@@ -147,9 +146,9 @@ access returns 403; invalid input returns 400; missing mail configuration return
 
 | Method/path | Input | Response |
 | --- | --- | --- |
-| GET `/` | keyword, profileType, status, organizationUnitId, researchFieldId, page, pageSize | scoped identity/status/account summaries and capabilities, organizationOptions, total, page, pageSize, canCreate; detail/contact/history loaded separately |
+| GET `/` | keyword, profileType, status, organizationUnitId, researchFieldId, page, pageSize | identity/status/account summaries and capabilities, organizationOptions, total, page, pageSize, canCreate; detail/contact/history loaded separately |
 | GET `/catalogs` | none | active fields, academic ranks/degrees for managers or linked account |
-| POST `/` | profile fields; optional publications/participations; confirmDuplicate | profile or scoped duplicate warning requiring explicit confirmation |
+| POST `/` | profile fields; optional publications/participations; confirmDuplicate | profile or Academy-wide duplicate warning requiring explicit confirmation |
 | GET `/:id` | none | profile with permitted account/delivery metadata and viewerAuthorization |
 | PATCH `/:id` | editable manager fields + contextVersion | updated profile and context |
 | POST `/:id/activate`, `/:id/deactivate` | contextVersion | profile; history preserved |

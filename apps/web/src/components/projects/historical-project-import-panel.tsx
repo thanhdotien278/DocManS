@@ -80,7 +80,6 @@ export function HistoricalProjectImportPanel() {
       const data = await getHistoricalImportMeta();
       setMeta(data);
       setHistoricalYear((prev) => prev || String(data.currentYear - 1));
-      setHostOrganizationUnitId((prev) => prev || (data.organizationUnits[0]?.id ?? ""));
     } catch (cause) {
       setMetaError(cause instanceof Error ? cause.message : t("Không thể tải cấu hình nhập đề tài các năm trước."));
     }
@@ -411,6 +410,7 @@ export function HistoricalProjectImportPanel() {
             <label className="field">
               <span>{t("Đơn vị chủ trì (*)")}</span>
               <select value={hostOrganizationUnitId} onChange={(event) => setHostOrganizationUnitId(event.target.value)}>
+                <option value="">{t("Chọn đơn vị")}</option>
                 {meta.organizationUnits.map((unit) => (
                   <option key={unit.id} value={unit.id}>{unit.name} ({unit.code})</option>
                 ))}
@@ -625,7 +625,7 @@ export function HistoricalProjectImportPanel() {
         </SectionCard>
       )}
 
-      <SectionCard title="Đề tài các năm trước nhập gần đây" subtitle="Các đề tài lịch sử thuộc phạm vi đơn vị bạn quản lý">
+      <SectionCard title="Đề tài các năm trước nhập gần đây" subtitle="Các đề tài lịch sử mới nhập gần đây">
         {meta.recentProjects.length === 0 ? (
           <p>{t("Chưa có đề tài các năm trước nào được nhập.")}</p>
         ) : (

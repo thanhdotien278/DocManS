@@ -20,9 +20,15 @@ import { notifyUsers } from "../dist/apps/api/notifications/notification-events.
 import { NotificationsService } from "../dist/apps/api/notifications/notifications.service.js";
 import { NotificationsController } from "../dist/apps/api/notifications/notifications.controller.js";
 import { SessionAuthGuard } from "../dist/apps/api/auth/session-auth.guard.js";
+import { MyTasksService } from "../dist/apps/api/my-tasks/my-tasks.service.js";
+import { AcceptanceCouncilService } from "../dist/apps/api/approved-projects/acceptance-council.service.js";
+import { IrbCouncilService } from "../dist/apps/api/approved-projects/irb-council.service.js";
 import { ProposalManagementOfficerService } from "../dist/apps/api/proposals-shared/proposal-management-officer.service.js";
 import { ResearchProposalsService } from "../dist/apps/api/research-proposals/research-proposals.service.js";
 import { advanceApprovalSubmission, assertReadyForLeadership, closeApprovalSubmission, openApprovalSubmission, returnApprovalSubmission } from "../dist/apps/api/proposals-shared/approval-routing.js";
+
+// Số văn bản được kiểm theo tên viết tắt mặc định, không theo biến của máy.
+process.env.INSTITUTION_SHORT_NAME = "DOCMANS";
 
 let database;
 let db;
@@ -476,6 +482,10 @@ test("5.10 council: the secretary reads anonymous reviews and drafts the summary
   assert.equal((await f.assignments.listMyAssignments(secretary))[0].scoring, false);
   const empty = await f.council.getSecretaryReviews(secretary, proposal.id);
   assert.deepEqual([empty.reviews.length, empty.progress.scoringMemberCount, empty.progress.pendingCount], [0, 6, 6]);
+  const seat = { where: { proposalId: proposal.id, reviewerUserId: scoring[5].user.id } };
+  await db.proposalReviewAssignment.updateMany({ where: seat.where, data: { invitationStatus: "invited" } });
+  assert.equal((await f.council.getSecretaryReviews(secretary, proposal.id)).progress.scoringMemberCount, 5);
+  await db.proposalReviewAssignment.updateMany({ where: seat.where, data: { invitationStatus: "accepted" } });
   await assert.rejects(() => f.council.getSecretaryReviews(scoring[0].user, proposal.id), (e) => e.getResponse().code === "COUNCIL_SECRETARY_ONLY");
 
   for (const member of scoring.slice(0, 5)) await f.reviews.submitMyReview(member.user, proposal.id, { ...scores, contextVersion: await f.contextVersion() });
@@ -995,3 +1005,42 @@ test("11.1: thông báo theo nơi tờ trình đến, không cho PP/PGĐ-TD/ngư
   assert.ok((Reflect.getMetadata("__guards__", NotificationsController) ?? []).includes(SessionAuthGuard));
 });
 
+
+test("14.1 việc của tôi: lập hội đồng còn đến khi trình ký, trả lại thì hiện lại; lời mời và phiếu chấm", async () => {
+  const f = await councilFixture("MT");
+  const { people } = f;
+  const audit = new AuditLogService(db);
+  const projects = new ApprovedProjectsService(db, audit);
+  const tasks = new MyTasksService(db,
+    new ResearchProposalsService(db, audit, new ProposalParticipationService(db), new ProposalReviewAccessService(db), new ProposalManagementOfficerService(db)),
+    projects, new ApprovalRoutingService(db, audit), f.assignments, new AcceptanceCouncilService(db, projects), new IrbCouncilService(db, projects));
+  const types = async (actor) => (await tasks.list(actor)).items.filter((item) => item.recordId === f.proposal.id).map((item) => item.taskType);
+  // Cấu hình mặc định: chỉ TP/TB được mời.
+  assert.deepEqual(await types(people.head), ["proposal_council"]);
+  assert.deepEqual(await types(people.board), ["proposal_council"]);
+  assert.deepEqual(await types(people.staff), []);
+  await db.systemParameter.create({ data: { key: "council_formation.EVALUATION", value: JSON.stringify({ allowedRoles: ["RESEARCH_MANAGEMENT_HEAD", "RESEARCH_MANAGEMENT_STAFF"], memberCount: 7 }), label: "Hội đồng đánh giá" } });
+
+  assert.deepEqual(await types(people.staff), ["proposal_council"]);
+  const members = await f.roster();
+  assert.deepEqual(await types(people.staff), ["proposal_council"], "đã mời nhưng chưa trình");
+  assert.deepEqual(await types(members[0].user), ["proposal_review_invite"]);
+  // Hạn có giờ được tính theo ngày Việt Nam.
+  await db.proposalReviewAssignment.update({ where: { id: members[0].id }, data: { dueDate: new Date("2027-01-04T17:00:00Z") } });
+  assert.equal((await tasks.list(members[0].user)).items[0].dueDate, "2027-01-05");
+  for (const member of members) await f.respond(member.user, member.id, "accept");
+  const submission = { id: (await f.submitCouncil(people.staff)).submissionId };
+  assert.deepEqual(await types(people.staff), [], "đang trình ký");
+  assert.ok(!(await types(people.head)).includes("proposal_council"), "TP cũng không còn khi đang trình");
+  await f.giveBack(people.board, submission, "Đổi thành viên");
+  assert.deepEqual(await types(people.staff), ["proposal_council"], "bị trả lại");
+
+  const again = { id: (await f.submitCouncil(people.staff)).submissionId };
+  await f.advance(people.board, again);
+  await f.advance(people.head, again);
+  await f.decideCouncil(people.science, "sign");
+  assert.deepEqual(await types(people.staff), [], "đã thành lập");
+  assert.ok(!(await types(people.head)).includes("proposal_council"));
+  assert.deepEqual(await types(members.find((member) => member.role === "reviewer").user), ["proposal_review"]);
+  await db.systemParameter.delete({ where: { key: "council_formation.EVALUATION" } });
+});

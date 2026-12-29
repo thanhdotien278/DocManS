@@ -286,7 +286,7 @@ docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml up -d --no-
 - **Migration fails or a database column is missing:** inspect `npm run prisma:deploy` output and `npx prisma migrate status --schema apps/api/prisma/schema.prisma` (prefix with `docker compose exec api` for the Docker route). Resolve the reported migration issue before seeding; do not reset a database containing data you need.
 - **Browser shows `Failed to fetch`:** check the API terminal or `docker compose logs api`, then open the API health endpoint above. Confirm `NEXT_PUBLIC_API_BASE_URL` matches the API address.
 
-The provided Compose configuration is a development starting point. Before a production deployment, review secrets, TLS termination, database backups, storage retention, trusted proxy settings, and institution-specific access policies.
+The provided Compose configuration is a development starting point. Before a production deployment, review secrets, TLS termination, database backups, storage retention, trusted proxy settings, and institution-specific access policies. Server backup, restore and rebuild steps are in [docs/backup-restore.md](docs/backup-restore.md) (Vietnamese).
 
 ## Project Structure
 

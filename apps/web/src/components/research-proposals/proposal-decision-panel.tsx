@@ -6,6 +6,9 @@ import { CheckCircle2, FileText, XCircle } from "lucide-react";
 import { OfficialDecisionModal } from "@/components/research-proposals/official-decision-modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import { AttachmentList } from "@/components/ui/attachment-list";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useUiTheme } from "@/lib/ui-theme";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { decideProposal, isNotEntitled, loadProposalDecisionPackage, type ProposalDecisionPackage } from "@/lib/proposal-evaluations-api";
 import { getProposalAttachmentDownloadUrl } from "@/lib/research-proposals-api";
@@ -38,6 +41,8 @@ type ProposalDecisionInfo = {
 
 export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, canDecide, blockedReason, contextVersion }: { proposalId: string; proposalInfo?: ProposalDecisionInfo; onDecision: () => void; canDecide: boolean; blockedReason: string; contextVersion?: ViewerAuthorizationV1["contextVersion"] }) {
   const { t, tf } = useI18n();
+  const confirm = useConfirm();
+  const isWorkbench = useUiTheme() === "workbench";
   const none = t("Chưa có");
   const [decisionPackage, setDecisionPackage] = useState<ProposalDecisionPackage | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "forbidden" | "error">("loading");
@@ -100,9 +105,12 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
 
     const confirmText =
       decision === "approve"
-        ? t("Phê duyệt hồ sơ này? Hồ sơ sẽ chuyển sang trạng thái đã duyệt.")
-        : t("Không phê duyệt hồ sơ này? Quyết định và lý do sẽ được lưu vào lịch sử.");
-    if (!window.confirm(confirmText)) {
+        ? "Phê duyệt hồ sơ này? Hồ sơ sẽ chuyển sang trạng thái đã duyệt."
+        : "Không phê duyệt hồ sơ này? Quyết định và lý do sẽ được lưu vào lịch sử.";
+    const accepted = isWorkbench
+      ? await confirm(confirmText, decision === "approve" ? { confirmLabel: "Phê duyệt" } : { confirmLabel: "Không phê duyệt", tone: "danger" })
+      : window.confirm(t(confirmText));
+    if (!accepted) {
       return;
     }
 
@@ -136,6 +144,66 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
     }
   }
 
+  const numberField = (
+        <label className="field">
+          <span>{t("Số quyết định (không bắt buộc; để trống để hệ thống tự động cấp)")}</span>
+          <input
+            maxLength={60}
+            placeholder={tf("Ví dụ: {example}", { example: `102/QĐ-${INSTITUTION_SHORT_NAME}` })}
+            value={decisionNumber}
+            onChange={(event) => setDecisionNumber(event.target.value)}
+            disabled={!canDecide || !decisionPackage.canDecide}
+          />
+        </label>
+  );
+  const noteField = (
+        <label className="field">
+          <span>{t("Ý kiến quyết định nội bộ, không công bố (bắt buộc khi không phê duyệt)")}</span>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            disabled={!canDecide || !decisionPackage.canDecide}
+          />
+        </label>
+  );
+  const summaryField = (
+        <label className="field">
+          <span>{t("Tóm tắt công bố cho chủ nhiệm và thành viên (không bắt buộc)")}</span>
+          <textarea
+            rows={3}
+            maxLength={5000}
+            value={publicSummary}
+            onChange={(event) => setPublicSummary(event.target.value)}
+            disabled={!canDecide || !decisionPackage.canDecide}
+          />
+        </label>
+  );
+  const followUpField = (
+        <label className="field">
+          <span>{t("Yêu cầu tiếp theo (không bắt buộc)")}</span>
+          <textarea
+            rows={2}
+            maxLength={5000}
+            value={requiredFollowUp}
+            onChange={(event) => setRequiredFollowUp(event.target.value)}
+            disabled={!canDecide || !decisionPackage.canDecide}
+          />
+        </label>
+  );
+  const amountField = (
+        <label className="field">
+          <span>{t("Kinh phí phê duyệt (đồng; để trống thì giữ kinh phí dự kiến của hồ sơ)")}</span>
+          <input
+            inputMode="numeric"
+            value={formatVndNumber(approvedAmount)}
+            onChange={(event) => setApprovedAmount(parseVndNumber(event.target.value))}
+            disabled={!canDecide || !decisionPackage.canDecide}
+          />
+        </label>
+  );
+
   return (
     <SectionCard
       title={t("Quyết định phê duyệt")}
@@ -146,8 +214,9 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
         <div className="meta-item">
           <span className="meta-label">{t("Phiếu đánh giá đã gửi")}</span>
           <span className="meta-value">
-            {progress.submittedCount}/{progress.activeAssignmentCount}
+            {progress.submittedCount}/{progress.scoringMemberCount ?? progress.activeAssignmentCount}
           </span>
+          {progress.declinedCount ? <span className="record-meta">{tf("Từ chối lời mời: {count}.", { count: progress.declinedCount })}</span> : null}
         </div>
         <div className="meta-item">
           <span className="meta-label">{t("Điểm trung bình")}</span>
@@ -178,7 +247,7 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
       {decisionPackage.attachments.length ? (
         <div className="form-section-inline">
           <div className="section-mini-heading">{t("Tệp của hồ sơ")}</div>
-          <ul className="plain-list">
+          {isWorkbench ? <AttachmentList files={decisionPackage.attachments.map((file) => ({ ...file, note: [file.filePurpose === "COUNCIL_MINUTES" ? t("Biên bản họp hội đồng") : file.filePurpose === "MEETING_MATERIAL" ? t("Tài liệu họp") : "", `v${file.version}`].filter(Boolean).join(" · ") }))} /> : <ul className="plain-list">
             {decisionPackage.attachments.map((file) => (
               <li key={file.id}>
                 <a href={getProposalAttachmentDownloadUrl(file.id)}>{file.fileName}</a>
@@ -187,7 +256,7 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
                 </span>
               </li>
             ))}
-          </ul>
+          </ul>}
         </div>
       ) : null}
 
@@ -254,56 +323,18 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
         </div>
       ) : null}
 
+      {/* Workbench đặt panel ở tab Tổng quan: đã ban hành quyết định thì không còn form bị khoá. */}
+      {isWorkbench && decisionPackage.decisions.length && !decisionPackage.canDecide ? (
+        message ? <p className="state-message success">{message}</p> : null
+      ) : (
       <form className="admin-form compact-form" onSubmit={(event) => event.preventDefault()}>
-        <label className="field">
-          <span>{t("Số quyết định (không bắt buộc; để trống để hệ thống tự động cấp)")}</span>
-          <input
-            maxLength={60}
-            placeholder={tf("Ví dụ: {example}", { example: `102/QĐ-${INSTITUTION_SHORT_NAME}` })}
-            value={decisionNumber}
-            onChange={(event) => setDecisionNumber(event.target.value)}
-            disabled={!canDecide || !decisionPackage.canDecide}
-          />
-        </label>
-        <label className="field">
-          <span>{t("Ý kiến quyết định nội bộ, không công bố (bắt buộc khi không phê duyệt)")}</span>
-          <textarea
-            rows={3}
-            maxLength={2000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            disabled={!canDecide || !decisionPackage.canDecide}
-          />
-        </label>
-        <label className="field">
-          <span>{t("Tóm tắt công bố cho chủ nhiệm và thành viên (không bắt buộc)")}</span>
-          <textarea
-            rows={3}
-            maxLength={5000}
-            value={publicSummary}
-            onChange={(event) => setPublicSummary(event.target.value)}
-            disabled={!canDecide || !decisionPackage.canDecide}
-          />
-        </label>
-        <label className="field">
-          <span>{t("Yêu cầu tiếp theo (không bắt buộc)")}</span>
-          <textarea
-            rows={2}
-            maxLength={5000}
-            value={requiredFollowUp}
-            onChange={(event) => setRequiredFollowUp(event.target.value)}
-            disabled={!canDecide || !decisionPackage.canDecide}
-          />
-        </label>
-        <label className="field">
-          <span>{t("Kinh phí phê duyệt (đồng; để trống thì giữ kinh phí dự kiến của hồ sơ)")}</span>
-          <input
-            inputMode="numeric"
-            value={formatVndNumber(approvedAmount)}
-            onChange={(event) => setApprovedAmount(parseVndNumber(event.target.value))}
-            disabled={!canDecide || !decisionPackage.canDecide}
-          />
-        </label>
+        {isWorkbench ? (
+          <>
+            <fieldset className="inst-group"><legend>{t("Thông tin quyết định")}</legend>{numberField}{amountField}</fieldset>
+            <fieldset className="inst-group"><legend>{t("Ý kiến nội bộ")}</legend>{noteField}</fieldset>
+            <fieldset className="inst-group"><legend>{t("Nội dung công bố")}</legend>{summaryField}{followUpField}</fieldset>
+          </>
+        ) : <>{numberField}{noteField}{summaryField}{followUpField}{amountField}</>}
 
         {error ? <p className="form-error">{error}</p> : null}
         {message ? <p className="state-message success">{message}</p> : null}
@@ -334,6 +365,7 @@ export function ProposalDecisionPanel({ proposalId, proposalInfo, onDecision, ca
           </p>
         ) : null}
       </form>
+      )}
       {proposalInfo ? (
         <OfficialDecisionModal
           isOpen={showDecisionModal}

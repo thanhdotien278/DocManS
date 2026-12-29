@@ -62,22 +62,15 @@ export function evaluatePermission(
     };
   }
 
-  if (!context.organizationUnitIds?.length) {
-    return {
-      allowed: false,
-      reason: "Missing organization scope context."
-    };
-  }
-
   if (resource === "dashboard" && action === "read") {
     return {
       allowed: true,
-      reason: "Authenticated scoped users can read their dashboard context."
+      reason: "Authenticated users can read their dashboard context."
     };
   }
 
   return {
     allowed: false,
-    reason: "Permission policy denies this action for the current role and scope."
+    reason: "Permission policy denies this action for the current role."
   };
 }

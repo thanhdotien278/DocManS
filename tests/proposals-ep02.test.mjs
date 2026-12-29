@@ -628,6 +628,16 @@ describe("EP-02 proposal intake and submission behavior", () => {
     assert.deepEqual(await service.listPeriods(piUser), []);
   });
 
+  it("a stored unit limit on an intake period no longer hides it from anyone", async () => {
+    const prisma = createEp02Prisma();
+    const service = new ProposalIntakePeriodsService(prisma, createAuditLog());
+    const intake = await service.createPeriod(staffUser, { code: "OLD-LIMIT", title: "Đợt từng giới hạn đơn vị", startsAt: futureDate(-1), endsAt: futureDate(15), requiredPackage: [{ code: "proposal-form", label: "Thuyết minh đề tài" }] });
+    await service.openPeriod(staffUser, intake.id, { contextVersion: intake.contextVersion });
+    prisma.store.intakePeriods[0].applicableOrganizationUnitIds = ["org-other"];
+
+    for (const actor of [piUser, outOfScopeStaffUser]) assert.equal((await service.listPeriods(actor)).length, 1);
+  });
+
   it("SYSTEM_ADMIN cannot list or mutate proposal intake periods", async () => {
     const prisma = createEp02Prisma();
     const service = new ProposalIntakePeriodsService(prisma, createAuditLog());
@@ -654,9 +664,8 @@ describe("EP-02 proposal intake and submission behavior", () => {
     await assert.rejects(() => service.updatePeriod(adminUser, intake.id, { contextVersion: intake.contextVersion, title: "Không được phép" }), ForbiddenException);
     await assert.rejects(() => service.openPeriod(adminUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
     await assert.rejects(() => service.closePeriod(adminUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
-    await assert.rejects(() => service.updatePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion, title: "Ngoài phạm vi" }), ForbiddenException);
-    await assert.rejects(() => service.openPeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
-    await assert.rejects(() => service.closePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion }), ForbiddenException);
+    const updated = await service.updatePeriod(outOfScopeStaffUser, intake.id, { contextVersion: intake.contextVersion, title: "Chuyên viên đơn vị khác" });
+    assert.equal(updated.title, "Chuyên viên đơn vị khác", "đơn vị không chặn chuyên viên");
   });
 
   it("PI can create and update only their editable proposal draft in an eligible intake period", async () => {

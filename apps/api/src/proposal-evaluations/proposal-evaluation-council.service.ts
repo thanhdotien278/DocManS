@@ -29,6 +29,7 @@ import {
   assertScientificManagementScope,
   councilRosterBlockers,
   filterCurrentRoundAssignments,
+  hasAcceptedInvitation,
   findCurrentSubmissionEvidence,
   findEvaluationProposal,
   isCouncilEstablished,
@@ -246,7 +247,7 @@ export class ProposalEvaluationCouncilService {
     const config = await readCouncilFormationConfig(this.prisma, "EVALUATION");
     const blockers = councilRosterBlockers(roster, config.memberCount);
     if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Chưa thể lập tờ trình hội đồng: ${blockers.join(" ")}`, blockers });
-    const submission = await openApprovalSubmission(this.prisma as never, actor, councilKey(proposalId, evidence.eventId), { title: `Hội đồng đánh giá: ${proposal.title}`, hostOrganizationUnitId: proposal.hostOrganizationUnitId, note: input.note });
+    const submission = await openApprovalSubmission(this.prisma, actor, councilKey(proposalId, evidence.eventId), { title: `Hội đồng đánh giá: ${proposal.title}`, hostOrganizationUnitId: proposal.hostOrganizationUnitId, note: input.note });
     return { submissionId: submission.id, stage: submission.stage };
   }
 
@@ -256,9 +257,9 @@ export class ProposalEvaluationCouncilService {
     assertProposalStatus(proposal, ["under_review"], "Chỉ hồ sơ đang đánh giá mới ký hội đồng.");
     const evidence = await findCurrentSubmissionEvidence(this.prisma, proposal);
     const key = councilKey(proposalId, evidence.eventId);
-    const pending = await assertReadyForLeadership(this.prisma as never, actor, key);
+    const pending = await assertReadyForLeadership(this.prisma, actor, key);
     if (input.decision === "return") {
-      await closeApprovalSubmission(this.prisma as never, actor, key, "RETURNED", input.note);
+      await closeApprovalSubmission(this.prisma, actor, key, "RETURNED", input.note);
       return { submissionId: pending.id, status: "RETURNED" };
     }
     const roster = await this.currentRoster(proposal, evidence.eventId);
@@ -266,8 +267,8 @@ export class ProposalEvaluationCouncilService {
     const blockers = councilRosterBlockers(roster, config.memberCount);
     if (blockers.length) throw new BadRequestException({ code: "COUNCIL_NOT_READY", message: `Không thể ký: ${blockers.join(" ")}`, blockers });
     const establishedAt = await readTransactionClockV1(this.prisma);
-    const decisionNumber = await resolveDecisionNumber(this.prisma as never, { requested: input.decisionNumber, year: vietnamYear(establishedAt) });
-    await closeApprovalSubmission(this.prisma as never, actor, key, "APPROVED", input.note);
+    const decisionNumber = await resolveDecisionNumber(this.prisma, { requested: input.decisionNumber, year: vietnamYear(establishedAt) });
+    await closeApprovalSubmission(this.prisma, actor, key, "APPROVED", input.note);
     try {
       await this.prisma.approvalSubmission.updateMany({ where: { id: pending.id }, data: { decisionNumber } as never });
     } catch (error) {
@@ -303,7 +304,7 @@ export class ProposalEvaluationCouncilService {
     const evidence = await findCurrentSubmissionEvidence(this.prisma, proposal);
     const roster = await this.currentRoster(proposal, evidence.eventId);
     if (!roster.some((row) => row.id === access.assignmentId)) throw new ForbiddenException({ code: "STALE_ASSIGNMENT_CONTEXT", message: "Phân công không còn gắn với phiên bản nộp hiện tại của hồ sơ." });
-    const scoringIds = roster.filter((row) => isScoringRole(row.assignmentRole)).map((row) => row.id);
+    const scoringIds = roster.filter((row) => isScoringRole(row.assignmentRole) && hasAcceptedInvitation(row)).map((row) => row.id);
     const submitted = (await this.prisma.proposalReview.findMany({
       where: { proposalId, submissionEventId: evidence.eventId, status: REVIEW_STATUS.submitted, assignmentId: { in: scoringIds } },
       orderBy: { submittedAt: "asc" }

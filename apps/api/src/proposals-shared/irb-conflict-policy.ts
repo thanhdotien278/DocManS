@@ -1,4 +1,4 @@
-import type { PrismaService } from "../infrastructure/prisma/prisma.service.js";
+import type { Prisma } from "@prisma/client";
 
 // Hai tuỳ chọn của admin cho người đang giữ ghế hội đồng IRB; chưa lưu hoặc đọc lỗi thì chặn.
 export const IRB_SEAT_SIGNER_KEY = "irb_member_can_sign_own_project";
@@ -9,7 +9,7 @@ export const IRB_CONFLICT_PARAMETER_LABELS = {
   [IRB_SEAT_OBSERVER_KEY]: "Cho phép Phó phòng/PGĐ theo dõi giữ ghế hội đồng IRB đọc hồ sơ đạo đức"
 } as const;
 
-export async function irbConflictOptionEnabled(prisma: Pick<PrismaService, "systemParameter">, key: keyof typeof IRB_CONFLICT_PARAMETER_LABELS) {
+export async function irbConflictOptionEnabled(prisma: Pick<Prisma.TransactionClient, "systemParameter">, key: keyof typeof IRB_CONFLICT_PARAMETER_LABELS) {
   try {
     return (await prisma.systemParameter.findUnique({ where: { key } }))?.value === "true";
   } catch {

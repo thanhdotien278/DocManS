@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRightCircle, CheckCircle2, Download, FileText, Pencil, 
 import { useSession } from "@/components/auth/session-provider";
 import { useI18n } from "@/lib/i18n";
 import { RoutingStatus } from "@/components/approvals/routing-status";
+import { loadSubjectSubmissions, type ApprovalSubmission } from "@/lib/approval-routing-api";
 import { CreateProjectFromProposal } from "@/components/projects/project-list";
 import { OfficialDecisionModal } from "@/components/research-proposals/official-decision-modal";
 import { ProposalCouncilPanel } from "@/components/research-proposals/proposal-council-panel";
@@ -207,9 +208,14 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   const [isResubmitting, setIsResubmitting] = useState(false);
   // Thư ký (đã nhận lời, đã thành lập) không gọi được evaluation-council nên nhận diện qua hàng đợi của chính mình (spec S7).
   const [isCouncilSecretary, setIsCouncilSecretary] = useState(false);
+  const [myAssignments, setMyAssignments] = useState<Awaited<ReturnType<typeof loadMyReviewAssignments>>>([]);
+  const [submissions, setSubmissions] = useState<ApprovalSubmission[]>([]);
+  const [submissionsFailed, setSubmissionsFailed] = useState(false);
   const [showApprovalDecisionModal, setShowApprovalDecisionModal] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const uiTheme = useUiTheme();
-  const isInstitutional = uiTheme === "institutional";
+  const isInstitutional = uiTheme !== "classic";
+  const isWorkbench = uiTheme === "workbench";
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const manualTabRef = useState(() => ({ current: false }))[0];
 
@@ -247,13 +253,30 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
     void refresh();
   }, [proposalId]);
 
+  // Workbench cần trạng thái phiếu mới nhất; hai theme cũ chỉ tải lại khi trạng thái hồ sơ đổi.
+  const assignmentsKey = isWorkbench ? proposal : proposal?.status;
   useEffect(() => {
     let cancelled = false;
     void loadMyReviewAssignments()
-      .then((items) => { if (!cancelled) setIsCouncilSecretary(items.some((item) => item.access === "granted" && item.proposalId === proposalId && item.assignmentRole === "council_secretary")); })
-      .catch(() => { if (!cancelled) setIsCouncilSecretary(false); });
+      .then((items) => {
+        if (cancelled) return;
+        setMyAssignments(items.filter((item) => item.proposalId === proposalId));
+        setIsCouncilSecretary(items.some((item) => item.access === "granted" && item.proposalId === proposalId && item.assignmentRole === "council_secretary"));
+      })
+      .catch(() => { if (!cancelled) { setMyAssignments([]); setIsCouncilSecretary(false); } });
     return () => { cancelled = true; };
-  }, [proposalId, proposal?.status]);
+  }, [proposalId, assignmentsKey]);
+
+  // Theme Workbench: thanh bước và "Việc của bạn" cần biết tờ trình đang dừng ở ai. 403 nghĩa là người xem không thấy tờ trình.
+  useEffect(() => {
+    if (!isWorkbench || !proposal) return;
+    let cancelled = false;
+    void loadSubjectSubmissions("proposal", proposalId)
+      .then((result) => { if (!cancelled) { setSubmissions(result.submissions); setSubmissionsFailed(false); } })
+      // Lỗi khác 403 không được hiện thành "không có việc".
+      .catch((error: { status?: number }) => { if (!cancelled) { setSubmissions([]); setSubmissionsFailed(error.status !== 403); } });
+    return () => { cancelled = true; };
+  }, [isWorkbench, proposalId, proposal]);
 
   const capabilityState = proposal ? getProposalCapabilityState(proposal) : { capability: null, reloadRequired: true, reason: t("Đang tải quyền thao tác.") };
   const canEdit = canPerformProposalAction(capabilityState, "proposal.draft.update");
@@ -319,6 +342,10 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   function getSubmissionActorName(event: NonNullable<ResearchProposal["history"]>[number]) {
     if (event.actorDisplayName) {
       return event.actorDisplayName;
+    }
+    // API bỏ actorId khi cố ý giấu người thực hiện.
+    if (!event.actorId) {
+      return t("Ẩn danh");
     }
     if (proposal?.submittedById && account?.id === proposal.submittedById) {
       return account.name;
@@ -570,6 +597,17 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   }
 
   if (state === "error" || !proposal || !form) {
+    const invitation = isWorkbench ? myAssignments.find((item) => item.access === "preview" && ["invited", "accepted"].includes(item.invitationStatus)) : undefined;
+    if (invitation?.access === "preview") {
+      return (
+        <SectionCard title={t("Hồ sơ chưa mở cho bạn")} subtitle={invitation.proposal.title}>
+          <p>{invitation.invitationStatus === "invited"
+            ? t("Bạn được mời đánh giá hồ sơ này. Hãy chấp nhận hoặc từ chối lời mời trước.")
+            : t("Bạn đã nhận lời mời. Nội dung hồ sơ sẽ mở sau khi Ban giám đốc ký quyết định thành lập hội đồng.")}</p>
+          <Link className="button primary" href="/invitation-to-review">{t("Về danh sách lời mời")}</Link>
+        </SectionCard>
+      );
+    }
     return <p className="state-message error">{t("Không thể tải chi tiết hồ sơ hoặc bạn không có quyền truy cập.")}</p>;
   }
 
@@ -577,6 +615,43 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
   const totalAttachmentCount = (proposal.attachments?.length ?? 0);
   const lifecycleSteps = computeProposalLifecycleSteps(proposal);
   const nextStep = proposalNextStep(proposal);
+  const pendingSubmission = isWorkbench ? submissions.find((item) => item.status === "PENDING") : undefined;
+  // Tờ trình chưa tới Ban giám đốc thì thanh bước còn đứng ở "Tờ trình".
+  if (pendingSubmission && pendingSubmission.stage !== "LEADERSHIP" && proposal.status === "ready_for_approval") {
+    lifecycleSteps[3].state = "current";
+    lifecycleSteps[4].state = "upcoming";
+  }
+  const awaitingMyReview = isWorkbench && canPerformProposalAction(capabilityState, "proposal.review.submit")
+    && myAssignments.some((item) => item.access === "granted" && item.scoring !== false && item.assignmentRole !== "council_secretary" && item.myReviewStatus !== "submitted");
+  const myTask: { text: string; tab: DetailTab } | null = pendingSubmission?.actions.advance
+    ? { text: tf("Xử lý tờ trình \"{kind}\" đang chờ ở bước của bạn", { kind: t(pendingSubmission.kindLabel) }), tab: "routing" }
+    // Người ký hội đồng: nút ký nằm ở tab Đánh giá. Gói quyết định đã có panel riêng ở Tổng quan.
+    : pendingSubmission?.actions.sign && pendingSubmission.kind === "EVALUATION_COUNCIL"
+      ? { text: tf("Ký hoặc trả lại tờ trình \"{kind}\"", { kind: t(pendingSubmission.kindLabel) }), tab: "evaluation" }
+      : awaitingMyReview ? { text: t("Chấm phiếu đánh giá và gửi"), tab: "evaluation" } : null;
+  const decisionTab: Exclude<DetailTab, "all"> = isWorkbench && ["ready_for_approval", "approved", "rejected"].includes(proposal.status) ? "overview" : "evaluation";
+  const decisionPanel = showSection(decisionTab) && showDecisionPanel ? (
+    <ProposalDecisionPanel
+      contextVersion={proposal.viewerAuthorization?.contextVersion}
+      proposalId={proposal.id}
+      proposalInfo={{
+        id: proposal.id,
+        code: proposal.code,
+        title: proposal.title,
+        proposalTypeCode: proposal.proposalTypeCode,
+        researchFieldCode: proposal.researchFieldCode,
+        ownerDisplayName: proposal.ownerDisplayName,
+        hostOrganizationUnitName: proposal.hostOrganizationUnitName,
+        hostOrganizationUnitId: proposal.hostOrganizationUnitId,
+        startDate: proposal.startDate,
+        endDate: proposal.endDate,
+        budgetMetadata: proposal.budgetMetadata
+      }}
+      onDecision={() => void refreshWorkflowState()}
+      canDecide={canPerformProposalAction(capabilityState, "proposal.decision.approve")}
+      blockedReason={blockedProposalAction(capabilityState, "proposal.decision.approve")?.reason ?? capabilityState.reason}
+    />
+  ) : null;
   const officerName = proposal.managementOfficer?.current?.officerDisplayName;
   const approvedBudget = proposal.budgetMetadata?.approvedAmount ?? proposal.budgetMetadata?.amount;
   const canCompleteCheck = canPerformProposalAction(capabilityState, "proposal.completeness.check");
@@ -652,7 +727,11 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
         <p className="inst-next-action-text">
           <ArrowRightCircle size={20} aria-hidden="true" />
           <span>
-            {proposal.status === "approved" ? (
+            {myTask && proposal.status !== "approved" ? (
+              <>
+                <strong>{t("Việc của bạn ở bước này:")}</strong> {myTask.text}
+              </>
+            ) : proposal.status === "approved" ? (
               <>
                 <strong>{t("Bước tiếp theo:")}</strong>{" "}
                 {proposal.approvalDecision?.decisionNumber
@@ -661,12 +740,18 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
               </>
             ) : (
               <>
-                <strong>{t("Việc của bạn ở bước này:")}</strong> {t(nextStep?.waiting ?? "Không có việc đang chờ bạn")}
+                <strong>{t("Việc của bạn ở bước này:")}</strong> {t(submissionsFailed ? "Chưa tải được tờ trình. Hãy tải lại hồ sơ." : nextStep?.waiting ?? "Không có việc đang chờ bạn")}
               </>
             )}
           </span>
         </p>
         {proposal.status === "approved" ? <CreateProjectFromProposal proposal={proposal} /> : null}
+        {myTask && proposal.status !== "approved" ? <button className="button primary" type="button" onClick={(event) => {
+          manualTabRef.current = true;
+          setDetailTab(myTask.tab);
+          // Tab đích có thể đang mở sẵn: cuộn tới nội dung để nút luôn có tác dụng.
+          event.currentTarget.closest("main")?.querySelector('[role="tablist"]')?.scrollIntoView({ behavior: "smooth" });
+        }}>{t("Tới phần xử lý")}</button> : null}
       </div>
 
       {alertBlocks}
@@ -888,6 +973,7 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
         {unsaved ? <p role="status" className="state-message">{t("Có thay đổi chưa lưu. Lưu bản nháp trước khi nộp.")}</p> : null}
         {message ? <p className="state-message success" role="status">{message}</p> : null}
         {isInstitutional ? publishedDecisionSection : null}
+        {decisionTab === "overview" ? decisionPanel : null}
         {!collapseCompleteness && showSection("overview") && showCompletenessCheck ? (
           <SectionCard title={t("Kiểm tra đầy đủ")} subtitle={t("Ghi nhận kiểm tra trước khi phân công đánh giá")}>
             {completenessCheckContent}
@@ -1153,28 +1239,7 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
           />
         ) : null}
 
-        {showSection("evaluation") && showDecisionPanel ? (
-          <ProposalDecisionPanel
-            contextVersion={proposal.viewerAuthorization?.contextVersion}
-            proposalId={proposal.id}
-            proposalInfo={{
-              id: proposal.id,
-              code: proposal.code,
-              title: proposal.title,
-              proposalTypeCode: proposal.proposalTypeCode,
-              researchFieldCode: proposal.researchFieldCode,
-              ownerDisplayName: proposal.ownerDisplayName,
-              hostOrganizationUnitName: proposal.hostOrganizationUnitName,
-              hostOrganizationUnitId: proposal.hostOrganizationUnitId,
-              startDate: proposal.startDate,
-              endDate: proposal.endDate,
-              budgetMetadata: proposal.budgetMetadata
-            }}
-            onDecision={() => void refreshWorkflowState()}
-            canDecide={canPerformProposalAction(capabilityState, "proposal.decision.approve")}
-            blockedReason={blockedProposalAction(capabilityState, "proposal.decision.approve")?.reason ?? capabilityState.reason}
-          />
-        ) : null}
+        {decisionTab === "evaluation" ? decisionPanel : null}
 
         {showSection("files") ? (
         <SectionCard title={t("Tệp tài liệu")} subtitle={t("Theo dõi từng tài liệu bắt buộc và metadata nộp hồ sơ")}>
@@ -1476,10 +1541,10 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
               action={reversedHistory && reversedHistory.length ? <span className="inst-rail-count">{tf("{count} mốc chính", { count: reversedHistory.length })}</span> : undefined}
             >
               {reversedHistory && reversedHistory.length ? (
-                <ol className="inst-v-timeline">
-                  {reversedHistory.map((event) => (
-                    <li className="inst-vt-item" key={event.id}>
-                      <span className="inst-vt-dot" aria-hidden="true" />
+                <>
+                <ol className="inst-v-timeline inst-timeline-steps" id="proposal-history">
+                  {(showAllHistory ? reversedHistory : reversedHistory.slice(0, 5)).map((event) => (
+                    <li className="inst-vt-item is-done" key={event.id}>
                       <p className="inst-vt-title">
                         {event.note || event.toStatus}
                         {event.submissionVersion ? ` — ${tf("Phiên bản nộp {version}", { version: event.submissionVersion })}` : ""}
@@ -1490,6 +1555,12 @@ export function ProposalDetailWorkspace({ proposalId }: { proposalId: string }) 
                     </li>
                   ))}
                 </ol>
+                {reversedHistory.length > 5 ? (
+                  <button type="button" className="button" aria-expanded={showAllHistory} aria-controls="proposal-history" onClick={() => setShowAllHistory(!showAllHistory)}>
+                    {showAllHistory ? t("Thu gọn") : tf("Xem tất cả ({count})", { count: reversedHistory.length })}
+                  </button>
+                ) : null}
+                </>
               ) : (
                 <EmptyState title={t("Chưa có lịch sử nộp")} message={t("Lịch sử sẽ xuất hiện khi hồ sơ được nộp chính thức.")} />
               )}

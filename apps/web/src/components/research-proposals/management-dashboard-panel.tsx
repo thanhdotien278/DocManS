@@ -152,7 +152,7 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
   const scopeLabel = lead ? t("trong phạm vi quản lý của bạn") : t("bạn được giao");
   const myStage = data.role === "RESEARCH_BOARD_HEAD" ? "BOARD_REVIEW" : data.role === "RESEARCH_MANAGEMENT_HEAD" ? "HEAD_REVIEW" : null;
   const blockedAtMyStage = myStage ? Math.max(0, (data.approvals?.pendingByStage[myStage] ?? 0) - approvals.filter((item) => item.stage === myStage).length) : 0;
-  const watchRows = summary.reviewProgress.filter((row) => row.pending > 0 || row.overdue > 0 || row.readyForSynthesis);
+  const watchRows = summary.reviewProgress.filter((row) => row.pending > 0 || row.overdue > 0 || row.unaccepted > 0 || row.readyForSynthesis);
 
   return (
     <div className="ops-dash">
@@ -388,7 +388,7 @@ function ManagementDashboardBody({ data }: { data: Loaded }) {
                         {row.title}
                       </Link>
                       <span className={row.overdue ? "ops-dash-wait is-late" : "ops-dash-wait"}>
-                        {row.readyForSynthesis ? t("Đủ phiếu, sẵn sàng tổng hợp") : row.overdue ? tf("{count} phiếu quá hạn", { count: row.overdue }) : tf("Còn {count} phiếu chưa nộp", { count: row.pending })}
+                        {row.readyForSynthesis ? t("Đủ phiếu, sẵn sàng tổng hợp") : row.overdue ? tf("{count} phiếu quá hạn", { count: row.overdue }) : row.pending ? tf("Còn {count} phiếu chưa nộp", { count: row.pending }) : tf("{count} người chấm chưa nhận lời hoặc đã từ chối", { count: row.unaccepted })}
                       </span>
                     </div>
                     <div

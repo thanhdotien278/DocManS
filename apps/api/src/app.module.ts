@@ -13,6 +13,7 @@ import { AppExceptionFilter } from "./infrastructure/observability/app-exception
 import { PrismaService } from "./infrastructure/prisma/prisma.service.js";
 import { FilesModule } from "./modules/files/files.module.js";
 import { KhqsReportsModule } from "./khqs-reports/khqs-reports.module.js";
+import { MyTasksModule } from "./my-tasks/my-tasks.module.js";
 import { ManagementPortfoliosModule } from "./management-portfolios/management-portfolios.module.js";
 import { NotificationsModule } from "./notifications/notifications.module.js";
 import { ProposalEvaluationsModule } from "./proposal-evaluations/proposal-evaluations.module.js";
@@ -25,7 +26,7 @@ import { ScientificDocumentsModule } from "./scientific-documents/scientific-doc
 import { ResearcherProfilesModule } from "./researcher-profiles/researcher-profiles.module.js";
 
 @Module({
-  imports: [AuthModule, AdminModule, ApprovalsModule, ApprovedProjectsModule, ConferencesModule, DashboardModule, DocumentRealtimeModule, FilesModule, KhqsReportsModule, ManagementPortfoliosModule, NotificationsModule, ProposalIntakePeriodsModule, RelatedDocumentsModule, ResearchProposalsModule, ProposalEvaluationsModule, ResearcherProfilesModule, RegistrationModule, ScientificDocumentsModule, StudentResearchModule],
+  imports: [AuthModule, AdminModule, ApprovalsModule, ApprovedProjectsModule, ConferencesModule, DashboardModule, DocumentRealtimeModule, FilesModule, KhqsReportsModule, ManagementPortfoliosModule, MyTasksModule, NotificationsModule, ProposalIntakePeriodsModule, RelatedDocumentsModule, ResearchProposalsModule, ProposalEvaluationsModule, ResearcherProfilesModule, RegistrationModule, ScientificDocumentsModule, StudentResearchModule],
   controllers: [HealthController],
   providers: [PrismaService, MinioObjectStorageService, { provide: APP_FILTER, useClass: AppExceptionFilter }]
 })

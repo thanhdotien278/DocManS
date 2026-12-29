@@ -161,8 +161,8 @@ describe("Scientific conferences on real PostgreSQL", () => {
       { kind: "delegate", fullName: "Đại biểu", email: delegateEmail, isInternal: false }
     ]);
     await assert.rejects(invitations.addInvitations(officer, created.id, [{ kind: "delegate", fullName: "Lặp", email: externalEmail }]), /đã có trong danh sách/);
-    await assert.rejects(invitations.addInvitations(officer, created.id, [{ kind: "delegate", fullName: "Ngoài phạm vi", email: `${unique("scope")}@x.vn`, isInternal: true, organizationUnitId: orgB.id }]), /không thuộc phạm vi/);
-    assert.deepEqual((await invitations.organizationUnits(officer, created.id)).map((unit) => unit.id), [orgA.id]);
+    const unitIds = (await invitations.organizationUnits(officer, created.id)).map((unit) => unit.id);
+    assert.ok(unitIds.includes(orgA.id) && unitIds.includes(orgB.id), "gắn khách mời được vào mọi đơn vị đang hoạt động");
     await assert.rejects(conferences.assignOfficer(head, created.id, { version: await version(head, created.id), userId: researcher.id }), /chuyên viên QLKH/);
 
     let detail = (await conferences.detail(officer, created.id)).conference;
@@ -426,7 +426,7 @@ describe("Scientific conferences on real PostgreSQL", () => {
       ["B", "", "khong-phai-email", "Đại biểu", "", "BV"],
       ["C", "", `${unique("c")}@x.vn`, "Khách", "", ""]
     ]));
-    assert.deepEqual(bad.errors.map((error) => error.row), [2, 3, 4], "đơn vị ngoài phạm vi cũng báo theo dòng");
+    assert.deepEqual(bad.errors.map((error) => error.row), [3, 4], "đơn vị khác được nhận, chỉ dòng sai dữ liệu bị báo");
     assert.equal(await db.conferenceInvitation.count({ where: { conferenceId: created.id } }), 0, "có lỗi thì không thêm dòng nào");
     const emailA = `${unique("a")}@x.vn`;
     const good = await invitations.importInvitations(officer, created.id, await build([

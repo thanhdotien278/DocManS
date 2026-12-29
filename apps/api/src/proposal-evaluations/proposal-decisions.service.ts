@@ -11,6 +11,7 @@ import { isRelationshipActiveAt } from "../proposals-shared/proposal-participati
 import { APPROVAL_STAGE_LABELS, APPROVAL_STATUS_LABELS, assertReadyForLeadership, closeApprovalSubmission, canSignApproval, type ApprovalKey, type ApprovalSubmissionRow } from "../proposals-shared/approval-routing.js";
 import { DECIDABLE_STATUSES, PROPOSAL_STATUS, PROPOSAL_STATUS_LABELS } from "../proposals-shared/proposal-workflow.js";
 import {
+  hidesHistoryActor,
   assertApprovalAuthority,
   filterCurrentRoundAssignments,
   assertCanReadEvaluation,
@@ -163,7 +164,7 @@ export class ProposalDecisionsService {
         fromStatus: event.fromStatus,
         toStatus: event.toStatus,
         submittedAt: event.submittedAt.toISOString(),
-        actorDisplayName: ((event.snapshot as { kind?: string } | null | undefined)?.kind === "review_submitted" || (event.fromStatus === "under_review" && event.toStatus === "under_review")) ? "" : event.actor?.displayName ?? "",
+        actorDisplayName: hidesHistoryActor(event) ? "" : event.actor?.displayName ?? "",
         note: event.note ?? ""
       }))
     };
@@ -175,7 +176,7 @@ export class ProposalDecisionsService {
     assertApprovalAuthority(actor);
     await assertCanReadEvaluation(this.prisma, actor, proposal);
     assertProposalStatus(proposal, DECIDABLE_STATUSES, "Chỉ hồ sơ ở trạng thái chờ phê duyệt mới được quyết định.");
-    await assertReadyForLeadership(this.prisma as never, actor, decisionKey(proposalId));
+    await assertReadyForLeadership(this.prisma, actor, decisionKey(proposalId));
 
     const conflict = await this.resolveDecisionConflict(actor, proposal);
     if (conflict.conflicted) {

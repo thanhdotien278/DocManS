@@ -296,11 +296,8 @@ export function evaluatePermission(context: PermissionContext, action: Permissio
   if (context.systemRole === "SYSTEM_ADMIN" && ["user", "role", "organization", "catalog"].includes(resource) && ["read", "create", "update", "delete"].includes(action)) {
     return { allowed: true, reason: "System administrator can manage platform foundation resources." };
   }
-  if (!context.organizationUnitIds?.length) {
-    return { allowed: false, reason: "Missing organization scope context." };
-  }
   if (resource === "dashboard" && action === "read") {
-    return { allowed: true, reason: "Authenticated scoped users can read their dashboard context." };
+    return { allowed: true, reason: "Authenticated users can read their dashboard context." };
   }
-  return { allowed: false, reason: "Permission policy denies this action for the current role and scope." };
+  return { allowed: false, reason: "Permission policy denies this action for the current role." };
 }

@@ -219,7 +219,7 @@ export class ProposalEvaluationSummaryService {
             summaryLength: summaryText.length,
             actorPosition: isSecretary ? "council_secretary" : "management",
             submittedReviews: currentProgress.submittedCount,
-            totalAssignments: currentProgress.activeAssignmentCount,
+            totalAssignments: currentProgress.scoringMemberCount,
             fromStatus: proposal.status,
             toStatus: proposal.status,
             revision

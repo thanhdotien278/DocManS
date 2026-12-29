@@ -43,7 +43,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error("Không kết nối được tới máy chủ. Kiểm tra kết nối và thử lại.");
   }
   const body = (await response.json().catch(() => ({}))) as { message?: string | string[] };
-  if (!response.ok) throw new Error((Array.isArray(body.message) ? body.message[0] : body.message) ?? "Không xử lý được tờ trình.");
+  if (!response.ok) throw Object.assign(new Error((Array.isArray(body.message) ? body.message[0] : body.message) ?? "Không xử lý được tờ trình."), { status: response.status });
   return body as T;
 }
 

@@ -367,8 +367,13 @@ export class DashboardService {
       const levelCode = String(project.proposalTypeCode ?? "").trim() || "unclassified";
       const fieldCode = String(project.researchFieldCode ?? "").trim() || "unclassified";
       const scopeCode = String(project.proposalNatureCode ?? "").trim() || "unclassified";
+      // listProjects trả ngày dạng chuỗi ISO, còn isRelationshipActiveAt chỉ nhận Date.
       const piMember = (project.members ?? []).find(
-        (member: any) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt(member, now)
+        (member: any) => member.participationRole === "TOPIC_PI" && isRelationshipActiveAt({
+          status: member.status,
+          effectiveFrom: member.effectiveFrom && new Date(member.effectiveFrom),
+          effectiveUntil: member.effectiveUntil && new Date(member.effectiveUntil)
+        }, now)
       );
       const officerId = project.officer?.officerUserId ?? "unassigned";
       const officerName = project.officer?.displayName ?? "Chưa phân công";

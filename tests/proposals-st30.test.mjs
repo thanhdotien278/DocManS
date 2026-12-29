@@ -271,7 +271,7 @@ function createPrisma() {
         return store.researcherProfiles.filter((record) => matches(record, where ?? {})).slice(0, take ?? Infinity);
       }
     },
-    organizationUnit: { count: async () => 0, findFirst: async ({ where }) => (where.id === "missing-unit" ? null : { id: where.id }) },
+    organizationUnit: { count: async ({ where }) => where?.id?.in?.length ?? 0, findFirst: async ({ where }) => (where.id === "missing-unit" ? null : { id: where.id }) },
     catalogItem: { findFirst: async () => ({ id: "catalog-stub" }) },
     proposalManagementOfficer: { findMany: async () => [] },
     approvalSubmission: { findMany: async () => [] },

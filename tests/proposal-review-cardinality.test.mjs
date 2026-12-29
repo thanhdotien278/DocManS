@@ -110,3 +110,20 @@ test('finalized synthesis refuses a replaced review roster without regenerating 
   assert.equal(frozen.status, 'finalized');
   assert.equal(frozen.evidenceSnapshot.assignmentIds[0], '0');
 });
+
+test('phiếu chỉ tính người chấm đã nhận lời; người từ chối hiển thị riêng và vẫn chặn chốt', () => {
+  const full = council();
+  const roster = full.map((a, i) => ({ ...a, councilEstablishedAt: new Date(), invitationStatus: i === 0 ? 'invited' : i === 1 ? 'declined' : 'accepted' }));
+  const progress = new ProposalEvaluationSummaryService().summarizeProgress(roster, []);
+  assert.equal(progress.scoringMemberCount, roster.filter((a, i) => i > 1 && a.assignmentRole !== 'council_secretary').length);
+  assert.equal(progress.declinedCount, 1);
+  assert.equal(progress.unacceptedCount, 2);
+  assert.equal(progress.allReviewsSubmitted, false);
+});
+
+test('lịch sử vòng đánh giá giấu người thực hiện, trừ sự kiện chốt bản tổng hợp', async () => {
+  const { hidesHistoryActor } = await import('../dist/apps/api/proposal-evaluations/proposal-evaluation-support.js');
+  const round = kind => ({ fromStatus: 'under_review', toStatus: 'under_review', snapshot: { kind } });
+  for (const kind of ['review_submitted', 'review_round_completed', 'evaluation_summary_draft']) assert.equal(hidesHistoryActor(round(kind)), true, kind);
+  assert.equal(hidesHistoryActor(round('evaluation_summary_finalized')), false);
+});

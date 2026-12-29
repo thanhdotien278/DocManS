@@ -17,7 +17,7 @@ audience:
 > **Đồng bộ 18/10/2026 — 10 vai trò hệ thống.** Tài liệu này đã đồng bộ với
 > [`permission-matrix.md`](./permission-matrix.md) (§2, §5–§8, §10; §7 thắng khi mâu
 > thuẫn). Code trên nhánh `main` đã có đủ 10 mã vai trò, nhưng PGĐ-KH,
-> PP, TB chưa có quyền nghiệp vụ. Chỉ số ¹–⁸ trong tài liệu này là ghi chú điều kiện ở
+> PP, TB chưa có quyền nghiệp vụ. Chỉ số –⁸ trong tài liệu này là ghi chú điều kiện ở
 > permission-matrix §7.2.
 >
 > **17/11/2026 — D-045.** Thêm vai trò thứ 11 `STUDENT_USER` (SV), chỉ dùng phân hệ Sinh viên NCKH và
@@ -45,6 +45,7 @@ test contract.
 6. Mọi thay đổi quan trọng phải có actor, thời điểm, đối tượng, hành động,
    lý do khi cần và audit an toàn.
 7. Không xóa cứng dữ liệu nghiệp vụ, phiên bản, quan hệ, quyết định hoặc audit.
+8. **Đơn vị không quyết định quyền (chốt 2026-12-25).** Đơn vị tổ chức chỉ ghi nơi làm việc và phục vụ lọc, thống kê; không chặn hay mở bất kỳ quyền hoặc quyết định nào. Quyền xét theo vai trò, quan hệ trên bản ghi, phân công, trạng thái, bước tờ trình và xung đột lợi ích.
 
 # 1. System role cấp tài khoản
 
@@ -56,13 +57,13 @@ role; thay đổi có audit. Một user có system role lãnh đạo hoặc qu�
 | Viết tắt | System role | Phạm vi mặc định | Quyền/trách nhiệm chính | Giới hạn bắt buộc |
 | --- | --- | --- | --- | --- |
 | QT | `SYSTEM_ADMIN` | Dữ liệu nền tảng | Tài khoản, role, đơn vị/scope, danh mục, cấu hình, hồ sơ nhà khoa học (tạo, cấp/liên kết tài khoản), văn bản khoa học, hỗ trợ truy vết vận hành | Không có lý lịch khoa học, không dashboard nghiệp vụ, không xem/sửa bản ghi nghiệp vụ, không làm reviewer/hội đồng/IRB, không quyết định, không mở lại hồ sơ |
-| GĐ | `LEADERSHIP_APPROVAL_AUTHORITY` | Toàn Học viện cho đề tài; đề xuất đã vào quy trình trong scope² | Duy nhất phê duyệt đề tài kèm kinh phí và phê duyệt thanh lý; ký mọi thứ PGĐ-KH ký; xem kinh phí từng đề tài; quản lý kinh phí, giải ngân, quyết toán | Không sửa nội dung hồ sơ, không bỏ qua phản biện/tổng hợp/tờ trình; không ký/quyết hồ sơ mình là PI/thành viên/reviewer |
+| GĐ | `LEADERSHIP_APPROVAL_AUTHORITY` | Toàn Học viện cho đề tài; đề xuất đã vào quy trình² | Duy nhất phê duyệt đề tài kèm kinh phí và phê duyệt thanh lý; ký mọi thứ PGĐ-KH ký; xem kinh phí từng đề tài; quản lý kinh phí, giải ngân, quyết toán | Không sửa nội dung hồ sơ, không bỏ qua phản biện/tổng hợp/tờ trình; không ký/quyết hồ sơ mình là PI/thành viên/reviewer |
 | PGĐ-KH | `SCIENCE_DEPUTY_DIRECTOR` | Như GĐ (xem) | Ký thành lập hội đồng đánh giá, nghiệm thu, IRB; cấp giấy IRB; ký gia hạn, điều chỉnh (kể cả có đổi kinh phí); xem kinh phí từng đề tài | Không phê duyệt đề tài, kinh phí đề tài, thanh lý; không quản lý kinh phí |
-| PGĐ-TD | `RESEARCH_OVERSIGHT_AUTHORITY` | Scope đơn vị¹, chỉ theo dõi | Theo dõi tiến độ, số lượng, báo cáo kinh phí **tổng hợp**⁷ | Không xem kinh phí từng bản ghi, không ký, không duyệt, không chuyển tờ trình |
-| TP | `RESEARCH_MANAGEMENT_HEAD` | Đề xuất trong scope đơn vị¹; mọi đề tài toàn Học viện | Duyệt mọi tờ trình trước khi lên BGĐ; giao CV phụ trách cho đợt tiếp nhận và đổi CV cả đợt hoặc từng hồ sơ (D-038); giao/thu hồi CV phụ trách; tổng hợp, lập tờ trình trong scope¹; phân công phản biện/hội đồng, lập hội đồng IRB theo cấu hình QT⁸ (mặc định có); quản lý kinh phí toàn Học viện; quản lý đợt tiếp nhận | Không kiểm tra đầy đủ, không yêu cầu bổ sung; không ký thay BGĐ; không duyệt tờ trình mình lập |
-| PP | `RESEARCH_MANAGEMENT_DEPUTY_HEAD` | Scope đơn vị¹, chỉ theo dõi | Theo dõi tiến độ, số lượng; xem kinh phí đề tài mình là PI/thành viên⁴ | Không có bước trong luồng tờ trình, không duyệt/ký, kể cả khi TP vắng |
-| TB | `RESEARCH_BOARD_HEAD` | Đề xuất trong scope đơn vị¹; mọi đề tài toàn Học viện | Rà soát tờ trình do CV lập rồi trình TP hoặc trả tác giả; giao/chuyển/thu hồi CV phụ trách theo từng hồ sơ (D-038); kiểm tra đầy đủ, yêu cầu bổ sung, tổng hợp, lập tờ trình trong scope¹; phân công phản biện/hội đồng, lập hội đồng IRB theo cấu hình QT⁸ (mặc định có); quản lý kinh phí toàn Học viện | Không rà soát tờ trình mình lập; không ký thay BGĐ |
-| CV | `RESEARCH_MANAGEMENT_STAFF` | Chỉ hồ sơ/đề tài đang được giao phụ trách³ | Kiểm tra đầy đủ, yêu cầu bổ sung, tổng hợp, lập tờ trình; mời phản biện/hội đồng, lập hội đồng IRB chỉ khi QT cấu hình tích role CV⁸; nghiệp vụ đề tài hằng ngày; kinh phí trong phạm vi giao; tạo/mở/đóng đợt; quản lý hồ sơ nhà khoa học và NCKH sinh viên trong scope¹ | Không thao tác hồ sơ giao cho CV khác; không giao/thu hồi CV (việc hệ thống gán CV mở đợt khi đợt chưa có CV không phải CV tự giao, D-038); quan hệ tham gia không cấp quyền quản lý |
+| PGĐ-TD | `RESEARCH_OVERSIGHT_AUTHORITY` | Toàn Học viện, chỉ theo dõi | Theo dõi tiến độ, số lượng, báo cáo kinh phí **tổng hợp**⁷ | Không xem kinh phí từng bản ghi, không ký, không duyệt, không chuyển tờ trình |
+| TP | `RESEARCH_MANAGEMENT_HEAD` | Mọi đề xuất và đề tài toàn Học viện | Duyệt mọi tờ trình trước khi lên BGĐ; giao CV phụ trách cho đợt tiếp nhận và đổi CV cả đợt hoặc từng hồ sơ (D-038); giao/thu hồi CV phụ trách; tổng hợp, lập tờ trình; phân công phản biện/hội đồng, lập hội đồng IRB theo cấu hình QT⁸ (mặc định có); quản lý kinh phí toàn Học viện; quản lý đợt tiếp nhận | Không kiểm tra đầy đủ, không yêu cầu bổ sung; không ký thay BGĐ; không duyệt tờ trình mình lập |
+| PP | `RESEARCH_MANAGEMENT_DEPUTY_HEAD` | Toàn Học viện, chỉ theo dõi | Theo dõi tiến độ, số lượng; xem kinh phí đề tài mình là PI/thành viên⁴ | Không có bước trong luồng tờ trình, không duyệt/ký, kể cả khi TP vắng |
+| TB | `RESEARCH_BOARD_HEAD` | Mọi đề xuất và đề tài toàn Học viện | Rà soát tờ trình do CV lập rồi trình TP hoặc trả tác giả; giao/chuyển/thu hồi CV phụ trách theo từng hồ sơ (D-038); kiểm tra đầy đủ, yêu cầu bổ sung, tổng hợp, lập tờ trình; phân công phản biện/hội đồng, lập hội đồng IRB theo cấu hình QT⁸ (mặc định có); quản lý kinh phí toàn Học viện | Không rà soát tờ trình mình lập; không ký thay BGĐ |
+| CV | `RESEARCH_MANAGEMENT_STAFF` | Chỉ hồ sơ/đề tài đang được giao phụ trách³ | Kiểm tra đầy đủ, yêu cầu bổ sung, tổng hợp, lập tờ trình; mời phản biện/hội đồng, lập hội đồng IRB chỉ khi QT cấu hình tích role CV⁸; nghiệp vụ đề tài hằng ngày; kinh phí trong phạm vi giao; tạo/mở/đóng đợt; quản lý mọi hồ sơ nhà khoa học và NCKH sinh viên được giao | Không thao tác hồ sơ giao cho CV khác; không giao/thu hồi CV (việc hệ thống gán CV mở đợt khi đợt chưa có CV không phải CV tự giao, D-038); quan hệ tham gia không cấp quyền quản lý |
 | NCV | `RESEARCHER_INTERNAL_USER` | Bản ghi có quan hệ hợp lệ⁴ | Tạo/sửa/nộp đề xuất với tư cách PI; làm việc PI/thành viên; reviewer, hội đồng, IRB khi được mời⁵ ⁶; không có thao tác trong Sinh viên NCKH (D-045) | Không xem bản ghi không liên quan, không tự phân công, không quyết định |
 | NNB | `EXTERNAL_RESEARCHER_USER` | Chỉ bản ghi có quan hệ được cấp | Reviewer, thành viên hội đồng/IRB, thư ký hội đồng hoặc thành viên đề tài qua quan hệ tường minh | Không bao giờ là PI; không thấy đợt tiếp nhận; không tạo/sửa/nộp đề xuất; không phân công hoặc quyết định |
 
@@ -72,7 +73,7 @@ role; thay đổi có audit. Một user có system role lãnh đạo hoặc qu�
 PGĐ phụ trách Khoa học (`SCIENCE_DEPUTY_DIRECTOR`).
 
 Mọi role trừ QT có lý lịch khoa học và tự cập nhật. GĐ, PGĐ, TP, PP, TB, CV có thể làm
-PI đề xuất như NCV. `EXTERNAL_RESEARCHER_USER` được tạo/quản lý bởi QT hoặc TP¹/CV¹.
+PI đề xuất như NCV. `EXTERNAL_RESEARCHER_USER` được tạo/quản lý bởi QT hoặc TP/CV.
 Tài khoản bị khóa thì mất quyền ngay; quan hệ cũ chỉ còn lịch sử.
 
 # 2. Quan hệ và assignment theo từng bản ghi
@@ -84,7 +85,7 @@ thu hồi và audit; quan hệ inactive/expired/revoked mất quyền ngay.
 | Quan hệ | Bản ghi | Quyền cốt lõi | Giới hạn |
 | --- | --- | --- | --- |
 | PI / `PROPOSAL_PI` | Một đề xuất | Sở hữu bản nháp, sửa/nộp, phản hồi bổ sung, yêu cầu rút/chỉnh sửa | Không phản biện, không tự phê duyệt, không sửa phiên bản đã khóa, không xem nhật ký thao tác của hồ sơ |
-| Nhóm đề xuất / `TOPIC_SECRETARY`, `TOPIC_MEMBER` | Một đề xuất | Xem hồ sơ; thư ký nội bộ được upload tệp đề xuất khi trạng thái cho phép | Không là PI, không tạo/sửa/nộp/nộp lại, không tự đổi thành viên/quyền |
+| Nhóm đề xuất / `TOPIC_SECRETARY`, `TOPIC_MEMBER` | Một đề xuất | Xem hồ sơ; thư ký nội bộ được sửa tóm tắt và upload tệp đề xuất khi trạng thái cho phép | Không là PI, không tạo/nộp/nộp lại, không sửa nội dung khác ngoài tóm tắt của thư ký, không tự đổi thành viên/quyền |
 | PI đề tài / `TOPIC_PI` | Một đề tài đã duyệt | Báo cáo, xin điều chỉnh/gia hạn, nộp nghiệm thu, nộp sản phẩm | Không truy cập đề tài ngoài quan hệ; không tự thay đổi quyền |
 | Nhóm đề tài / `TOPIC_SECRETARY`, `TOPIC_MEMBER` | Một đề tài đã duyệt | Theo dõi; thành viên NCV/NNB cập nhật tiến độ mốc mình phụ trách⁴ | Không phê duyệt cuối nếu không có authority riêng |
 | Phản biện / `REVIEWER_ASSIGNMENT` | Một assignment/vòng đánh giá | Xem đúng gói được giao sau khi chấp nhận, nhập và gửi điểm/nhận xét | Không xem hồ sơ chưa được giao, không sửa bài của phản biện khác, không quyết định/ký, không xem nhật ký thao tác |
@@ -95,7 +96,7 @@ thu hồi và audit; quan hệ inactive/expired/revoked mất quyền ngay.
 
 Reviewer, thành viên hội đồng đánh giá và thành viên IRB được mời từ mọi tài khoản có
 lý lịch khoa học (mọi role trừ QT); ai được mời vào hội đồng đánh giá đều chấm phiếu.
-Người tham gia bản ghi không được mời. Role được lập hội đồng/mời do QT cấu hình theo loại hội đồng⁸ (mặc định TP¹/TB¹). Các quan hệ cộng dồn quyền được phép, nhưng mọi
+Người tham gia bản ghi không được mời. Role được lập hội đồng/mời do QT cấu hình theo loại hội đồng⁸ (mặc định TP/TB). Các quan hệ cộng dồn quyền được phép, nhưng mọi
 điều kiện từ system role, scope, trạng thái, context và conflict đều phải đạt. Không có
 khái niệm “quan hệ cao nhất” để thay thế hoặc làm mất quan hệ khác.
 
@@ -114,12 +115,12 @@ TP mở đợt chưa có CV thì bị chặn; đợt đã có CV thì mở/mở 
 trong đợt do CV đó phụ trách, hệ thống áp dụng CV của đợt cho hồ sơ khi nộp/nộp lại, nên hồ sơ
 nộp vào đợt luôn có CV ngay. “Chưa có người phụ trách” chỉ còn khi
 TP/TB thu hồi CV mà chưa giao lại. Không có officer đang hiệu lực nghĩa là **chưa phân
-công**, không phải context bị lỗi. TP¹/TB¹
-thấy hồ sơ này trong scope; CV không nhận management visibility trên hồ sơ không giao
+công**, không phải context bị lỗi. TP/TB
+thấy hồ sơ này theo vai trò; CV không nhận management visibility trên hồ sơ không giao
 cho mình. Project có quan hệ quản lý riêng, không chia sẻ hàng quan hệ với proposal và
 không tự sao chép officer từ proposal.
 
-Chỉ TP¹/TB¹ giao, chuyển hoặc thu hồi CV phụ trách (ngoài CV của đợt). TP đổi CV của cả đợt
+Chỉ TP/TB giao, chuyển hoặc thu hồi CV phụ trách (ngoài CV của đợt). TP đổi CV của cả đợt
 (áp dụng cho các hồ sơ trong đợt) hoặc của từng hồ sơ; TB giao/chuyển/thu hồi theo từng hồ
 sơ. TP, PP, TB, CV đều có thể là PI/thành viên đề tài, kể cả CV của đợt trong đợt mình phụ
 trách (D-038). Mỗi lần
@@ -137,14 +138,14 @@ Sau khi mất officer assignment, quan hệ khác vẫn được xét độc l�
 management capability. Không dùng một “vai trò cao nhất” hay union đọc/ghi để
 biến quyền xem qua participation thành quyền hành chính.
 
-Backend phải phân biệt lý do truy cập: TP/TB trong scope, CV phụ trách hiện hành,
-BGĐ theo scope, hoặc từng quan hệ tham gia/review/council/task. Conflict và disclosure
+Backend phải phân biệt lý do truy cập: TP/TB theo vai trò, CV phụ trách hiện hành,
+BGĐ theo vai trò, hoặc từng quan hệ tham gia/review/council/task. Conflict và disclosure
 vẫn giới hạn nội dung/action, kể cả khi TP/TB/BGĐ là participant; không ai dùng quyền
 giám sát để xem review ẩn hoặc tự xử lý/quyết định hồ sơ có xung đột.
 
-Trong các bảng nghiệp vụ bên dưới, “Phòng KHQS” trên proposal/project nghĩa là TP¹/TB¹
+Trong các bảng nghiệp vụ bên dưới, “Phòng KHQS” trên proposal/project nghĩa là TP/TB
 cho điều phối và CV³ cho thao tác bản ghi, trừ khi ô ghi rõ role. Kiểm tra đầy đủ và
-yêu cầu bổ sung chỉ thuộc TB¹/CV³, không bao giờ thuộc TP; TB/CV được làm cả trên hồ sơ mình là
+yêu cầu bổ sung chỉ thuộc TB/CV³, không bao giờ thuộc TP; TB/CV được làm cả trên hồ sơ mình là
 PI/thành viên (ngoại lệ D-038). Không suy ra quyền ký/quyết
 định của BGĐ từ system role TP/TB.
 
@@ -154,11 +155,11 @@ thêm officer relationship cho các domain khác trong thay đổi này.
 
 ### Final decisions replacing the pre-coding questions
 
-- TP¹/TB¹ own officer assignment/reassignment/revocation within explicit scope and without
+- TP/TB own officer assignment/reassignment/revocation within explicit scope and without
   conflict (D-038: CV của đợt tiếp nhận do TP giao được áp dụng cho hồ sơ khi nộp, thay cho tự giao theo mảng). Assignment takes effect at
   transaction time; prior rows and audit are retained. Unassigned records remain valid.
-- After current-submission completeness confirmation (TB¹/CV³), the QT-configured roles⁸
-  (default TP¹/TB¹) assign reviewers/council; TP¹/TB¹ or the assigned CV³ read submitted
+- After current-submission completeness confirmation (TB/CV³), the QT-configured roles⁸
+  (default TP/TB) assign reviewers/council; TP/TB or the assigned CV³ read submitted
   reviews, consolidate and draft the tờ trình. The
   council secretary drafts synthesis/minutes and does not score. The tờ trình goes CV → TB →
   TP → BGĐ; no role on that path edits research content through management authority.
@@ -209,27 +210,25 @@ invoices or ERP integration.
 
 # 3. Quy tắc scope, xung đột và ủy quyền
 
-- Đề xuất luôn theo scope đơn vị: TP, TB, PP, PGĐ-TD xem trong scope¹; GĐ, PGĐ-KH xem
-  đề xuất đã vào quy trình trong scope²; CV chỉ có management visibility khi có officer
-  assignment hiện hành trên đúng hồ sơ³; scope tổ chức, nơi công tác hoặc chức danh không
+- Đề xuất: TP, TB, PP, PGĐ-TD xem mọi đề xuất theo vai trò; GĐ, PGĐ-KH xem
+  đề xuất đã vào quy trình²; CV chỉ có management visibility khi có officer
+  assignment hiện hành trên đúng hồ sơ³; đơn vị, nơi công tác hoặc chức danh không
   thay thế assignment.
 - Đề tài: GĐ, PGĐ-KH, TP, TB xem mọi đề tài toàn Học viện; TP và TB quản lý kinh phí toàn
-  Học viện; PP và PGĐ-TD theo dõi trong scope¹; thao tác đề tài khác vẫn theo scope đơn vị.
-- Reviewer/hội đồng/IRB được đọc bản ghi ngoài đơn vị mình khi có assignment⁵.
-- TP¹/CV¹ chỉ thao tác hồ sơ nhà khoa học trong đơn vị có scope. Quyền hồ sơ nhà khoa
+  Học viện; PP và PGĐ-TD theo dõi mọi đề tài.
+- Reviewer/hội đồng/IRB được đọc đúng bản ghi mình được phân công⁵.
+- TP và CV thao tác mọi hồ sơ nhà khoa học. Quyền hồ sơ nhà khoa
   học không biến thành system role mới.
-- Đợt tiếp nhận do TP hoặc CV tạo/mở/đóng, có phạm vi `Toàn Học viện` hoặc `Chọn đơn vị`.
-  Đợt mặc định là `Toàn Học viện`; khi chọn đơn vị, chỉ các đơn vị được chọn được nộp.
+- Đợt tiếp nhận do TP hoặc CV tạo/mở/đóng và áp dụng toàn Học viện (bỏ `Chọn đơn vị`
+  từ 2026-12-25; cột dữ liệu cũ còn giữ, không được đọc).
   Mỗi đợt có đúng một CV phụ trách, do TP giao hoặc là CV mở đợt khi đợt chưa có CV; TP mở
   đợt chưa có CV thì bị chặn (D-038).
   Mọi role trừ QT và NNB xem được đợt đang mở.
-- Mọi đơn vị được phép tạo/nộp đề xuất trong đợt áp dụng; PI chọn đơn vị quản
-  lý chính phù hợp với scope của mình.
+- Mọi đơn vị được tạo/nộp đề xuất trong đợt đang mở; PI chọn đơn vị chủ trì
+  (đang hoạt động, không phải đơn vị ngoài Học viện).
 - Một bản ghi có đúng một đơn vị quản lý chính. Đơn vị phối hợp, nơi công tác
-  hoặc liên kết ngoài không tự mở quyền; chia sẻ xuyên đơn vị phải cấp tường
-  minh theo bản ghi.
-- Không tự động kế thừa scope cha/con. Nếu scope `Học viện` bao phủ đơn vị con,
-  đó là scope được cấp rõ ràng.
+  hoặc liên kết ngoài không tự mở quyền; quyền trên bản ghi chỉ đến từ vai trò,
+  quan hệ hoặc phân công.
 - Không cho người dùng tự cấp quyền cho mình. Người phân công phải có quyền
   quản lý trong phạm vi bản ghi và phải kiểm tra xung đột lợi ích.
 - Participant (PI, team secretary/member) không được đồng thời là management officer,
@@ -245,7 +244,7 @@ invoices or ERP integration.
   được bảo vệ; preflight/UI không thay thế kiểm tra hiện thời.
 - Tờ trình đi CV lập → TB rà soát → TP duyệt → BGĐ ký. Tờ trình do TB lập lên thẳng TP;
   do TP lập vẫn qua bước TB. Trả lại ở bất kỳ bước nào về tác giả, bắt buộc lý do.
-  Không bỏ bước; TB/TP không rà soát tờ trình mình lập và chỉ xử lý tờ trình trong scope¹.
+  Không bỏ bước; TB/TP không rà soát tờ trình mình lập.
 - Ẩn danh hai chiều: PI và reviewer không xem nhật ký thao tác của bản ghi.
 - Cấp thấp không thay đổi quyết định của cấp cao; backend thực thi mọi quyền.
 - Proposal create, submit và resubmit là hành động riêng của PI hiện tại; không có
@@ -260,11 +259,11 @@ invoices or ERP integration.
 
 | Hành động | Quyền |
 | --- | --- |
-| Tạo/cập nhật/kích hoạt/ngừng hoạt động | QT; TP¹ và CV¹ trong scope tổ chức được cấp rõ ràng |
-| Xác minh/gộp hồ sơ trùng | QT, TP¹, CV¹ cảnh báo/xác minh; hệ thống thông báo TB¹ và TP¹; TB/TP quyết định gộp |
-| Liên kết tài khoản | QT, TP¹, CV¹; một hồ sơ chỉ một liên kết account hiện hành, kể cả khi inactive và một account không liên kết nhiều hồ sơ |
+| Tạo/cập nhật/kích hoạt/ngừng hoạt động | QT; TP và CV, mọi hồ sơ |
+| Xác minh/gộp hồ sơ trùng | QT, TP, CV cảnh báo/xác minh; hệ thống thông báo TB và TP; TB/TP quyết định gộp |
+| Liên kết tài khoản | QT, TP, CV; một hồ sơ chỉ một liên kết account hiện hành, kể cả khi inactive và một account không liên kết nhiều hồ sơ |
 | Tự cập nhật lý lịch khoa học | Mọi role trừ QT, qua My Profile |
-| Xem dữ liệu định danh/liên hệ | Chỉ người có scope quản lý hoặc quan hệ nghiệp vụ cần thiết; danh sách/search/notification dùng dữ liệu tối thiểu |
+| Xem dữ liệu định danh/liên hệ | Chỉ người có vai trò quản lý hoặc quan hệ nghiệp vụ cần thiết; danh sách/search/notification dùng dữ liệu tối thiểu |
 | Tham gia đề tài/phản biện | Chỉ qua quan hệ/assignment riêng trên từng bản ghi |
 
 Hồ sơ có thể tồn tại trước tài khoản. Hồ sơ `INACTIVE` không được chọn trong
@@ -276,10 +275,10 @@ không. Lịch sử quan hệ cũ vẫn giữ.
 
 | Hành động | Quyền |
 | --- | --- |
-| Tạo, sửa, mở, đóng đợt | TP hoặc CV có scope đợt được cấp rõ; không cấp quyền xem proposal/project trong đợt; TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó (D-038) |
+| Tạo, sửa, mở, đóng đợt | TP hoặc CV; không cấp quyền xem proposal/project trong đợt; TP mở đợt chưa có CV phụ trách thì bị chặn; CV mở đợt chưa có CV thì hệ thống gán chính CV đó (D-038) |
 | Giao, đổi CV phụ trách cho đợt | TP giao đúng một CV cho mỗi đợt (hoặc hệ thống gán CV mở đợt khi đợt chưa có CV) và đổi CV cả đợt (áp dụng cho các hồ sơ trong đợt) hoặc từng hồ sơ (D-038); giữ lịch sử và audit |
 | Xem đợt đang mở | Mọi role trừ QT và NNB |
-| Chọn phạm vi | `Toàn Học viện` hoặc `Chọn đơn vị`; mặc định toàn Học viện |
+| Phạm vi | Luôn toàn Học viện |
 | Quá hạn | Chỉ đánh dấu quá hạn và nhắc; không tự từ chối/đóng/chuyển trạng thái |
 | Sau khi đóng | Chặn đề xuất mới; hồ sơ đã nộp tiếp tục xử lý |
 
@@ -287,17 +286,17 @@ không. Lịch sử quan hệ cũ vẫn giữ.
 
 | Hành động | Quyền |
 | --- | --- |
-| Tạo bản nháp | PI thuộc mọi role trừ QT/NNB, có scope đơn vị |
+| Tạo bản nháp | PI thuộc mọi role trừ QT/NNB |
 | Sửa bản nháp | Chỉ PI hiện tại |
 | Thêm thành viên | PI đề xuất; thay đổi quan hệ phải qua kiểm tra và quyền quản lý |
 | Nộp chính thức | Chỉ PI hiện tại; không ủy quyền; section nộp không hiển thị cho người không phải PI |
 | Áp dụng CV của đợt cho hồ sơ nộp | Hệ thống áp dụng CV của đợt tiếp nhận khi nộp/nộp lại (D-038); TP đổi CV cả đợt hoặc từng hồ sơ; TB giao/chuyển/thu hồi theo từng hồ sơ |
-| Kiểm tra đầy đủ/yêu cầu bổ sung | TB¹ hoặc CV³ (không phải TP), kể cả trên hồ sơ mình là PI/thành viên (ngoại lệ D-038, chỉ hai thao tác này); mỗi phiên bản nộp/nộp lại chỉ được xác nhận đầy đủ một lần; yêu cầu bổ sung phải nêu lý do và hạn theo ngày |
+| Kiểm tra đầy đủ/yêu cầu bổ sung | TB hoặc CV³ (không phải TP), kể cả trên hồ sơ mình là PI/thành viên (ngoại lệ D-038, chỉ hai thao tác này); mỗi phiên bản nộp/nộp lại chỉ được xác nhận đầy đủ một lần; yêu cầu bổ sung phải nêu lý do và hạn theo ngày |
 | Phản hồi và nộp lại | Chỉ PI hiện tại; không delegation |
-| Phân công/thay đổi phản biện, hội đồng, hội đồng IRB | role do QT cấu hình theo loại hội đồng⁸ (mặc định TP¹/TB¹); CV³ chỉ khi được tích; QT chỉ cấu hình, không tự lập/mời (D-035); có conflict check |
+| Phân công/thay đổi phản biện, hội đồng, hội đồng IRB | role do QT cấu hình theo loại hội đồng⁸ (mặc định TP/TB); CV³ chỉ khi được tích; QT chỉ cấu hình, không tự lập/mời (D-035); có conflict check |
 | Chấm điểm/nhận xét | Chỉ người được mời và đã chấp nhận (mọi role trừ QT)⁵; thư ký hội đồng không chấm; gửi xong thì khóa; sửa lỗi bằng phiên bản nhận xét mới được duyệt |
-| Tổng hợp đánh giá | TP¹, TB¹ hoặc CV³ không xung đột; thư ký hội đồng soạn tổng hợp/biên bản⁶ |
-| Trình phê duyệt (tờ trình) | CV³ (hoặc TP¹/TB¹) lập → TB rà soát → TP duyệt → BGĐ (TB lập thì lên thẳng TP; TP lập vẫn qua TB; xem §3); chỉ chuyển hồ sơ, không phải quyết định cuối |
+| Tổng hợp đánh giá | TP, TB hoặc CV³ không xung đột; thư ký hội đồng soạn tổng hợp/biên bản⁶ |
+| Trình phê duyệt (tờ trình) | CV³ (hoặc TP/TB) lập → TB rà soát → TP duyệt → BGĐ (TB lập thì lên thẳng TP; TP lập vẫn qua TB; xem §3); chỉ chuyển hồ sơ, không phải quyết định cuối |
 | Ký thành lập hội đồng đánh giá/IRB; cấp giấy IRB | GĐ hoặc PGĐ-KH |
 | Phê duyệt/từ chối đề tài và kinh phí | Chỉ GĐ (`LEADERSHIP_APPROVAL_AUTHORITY`) khi hồ sơ đủ điều kiện và đã qua TB, TP |
 | Rút hồ sơ | PI chỉ rút khi còn nháp; sau nộp gửi yêu cầu, CV³ phê duyệt và chuyển `Đã rút` |
@@ -310,7 +309,7 @@ nguyên. Không ghi đè bản cũ.
 
 ### Reviewer / Council Assignment from User Accounts
 
-The roles QT configures per council type⁸ (default TP¹/TB¹ within scope; the CV with an
+The roles QT configures per council type⁸ (default TP/TB; the CV with an
 effective `PROPOSAL_MANAGEMENT_OFFICER` assignment³ only if QT ticks CV) may assign or revoke `reviewer` or `committee_member` duties on that
 eligible proposal. Both duties remain proposal-scoped assignments, not account roles.
 
@@ -384,11 +383,11 @@ decision conflict after its interval ends. This does not erase its immutable
 history and does not relax any conflict while the assignment is active.
 
 Any active account with a scientific CV can be selected — every system role except
-`SYSTEM_ADMIN` (GĐ, PGĐ, TP, PP, TB, CV, NCV, NNB) — regardless of organization scope
+`SYSTEM_ADMIN` (GĐ, PGĐ, TP, PP, TB, CV, NCV, NNB) — regardless of organization unit
 or whether a Scientist Profile exists or is active. Search exposes only account ID,
 display name, username and display-only unit title to the QT-configured roles⁸ (default
-TP¹/TB¹; the assigned CV³ only if ticked) without conflict on this proposal. A profile link is optional provenance and is never
-created by assignment. The assignee needs no scope at the proposal's host unit: an
+TP/TB; the assigned CV³ only if ticked) without conflict on this proposal. A profile link is optional provenance and is never
+created by assignment. The assignee's unit is irrelevant: an
 accepted `reviewer` assignment allows the review queue, proposal/package/files and own review
 actions on that proposal, subject to participation conflicts and the existing
 workflow/disclosure rules. A `committee_member` reads the dossier only after BGĐ signs the
@@ -400,7 +399,7 @@ assignment requires current submission completeness evidence and opens
 `under_review`. Revocation uses the same state boundary and requires a reason.
 PI and active team secretary/member, unresolved conflict context, inactive accounts,
 `SYSTEM_ADMIN`, and incompatible, duplicate or overlapping active assignments are
-denied. Only the QT-configured roles⁸ (default TP¹/TB¹; assigned CV³ only if ticked), conflict-free, may assign; TP¹/TB¹ or the assigned CV³, conflict-free, may consolidate.
+denied. Only the QT-configured roles⁸ (default TP/TB; assigned CV³ only if ticked), conflict-free, may assign; TP/TB or the assigned CV³, conflict-free, may consolidate.
 Self-assignment, where otherwise eligible, removes consolidation authority through the
 same-proposal reviewer conflict. A CV acts only with current management-officer
 authority on that proposal; GĐ/PGĐ-KH with a reviewer or council assignment still
@@ -422,7 +421,7 @@ phải là nội dung toàn cục của trang hồ sơ nhà khoa học. Chúng c
 trong chi tiết proposal có context tương ứng. `Phiếu đánh giá của tôi` cần
 assignment reviewer/council đang còn hiệu lực trên đúng proposal và vòng đánh
 giá; role, council hoặc assignment ở proposal khác không thay thế điều kiện này.
-`Phân công đánh giá` cần TP¹/TB¹ trong scope hoặc CV có `PROPOSAL_MANAGEMENT_OFFICER`
+`Phân công đánh giá` cần TP/TB hoặc CV có `PROPOSAL_MANAGEMENT_OFFICER`
 đang hiệu lực³, cùng state cho phép. `Trình phê duyệt` là bước tờ trình của Phòng
 KHQS (CV lập → TB → TP) để chuyển hồ sơ hoàn tất sang BGĐ; action cuối
 `Phê duyệt`/`Từ chối` đề tài và kinh phí chỉ thuộc `LEADERSHIP_APPROVAL_AUTHORITY`.
@@ -444,7 +443,7 @@ fail closed. `SYSTEM_ADMIN` không được suy diễn quyền review hoặc app
 ### Ẩn danh phản biện
 
 Mỗi đợt chọn `Không ẩn danh`, `Ẩn danh một chiều` hoặc `Ẩn danh hai chiều`; mặc
-định là **ẩn danh một chiều**. TB¹ và TP¹ được xem danh tính
+định là **ẩn danh một chiều**. TB và TP được xem danh tính
 để vận hành. PI/thành viên không xem identity, điểm thô hoặc nhận xét nội bộ trước
 khi chính sách công bố cho phép. Bất kể lựa chọn của đợt, PI và reviewer không xem
 nhật ký thao tác của bản ghi.
@@ -462,15 +461,15 @@ atomically applies the change. Neither TP, TB nor CV decides either request type
 Code state names from the former flow (`under_staff_review`, `under_staff_validation`,
 `ready_for_head_decision`) must be reconciled with the tờ trình routing on
 `tuan/DocManS`. Submitted revisions and evidence are immutable; overdue is derived, never
-a project workflow state. The assigned proposal CV creates the project; TP¹/TB¹
+a project workflow state. The assigned proposal CV creates the project; TP/TB
 separately assign the project CV, who confirms setup.
 
 | Hành động | Quyền |
 | --- | --- |
 | Tạo đề tài từ đề xuất | CV phụ trách proposal hiện hành tạo từ proposal đã được GĐ phê duyệt; không tự động sinh record |
-| Phân công CV đề tài / kích hoạt | TP¹/TB¹ giao/thu hồi `PROJECT_MANAGEMENT_OFFICER`; CV được giao xác nhận setup và kích hoạt execution |
+| Phân công CV đề tài / kích hoạt | TP/TB giao/thu hồi `PROJECT_MANAGEMENT_OFFICER`; CV được giao xác nhận setup và kích hoạt execution |
 | Sao chép PI/thành viên | Sao chép thành quan hệ mới của đề tài; thay đổi sau đó không sửa ngược đề xuất |
-| Xem và theo dõi | GĐ, PGĐ-KH, TP, TB: mọi đề tài toàn Học viện; PP, PGĐ-TD, CV: trong scope¹ (CV chỉ thao tác khi được giao³); PI/thành viên: đề tài của mình⁴ |
+| Xem và theo dõi | GĐ, PGĐ-KH, TP, TB: mọi đề tài toàn Học viện; PP, PGĐ-TD: mọi đề tài (chỉ xem); CV: đề tài được giao³; PI/thành viên: đề tài của mình⁴ |
 | Quản lý mốc, báo cáo, evidence, task | CV³ và participant/assignee đúng scope; thành viên NCV/NNB cập nhật tiến độ mốc mình phụ trách⁴ |
 | Báo cáo tiến độ | `TOPIC_PI`/`PROJECT_PI` nộp; CV³ review, accept hoặc request supplementation |
 | Project Adjustment | PI tạo/gửi/rút; CV³ thẩm định, lập tờ trình; TB → TP; GĐ hoặc PGĐ-KH ký. Scope: milestone, approved scope/plan, governed membership; không gồm tăng end date; điều chỉnh có đổi kinh phí cũng do GĐ hoặc PGĐ-KH ký |
@@ -492,10 +491,10 @@ Trạng thái: `Chuẩn bị triển khai → Đang thực hiện → Tạm dừ
 - Thông báo gửi khi được giao role, đổi trạng thái, yêu cầu bổ sung/chỉnh
   sửa, nhận xét cần xử lý, tờ trình chờ bước tiếp theo/chờ ký, sắp hết hạn hoặc có
   quyết định. Thông báo không cấp quyền và không chứa dữ liệu nhạy cảm.
-- Danh sách mặc định chỉ gồm Phòng KHQS và BGĐ theo scope ở §3 và người có quan hệ
+- Danh sách mặc định chỉ gồm Phòng KHQS và BGĐ theo vai trò ở §3 và người có quan hệ
   trực tiếp. Nhà nghiên cứu cùng đơn vị nhưng không tham gia không thấy hồ sơ. QT
   không có dashboard nghiệp vụ; PGĐ-TD chỉ thấy số liệu kinh phí tổng hợp⁷.
-- Dữ liệu hiển thị theo ba lớp: tóm tắt nội bộ theo scope; nội dung/tệp/lịch
+- Dữ liệu hiển thị theo ba lớp: tóm tắt nội bộ theo quyền; nội dung/tệp/lịch
   sử cần thiết cho người có quan hệ; dữ liệu nhạy cảm/audit chỉ người được
   cấp đặc biệt. PI và reviewer không xem nhật ký thao tác của bản ghi.
   Search/count/facet/export dùng cùng filter.
@@ -582,7 +581,7 @@ disclosure, versioning hoặc retention phải:
 source of truth for this feature, including API/data fields, credential delivery,
 migration compatibility and history retention; role rules here and in `permission-matrix.md` win on conflict.
 
-- QT (platform) and TP¹/CV¹ (unit scope) manage internal/external profiles
+- QT, TP and CV manage internal/external profiles
   independently of Accounts, including academic/contact information,
   position, military rank, expertise, publications and self-reported project
   history (title, role, Academy/institutional/Ministry/other level, dates, status,

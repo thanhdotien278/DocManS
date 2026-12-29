@@ -5,7 +5,6 @@ import { PrismaService } from "../infrastructure/prisma/prisma.service.js";
 import { notifyUsers } from "../notifications/notification-events.js";
 import { readTransactionClockV1 } from "../permissions/authorization-v1.service.js";
 import {
-  getOrganizationScopeIds,
   isResearchBoardHead,
   isResearchManagementHead
 } from "../proposals-shared/proposal-access.js";
@@ -79,12 +78,7 @@ export class ManagementPortfoliosService {
 
   async list(actor: SafeUserContext) {
     this.assertAuthorized(actor);
-    const callerScopeIds = getOrganizationScopeIds(actor);
     const { catalogs, levelMap, natureMap } = await this.loadCatalogs();
-
-    if (callerScopeIds.length === 0) {
-      return { officers: [], unassignedCount: 0, catalogs };
-    }
 
     const now = new Date();
     const [officerRows, unassignedCount] = await Promise.all([
@@ -92,7 +86,6 @@ export class ManagementPortfoliosService {
         where: {
           status: "active",
           systemRole: "RESEARCH_MANAGEMENT_STAFF",
-          organizationScopes: { some: { organizationUnitId: { in: callerScopeIds } } }
         },
         select: {
           id: true,
@@ -114,7 +107,6 @@ export class ManagementPortfoliosService {
       }),
       this.prisma.researchProposal.count({
         where: {
-          hostOrganizationUnitId: { in: callerScopeIds },
           status: { notIn: FINISHED_PROPOSAL_STATUSES },
           managementOfficers: {
             none: {
@@ -181,21 +173,13 @@ export class ManagementPortfoliosService {
       select: {
         id: true,
         status: true,
-        systemRole: true,
-        organizationScopes: { select: { organizationUnitId: true } }
+        systemRole: true
       }
     });
 
     if (!officer || officer.status !== "active" || officer.systemRole !== "RESEARCH_MANAGEMENT_STAFF") {
       throw new BadRequestException({
         message: "Chuyên viên QLKH không tồn tại, không hoạt động hoặc không đúng vai trò."
-      });
-    }
-
-    const callerScopeIds = getOrganizationScopeIds(actor);
-    if (!officer.organizationScopes.some((scope) => callerScopeIds.includes(scope.organizationUnitId))) {
-      throw new ForbiddenException({
-        message: "Không có quyền cấu hình mảng phụ trách cho chuyên viên ngoài phạm vi đơn vị."
       });
     }
 
@@ -288,24 +272,10 @@ export class ManagementPortfoliosService {
 
     const existing = await this.prisma.managementPortfolio.findUnique({
       where: { id },
-      include: {
-        officer: {
-          select: {
-            organizationScopes: { select: { organizationUnitId: true } }
-          }
-        }
-      }
     });
 
     if (!existing || existing.revokedAt !== null) {
       throw new NotFoundException({ message: "Không tìm thấy mảng phụ trách đang hiệu lực." });
-    }
-
-    const callerScopeIds = getOrganizationScopeIds(actor);
-    if (!existing.officer.organizationScopes.some((scope) => callerScopeIds.includes(scope.organizationUnitId))) {
-      throw new ForbiddenException({
-        message: "Không có quyền gỡ mảng phụ trách của chuyên viên ngoài phạm vi đơn vị."
-      });
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -341,17 +311,10 @@ export class ManagementPortfoliosService {
 
   async assignUnassigned(actor: SafeUserContext) {
     this.assertAuthorized(actor);
-    const callerScopeIds = getOrganizationScopeIds(actor);
-
-    if (callerScopeIds.length === 0) {
-      return { assignedCount: 0, skippedCount: 0, assignments: [] };
-    }
-
     return this.prisma.$transaction(async (tx) => {
       const now = await readTransactionClockV1(tx);
       const proposals = await tx.researchProposal.findMany({
         where: {
-          hostOrganizationUnitId: { in: callerScopeIds },
           status: { notIn: FINISHED_PROPOSAL_STATUSES },
           managementOfficers: {
             none: {
@@ -381,7 +344,6 @@ export class ManagementPortfoliosService {
         where: {
           status: "active",
           systemRole: "RESEARCH_MANAGEMENT_STAFF",
-          organizationScopes: { some: { organizationUnitId: { in: callerScopeIds } } }
         },
         select: { id: true }
       });

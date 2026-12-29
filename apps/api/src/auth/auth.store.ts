@@ -268,10 +268,6 @@ export class AuthStore {
           name: scope.organizationUnit.name
         }));
 
-    if (organizationScopes.length === 0) {
-      return null;
-    }
-
     return {
       id: user.id,
       username: user.username ?? "",
@@ -279,7 +275,7 @@ export class AuthStore {
       passwordHash: user.passwordHash,
       status: user.status === "active" ? "active" : "disabled",
       systemRole,
-      unit: organizationScopes[0].name,
+      unit: organizationScopes[0]?.name ?? user.unit,
       organizationScopes,
       mustChangePassword: user.mustChangePassword ?? false,
       credentialVersion: user.credentialVersion ?? 0,

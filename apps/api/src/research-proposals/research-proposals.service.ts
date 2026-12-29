@@ -1,4 +1,4 @@
-import { filterCurrentRoundAssignments, isWaivableParticipation, recordParticipantWaiver, summarizeReviewProgress } from "../proposal-evaluations/proposal-evaluation-support.js";
+import { filterCurrentRoundAssignments, isWaivableParticipation, recordParticipantWaiver, summarizeReviewProgress, hidesHistoryActor } from "../proposal-evaluations/proposal-evaluation-support.js";
 import { allocateProposalCode } from "../proposals-shared/document-number.js";
 import { pendingApprovalStages } from "../proposals-shared/approval-routing.js";
 import { toPublishedReviewSummaryV1 } from "../proposal-evaluations/proposal-decisions.service.js";
@@ -20,7 +20,6 @@ import {
   isResearchManagementHead,
   isResearchManagementStaff,
   isScienceDeputyDirector,
-  intakeAppliesToUser,
   isIntakeOpenForSubmission,
   isSystemAdmin,
   mayManageProposalOfficer
@@ -64,9 +63,7 @@ type IntakePeriodRecord = {
   startsAt: Date;
   endsAt: Date;
   status: string;
-  applicableOrganizationUnitId: string | null;
   requiredPackage: unknown;
-  applicableOrganizationUnitIds: string[];
   responsibleOfficerUserId?: string | null;
   responsibleOfficerAssignedById?: string | null;
 };
@@ -216,7 +213,7 @@ export class ResearchProposalsService {
       orderBy: { createdAt: "desc" },
       include: { owner: { select: { displayName: true, researcherProfile: { select: { fullName: true } } } }, intakePeriod: { select: { title: true } }, hostOrganizationUnit: { select: { name: true, code: true } } }
     })) as ResearchProposalRecord[];
-    const stages = await pendingApprovalStages(this.prisma as never, "proposal", records.filter((r) => r.status === "ready_for_approval").map((r) => r.id));
+    const stages = await pendingApprovalStages(this.prisma, "proposal", records.filter((r) => r.status === "ready_for_approval").map((r) => r.id));
     return this.projectProposalList(actor, records.filter((r) => r.status !== "ready_for_approval" || stages.get(r.id)?.DECISION_PACKAGE?.stage === "LEADERSHIP"));
   }
 
@@ -272,8 +269,7 @@ export class ResearchProposalsService {
     await this.assertHostUnitSelectable(hostOrganizationUnitId);
 
     const intake = await this.findIntakePeriod(intakePeriodId);
-    this.assertIntakeEligibleForProposal(pi, intake);
-    this.assertIntakeUnit(intake, hostOrganizationUnitId);
+    this.assertIntakeEligibleForProposal(intake);
 
     const startDate = readOptionalDate(input.startDate, "startDate");
     const endDate = readOptionalDate(input.endDate, "endDate");
@@ -344,7 +340,6 @@ export class ResearchProposalsService {
     if (input.hostOrganizationUnitId !== undefined) {
       const hostOrganizationUnitId = readText(input.hostOrganizationUnitId, "hostOrganizationUnitId", 80);
       await this.assertHostUnitSelectable(hostOrganizationUnitId);
-      this.assertIntakeUnit(await this.findIntakePeriod(proposal.intakePeriodId), hostOrganizationUnitId);
       data.hostOrganizationUnitId = hostOrganizationUnitId;
     }
     if (input.researchFieldCode !== undefined) {
@@ -432,7 +427,7 @@ export class ResearchProposalsService {
     const pi = this.assertCanMutateProposalDraft(actor, proposal);
 
     const intake = await this.findIntakePeriod(proposal.intakePeriodId);
-    this.assertIntakeEligibleForProposal(pi, intake);
+    this.assertIntakeEligibleForProposal(intake);
 
     const readiness = await this.computeReadiness(proposal);
     if (!readiness.ready) {
@@ -915,11 +910,6 @@ export class ResearchProposalsService {
     if (!unit) throw new BadRequestException({ message: "Đơn vị chủ trì không tồn tại hoặc không còn hoạt động." });
   }
 
-  private assertIntakeUnit(intake: IntakePeriodRecord, unitId: string) {
-    const ids = intake.applicableOrganizationUnitIds?.length ? intake.applicableOrganizationUnitIds : intake.applicableOrganizationUnitId ? [intake.applicableOrganizationUnitId] : [];
-    if (ids.length && !ids.includes(unitId)) throw new BadRequestException({ message: "Đơn vị chủ trì không thuộc phạm vi đợt tiếp nhận." });
-  }
-
   private async submissionSnapshot(proposal: ResearchProposalRecord) {
     const { ownerId, id, title, researchFieldCode, proposalTypeCode, proposalNatureCode, objectives, summary, startDate, endDate, budgetMetadata, hostOrganizationUnitId } = proposal;
     return JSON.parse(JSON.stringify({ id, ownerId, title, researchFieldCode, proposalTypeCode, proposalNatureCode, objectives, summary, startDate, endDate, budgetMetadata, hostOrganizationUnitId,
@@ -1000,9 +990,9 @@ export class ResearchProposalsService {
     return intake;
   }
 
-  private assertIntakeEligibleForProposal(actor: SafeUserContext, intake: IntakePeriodRecord) {
-    if (!isIntakeOpenForSubmission(intake) || !intakeAppliesToUser(intake, actor)) {
-      throw new BadRequestException({ message: "Đợt tiếp nhận không còn mở hoặc không áp dụng cho người dùng hiện hành." });
+  private assertIntakeEligibleForProposal(intake: IntakePeriodRecord) {
+    if (!isIntakeOpenForSubmission(intake)) {
+      throw new BadRequestException({ message: "Đợt tiếp nhận không còn mở." });
     }
   }
 
@@ -1043,8 +1033,8 @@ export class ResearchProposalsService {
   }
 
   private assertManagementOfficerAuthority(actor: SafeUserContext, proposal: ResearchProposalRecord) {
-    if (!mayManageProposalOfficer(actor, proposal)) {
-      throw new ForbiddenException({ message: "Chỉ Trưởng phòng hoặc Trưởng ban trong phạm vi đơn vị được phân công hoặc thu hồi cán bộ phụ trách hồ sơ." });
+    if (!mayManageProposalOfficer(actor)) {
+      throw new ForbiddenException({ message: "Chỉ Trưởng phòng hoặc Trưởng ban được phân công hoặc thu hồi cán bộ phụ trách hồ sơ." });
     }
   }
 
@@ -1538,9 +1528,11 @@ export class ResearchProposalsService {
       ...((isResearchManagementHead(actor) || isResearchManagementStaff(actor)) && !hidesAsParticipant && !reviewAccess?.hasReviewConflict && !reviewAccess?.isAssignedReviewer ? { reviewWorkflow: {
         completenessChecked: completenessCheckCompleted,
         submittedCount: reviewReadiness?.submittedCount ?? 0,
-        assignmentCount: reviewReadiness?.activeAssignmentCount ?? 0,
+        assignmentCount: reviewReadiness?.scoringMemberCount ?? 0,
+        councilEstablished: reviewReadiness?.councilEstablished ?? false,
         pendingCount: reviewReadiness?.pendingCount ?? 0,
         overdueCount: reviewReadiness?.overdueCount ?? 0,
+        unacceptedCount: reviewReadiness?.unacceptedCount ?? 0,
         readyForSynthesis: reviewReadiness?.allReviewsSubmitted ?? false
       } } : {}),
       ...(canExposeEvaluationSummaryStatus && !hidesAsParticipant && !reviewAccess?.hasReviewConflict && !reviewAccess?.isAssignedReviewer ? { evaluationSummaryStatus: evaluationSummaryStatus ?? "" } : {})
@@ -1548,7 +1540,7 @@ export class ResearchProposalsService {
   }
 
   private async findDecisionApprovalStage(proposalId: string) {
-    const stages = await pendingApprovalStages(this.prisma as never, "proposal", [proposalId]);
+    const stages = await pendingApprovalStages(this.prisma, "proposal", [proposalId]);
     return stages.get(proposalId)?.DECISION_PACKAGE?.stage ?? null;
   }
 
@@ -1694,12 +1686,12 @@ export class ResearchProposalsService {
   }
 
   private toHistoryResponse(record: ProposalSubmissionEventRecord, submissionVersion?: number) {
-    const reviewSubmission = (record.snapshot as { kind?: string } | null | undefined)?.kind === "review_submitted";
+    const hidden = hidesHistoryActor(record);
     return {
       id: record.id,
       proposalId: record.proposalId,
-      actorId: reviewSubmission || (record.fromStatus === "under_review" && record.toStatus === "under_review") ? undefined : record.actorId,
-      actorDisplayName: reviewSubmission || (record.fromStatus === "under_review" && record.toStatus === "under_review") ? "" : record.actor?.displayName ?? "",
+      actorId: hidden ? undefined : record.actorId,
+      actorDisplayName: hidden ? "" : record.actor?.displayName ?? "",
       fromStatus: record.fromStatus,
       toStatus: record.toStatus,
       submittedAt: record.submittedAt.toISOString(),

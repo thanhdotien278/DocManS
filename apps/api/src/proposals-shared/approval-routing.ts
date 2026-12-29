@@ -182,7 +182,7 @@ async function projectLeadershipConflictReason(
     where: { projectId: row.subjectId, userId: actor.id, invitationStatus: { in: ["invited", "accepted"] }, council: { status: { not: "superseded" } } },
     select: { id: true }
   });
-  if (seat && !(await irbConflictOptionEnabled(tx as unknown as PrismaService, IRB_SEAT_SIGNER_KEY))) return "irb_seat";
+  if (seat && !(await irbConflictOptionEnabled(tx, IRB_SEAT_SIGNER_KEY))) return "irb_seat";
   const project = await tx.approvedProject.findUnique({ where: { id: row.subjectId }, select: { proposalId: true, origin: true } });
   if (!project) return "evaluation";
   if (!project.proposalId) return project.origin === "historical_import" ? null : "evaluation";

@@ -1,6 +1,5 @@
 import type { SafeUserContext } from "../auth/auth.types.js";
 import {
-  getOrganizationScopeIds,
   isAcademyLeadership,
   isResearchBoardHead,
   isResearchManagementDeputyHead,
@@ -28,21 +27,16 @@ export type ConferenceAction =
 
 export const CONFERENCE_OFFICER_ROLES = ["RESEARCH_MANAGEMENT_STAFF"];
 
-function inScope(actor: SafeUserContext, conference: ConferenceFacts) {
-  return getOrganizationScopeIds(actor).includes(conference.hostOrganizationUnitId);
-}
-
 function isClosed(conference: ConferenceFacts) {
   return (CONFERENCE_CLOSED_STATUSES as string[]).includes(conference.status);
 }
 
-export function canCreateConference(actor: SafeUserContext, hostOrganizationUnitId?: string) {
-  if (!isResearchManagementHead(actor)) return false;
-  return hostOrganizationUnitId === undefined ? getOrganizationScopeIds(actor).length > 0 : getOrganizationScopeIds(actor).includes(hostOrganizationUnitId);
+export function canCreateConference(actor: SafeUserContext) {
+  return isResearchManagementHead(actor);
 }
 
-export function isConferenceHead(actor: SafeUserContext, conference: ConferenceFacts) {
-  return isResearchManagementHead(actor) && inScope(actor, conference);
+export function isConferenceHead(actor: SafeUserContext) {
+  return isResearchManagementHead(actor);
 }
 
 export function isConferenceOfficer(actor: SafeUserContext, conference: ConferenceFacts) {
@@ -50,9 +44,9 @@ export function isConferenceOfficer(actor: SafeUserContext, conference: Conferen
 }
 
 export function canOverseeConference(actor: SafeUserContext, conference: ConferenceFacts) {
-  if (isConferenceHead(actor, conference)) return true;
+  if (isConferenceHead(actor)) return true;
   if (conference.status === "draft") return false;
-  if ((isResearchManagementDeputyHead(actor) || isResearchBoardHead(actor)) && inScope(actor, conference)) return true;
+  if (isResearchManagementDeputyHead(actor) || isResearchBoardHead(actor)) return true;
   return isAcademyLeadership(actor);
 }
 
@@ -67,7 +61,7 @@ export function isConferenceParticipant(actor: SafeUserContext, invitation: Part
 }
 
 export function canConference(actor: SafeUserContext, conference: ConferenceFacts, action: ConferenceAction) {
-  const head = isConferenceHead(actor, conference);
+  const head = isConferenceHead(actor);
   const officer = isConferenceOfficer(actor, conference);
   switch (action) {
     case "edit":
@@ -102,10 +96,10 @@ export function conferenceActions(actor: SafeUserContext, conference: Conference
 }
 
 export function conferenceManagementFilter(actor: SafeUserContext) {
+  if (isResearchManagementHead(actor)) return {};
   if (isAcademyLeadership(actor)) return { status: { not: "draft" } };
   const or: Record<string, unknown>[] = [];
-  const scopes = getOrganizationScopeIds(actor);
-  if ((isResearchManagementHead(actor) || isResearchManagementDeputyHead(actor) || isResearchBoardHead(actor)) && scopes.length) or.push({ hostOrganizationUnitId: { in: scopes } });
+  if (isResearchManagementDeputyHead(actor) || isResearchBoardHead(actor)) or.push({ status: { not: "draft" } });
   if (isResearchManagementStaff(actor)) or.push({ officers: { some: { userId: actor.id, revokedAt: null } } });
   return or.length ? { OR: or } : null;
 }
