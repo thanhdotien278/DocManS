@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- [English guide to selecting a proposal team](docs/huong-dan-su-dung/chon-thanh-vien-de-tai.en.md), linked to the Vietnamese version.
 - Members responsible for a milestone, including internal and external researchers, can record its completion percentage.
 - The Research Board Head can assign and revoke proposal management officers.
 
