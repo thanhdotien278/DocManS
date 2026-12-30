@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **IRB seat conflicts:** by default a Director or Deputy Director holding an IRB council seat can no longer sign that project's other submissions, and a Deputy Head or Oversight Authority can neither be invited to an IRB council nor read the ethics dossier through a seat. System administrators can allow either in the system parameters.
 - **Breaking:** organization units no longer grant or block anything, including sign-in; a unit only records where someone works and feeds filtering and statistics. To block a person, lock the account.
 - Deputy Head and Oversight Authority can view every project; system administrators, Head and Staff can manage every researcher profile; bulk officer assignment covers the whole institution.
 - Intake periods are always institution-wide; the unit selector was removed (the database columns are kept but no longer read).

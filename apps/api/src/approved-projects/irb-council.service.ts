@@ -1,3 +1,4 @@
+import { IRB_SEAT_OBSERVER_KEY, irbConflictOptionEnabled } from "../proposals-shared/irb-conflict-policy.js";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { AuditLogService } from "../auth/audit-log.service.js";
@@ -244,6 +245,8 @@ export function missingIrbReviewers(council: IrbCouncilRecord | null, reviewsOve
   );
 }
 
+const OBSERVER_ROLES = ["RESEARCH_MANAGEMENT_DEPUTY_HEAD", "RESEARCH_OVERSIGHT_AUTHORITY"];
+
 @Injectable()
 export class IrbCouncilService {
   constructor(private readonly prisma: PrismaService, private readonly projects: ApprovedProjectsService) {}
@@ -378,7 +381,7 @@ export class IrbCouncilService {
     return this.prisma.user.findMany({
       where: {
         status: "active",
-        systemRole: { notIn: ["SYSTEM_ADMIN", "STUDENT_USER"] },
+        systemRole: { notIn: ["SYSTEM_ADMIN", "STUDENT_USER", ...((await irbConflictOptionEnabled(this.prisma, IRB_SEAT_OBSERVER_KEY)) ? [] : OBSERVER_ROLES)] },
         researcherProfile: { isNot: null },
         id: { notIn: taken },
         ...(q ? { OR: [{ displayName: { contains: q, mode: "insensitive" } }, { username: { contains: q, mode: "insensitive" } }] } : {})
@@ -434,6 +437,9 @@ export class IrbCouncilService {
       }
       if (rows.filter((row) => row.councilRole === role).length >= IRB_COUNCIL_STRUCTURE(config.memberCount)[role]) {
         throw new BadRequestException({ code: "COUNCIL_POSITION_FULL", message: `Vị trí ${IRB_ROLE_LABELS[role]} đã đủ người theo cơ cấu hội đồng IRB.` });
+      }
+      if (OBSERVER_ROLES.includes(candidate.systemRole ?? "") && !(await irbConflictOptionEnabled(tx, IRB_SEAT_OBSERVER_KEY))) {
+        throw ineligible(`${candidate.displayName} là Phó phòng hoặc PGĐ theo dõi nên không đọc được hồ sơ đạo đức. Quản trị hệ thống phải bật tuỳ chọn cho phép trước khi mời.`);
       }
       const blockedStep = await this.soleRoutingStep(tx, project.id, candidate.id);
       if (blockedStep) {
